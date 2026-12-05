@@ -1,141 +1,129 @@
-import { MODAL_PRESETS, type ModalContent } from "@/data/homepage";
+import { AlbaLogoMark } from "@/components/Icons";
+import type { AlbaDialogState } from "@/data/alba";
 
 interface FooterProps {
-  onOpenModal: (content: ModalContent) => void;
+  onOpenDialog: (dialog: AlbaDialogState) => void;
 }
 
-export function Footer({ onOpenModal }: FooterProps) {
+export function Footer({ onOpenDialog }: FooterProps) {
   return (
-    <footer className="bg-surface-container-lowest border-t border-outline-variant py-14 md:py-16">
-      <div className="max-w-[1280px] mx-auto px-gutter-lg lg:px-gutter-xl flex flex-col gap-12">
+    <footer className="w-full bg-dark-surface text-on-dark-surface border-t border-on-dark-surface/15">
+      <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 pt-16 pb-12 flex flex-col gap-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-          {/* Brand Identity */}
-          <div className="md:col-span-5 flex flex-col gap-3">
+          {/* LEFT: Brand Logo & Short Statement */}
+          <div className="md:col-span-5 flex flex-col gap-4">
             <a
               href="#home"
-              className="font-display text-headline-sm tracking-widest uppercase text-on-surface"
+              aria-label="skinbeauty Home"
+              className="inline-flex items-center gap-3 self-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
-              SKINORA
+              <AlbaLogoMark className="h-6 w-6 text-on-dark-surface" />
+              <span className="font-display text-headline-md text-on-dark-surface">
+                skinbeauty
+              </span>
             </a>
-            <p className="font-body text-body-sm text-on-surface-variant max-w-sm text-pretty">
-              Intelligent skin and hair care designed around your individual
-              needs, for every routine.
+            <p className="font-body text-body-md text-on-dark-surface/70 max-w-[36ch]">
+              Quiet-luxury AI intelligence for understanding your skin, hair,
+              and everyday rituals with clarity.
             </p>
           </div>
 
-          {/* Explore Links */}
+          {/* CENTRE: Platform Links */}
+          <div className="md:col-span-4 flex flex-col gap-3">
+            <span className="font-label text-mono-xs uppercase text-accent">
+              Platform
+            </span>
+            <nav
+              aria-label="Footer Platform Navigation"
+              className="flex flex-col gap-2.5 items-start"
+            >
+              <a
+                href="#skin"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Skin Intelligence
+              </a>
+              <a
+                href="#hair"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Hair Intelligence
+              </a>
+              <a
+                href="#ai-care"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                AI Companion
+              </a>
+              <a
+                href="#about"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                About
+              </a>
+              <a
+                href="#about"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Knowledge Centre
+              </a>
+            </nav>
+          </div>
+
+          {/* RIGHT: Legal & Contact */}
           <div className="md:col-span-3 flex flex-col gap-3">
-            <h3 className="font-label text-label-md uppercase tracking-wider text-on-surface">
-              Explore
-            </h3>
-            <ul className="flex flex-col gap-2.5">
-              <li>
-                <a
-                  href="#skin-care"
-                  className="font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out"
-                >
-                  Skin Care
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#hair-care"
-                  className="font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out"
-                >
-                  Hair Care
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#about"
-                  className="font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out"
-                >
-                  About
-                </a>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.contact)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  Contact
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          {/* Legal Links */}
-          <div className="md:col-span-2 flex flex-col gap-3">
-            <h3 className="font-label text-label-md uppercase tracking-wider text-on-surface">
-              Legal
-            </h3>
-            <ul className="flex flex-col gap-2.5">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.privacy)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  Privacy Policy
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.terms)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  Terms and Conditions
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          {/* Social Media Placeholders */}
-          <div className="md:col-span-2 flex flex-col gap-3">
-            <h3 className="font-label text-label-md uppercase tracking-wider text-on-surface">
+            <span className="font-label text-mono-xs uppercase text-accent">
               Connect
-            </h3>
-            <ul className="flex flex-col gap-2.5">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.instagram)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  Instagram
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.linkedin)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  LinkedIn
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal(MODAL_PRESETS.twitter)}
-                  className="cursor-pointer font-body text-body-sm text-on-surface-variant hover:text-on-surface transition-colors duration-[180ms] ease-out text-left"
-                >
-                  X / Twitter
-                </button>
-              </li>
-            </ul>
+            </span>
+            <nav
+              aria-label="Footer Legal Navigation"
+              className="flex flex-col gap-2.5 items-start"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenDialog({ type: "contact" })}
+                className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Contact
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenDialog({ type: "privacy" })}
+                className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Privacy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenDialog({ type: "terms" })}
+                className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Terms
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenDialog({ type: "journal" })}
+                className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Instagram · Journal
+              </button>
+            </nav>
           </div>
         </div>
 
-        <div className="pt-6 border-t border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <p className="font-body text-body-sm text-on-surface-variant">
-            &copy; 2026 SKINORA. All rights reserved.
-          </p>
-          <p className="font-label text-label-md text-on-surface-variant">
-            Foundation Release
-          </p>
+        {/* BOTTOM: Copyright & Secondary Links */}
+        <div className="pt-8 border-t border-on-dark-surface/15 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <span className="font-label text-mono-xs text-on-dark-surface/60">
+            &copy; 2026 skinbeauty Intelligence. All rights reserved.
+          </span>
+          <div className="flex items-center gap-6">
+            <span className="font-label text-mono-xs text-on-dark-surface/60">
+              Informational Visual Guidance
+            </span>
+            <span className="font-label text-mono-xs text-on-dark-surface/60">
+              London · Paris · Tokyo
+            </span>
+          </div>
         </div>
       </div>
     </footer>

@@ -1,41 +1,45 @@
 "use client";
 
 import { useState } from "react";
-import {
-  HAIR_CARE_CONTENT,
-  SKIN_CARE_CONTENT,
-  type ModalContent,
-} from "@/data/homepage";
-import { CareShowcaseSection } from "@/components/CareShowcaseSection";
-import { FinalCtaSection } from "@/components/FinalCtaSection";
+import type { AlbaDialogState } from "@/data/alba";
+import { AiCompanionSection } from "@/components/AiCompanionSection";
+import { AlbaModal } from "@/components/AlbaModal";
+import { BeyondBeautySection } from "@/components/BeyondBeautySection";
+import { ClosingCtaSection } from "@/components/ClosingCtaSection";
+import { DailyRitualsSection } from "@/components/DailyRitualsSection";
+import { EditorialStatementSection } from "@/components/EditorialStatementSection";
 import { Footer } from "@/components/Footer";
-import { HeroSection } from "@/components/HeroSection";
-import { HowItWorksSection } from "@/components/HowItWorksSection";
-import { IntroSection } from "@/components/IntroSection";
-import { Navbar } from "@/components/Navbar";
-import { PlaceholderModal } from "@/components/PlaceholderModal";
+import { HairIntelligenceSection } from "@/components/HairIntelligenceSection";
+import { LandingHeroSection } from "@/components/LandingHeroSection";
+import { KnowledgeCentreSection } from "@/components/KnowledgeCentreSection";
+import { LandingNavbar } from "@/components/LandingNavbar";
+import { PersonalSpaceSection } from "@/components/PersonalSpaceSection";
+import { SkinIntelligenceSection } from "@/components/SkinIntelligenceSection";
+import { VisualComparisonSection } from "@/components/VisualComparisonSection";
 
 export function HomepageShell() {
-  const [modalContent, setModalContent] = useState<ModalContent | null>(null);
+  const [dialog, setDialog] = useState<AlbaDialogState>(null);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      <Navbar onOpenModal={setModalContent} />
+      <LandingNavbar />
 
-      <main className="flex-1">
-        <HeroSection onOpenModal={setModalContent} />
-        <IntroSection />
-        <CareShowcaseSection content={SKIN_CARE_CONTENT} />
-        <CareShowcaseSection content={HAIR_CARE_CONTENT} />
-        <HowItWorksSection />
-        <FinalCtaSection onOpenModal={setModalContent} />
+      <main className="flex-1 w-full">
+        <LandingHeroSection />
+        <EditorialStatementSection />
+        <BeyondBeautySection />
+        <SkinIntelligenceSection />
+        <HairIntelligenceSection />
+        <AiCompanionSection />
+        <PersonalSpaceSection />
+        <DailyRitualsSection />
+        <VisualComparisonSection />
+        <KnowledgeCentreSection onOpenDialog={setDialog} />
+        <ClosingCtaSection onOpenDialog={setDialog} />
       </main>
 
-      <Footer onOpenModal={setModalContent} />
-      <PlaceholderModal
-        content={modalContent}
-        onClose={() => setModalContent(null)}
-      />
+      <Footer onOpenDialog={setDialog} />
+      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

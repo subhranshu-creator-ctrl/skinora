@@ -1,42 +1,42 @@
 import type { Metadata } from "next";
-import { Commissioner, Crimson_Pro, Source_Code_Pro } from "next/font/google";
+import { Cormorant_Garamond, DM_Mono, Manrope } from "next/font/google";
 import "./globals.css";
 
-const crimsonPro = Crimson_Pro({
+const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   style: ["normal", "italic"],
-  variable: "--font-crimson",
+  variable: "--font-cormorant",
   display: "swap",
 });
 
-const commissioner = Commissioner({
+const manrope = Manrope({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-commissioner",
+  variable: "--font-manrope",
   display: "swap",
 });
 
-const sourceCodePro = Source_Code_Pro({
+const dmMono = DM_Mono({
   subsets: ["latin"],
-  weight: ["500"],
-  variable: "--font-source-code",
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "SKINORA — Intelligent Skin & Hair Care",
+  title: "skinbeauty — AI-Powered Skin & Hair Care Intelligence",
   description:
-    "Discover personalized skin and hair care with intelligent insights designed around your individual needs.",
+    "An intelligent approach to understanding your skin and hair, designed around your individual needs.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${crimsonPro.variable} ${commissioner.variable} ${sourceCodePro.variable} h-full scroll-smooth`}
+      className={`${cormorant.variable} ${manrope.variable} ${dmMono.variable} h-full scroll-smooth`}
     >
-      <body className="min-h-full flex flex-col bg-surface text-on-surface font-body antialiased selection:bg-secondary-container selection:text-on-secondary-container">
+      <body className="min-h-full flex flex-col bg-surface text-on-surface antialiased selection:bg-accent selection:text-on-accent overflow-x-hidden">
         {children}
       </body>
     </html>

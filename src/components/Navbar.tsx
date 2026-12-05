@@ -1,120 +1,139 @@
 "use client";
 
-import { useState } from "react";
-import { MaterialIcon } from "@/components/Icons";
-import { MODAL_PRESETS, NAV_LINKS, type ModalContent } from "@/data/homepage";
+import { useEffect, useRef, useState } from "react";
+import { AlbaLogoMark, CloseIcon, MenuIcon } from "@/components/Icons";
 
-interface NavbarProps {
-  onOpenModal: (content: ModalContent) => void;
-}
+const NAV_ITEMS = [
+  { label: "Home", href: "#home" },
+  { label: "Skin", href: "#skin" },
+  { label: "Hair", href: "#hair" },
+  { label: "AI Care", href: "#ai-care" },
+  { label: "About", href: "#about" },
+];
 
-export function Navbar({ onOpenModal }: NavbarProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+export function Navbar() {
+  const [scrolled, setScrolled] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const handleMobileAction = (content: ModalContent) => {
-    setMobileOpen(false);
-    onOpenModal(content);
-  };
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   return (
-    <header className="sticky top-0 z-40 bg-surface border-b border-outline-variant">
-      <div className="max-w-[1280px] mx-auto px-gutter-lg lg:px-gutter-xl h-20 flex items-center justify-between gap-6">
-        {/* Brand Logo */}
+    <header
+      id="site-header"
+      className={`sticky top-0 z-40 w-full transition-colors duration-300 ease-out ${
+        scrolled
+          ? "bg-surface/95 border-b border-outline-variant/50"
+          : "bg-surface/0"
+      }`}
+    >
+      <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 py-5 flex items-center justify-between gap-8">
+        {/* LEFT: Original Brand Logo */}
         <a
           href="#home"
-          className="font-display text-headline-sm tracking-widest uppercase text-on-surface hover:opacity-75 transition-opacity duration-[180ms] ease-out"
+          onClick={() => setDrawerOpen(false)}
+          aria-label="ALBA Home"
+          className="inline-flex items-center gap-3 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
         >
-          SKINORA
+          <AlbaLogoMark className="text-on-surface transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105" />
+          <span className="font-display text-headline-md tracking-tight text-on-surface">
+            ALBA
+          </span>
         </a>
 
-        {/* Desktop Navigation Links */}
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-10">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className={`font-label text-label-lg transition-colors duration-[180ms] ease-out ${
-                link.active
-                  ? "text-on-surface hover:text-on-surface-variant"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
-        {/* Desktop Auth / CTA Actions */}
-        <div className="hidden lg:flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => onOpenModal(MODAL_PRESETS.login)}
-            className="inline-flex cursor-pointer items-center justify-center rounded-full bg-transparent text-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-[180ms] ease-out hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenModal(MODAL_PRESETS.getStarted)}
-            className="inline-flex cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary px-6 py-2.5 font-label text-label-lg transition-colors duration-[180ms] ease-out hover:bg-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:opacity-90"
-          >
-            Get Started
-          </button>
-        </div>
-
-        {/* Mobile Menu Button */}
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-label="Toggle navigation menu"
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-menu"
-          className="lg:hidden inline-flex cursor-pointer items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface transition-colors duration-[180ms] ease-out hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <MaterialIcon name={mobileOpen ? "close" : "menu"} className="h-5 w-5" />
-        </button>
-      </div>
-
-      {/* Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div
-          id="mobile-menu"
-          className="lg:hidden border-t border-outline-variant bg-surface-container-lowest"
-        >
+        {/* CENTRE / RIGHT Navigation + FAR RIGHT CTA */}
+        <div className="hidden md:flex items-center gap-10 lg:gap-14">
           <nav
-            aria-label="Mobile"
-            className="max-w-[1280px] mx-auto px-gutter-lg py-6 flex flex-col gap-4"
+            aria-label="Primary Navigation"
+            className="flex items-center gap-8 lg:gap-10"
           >
-            {NAV_LINKS.map((link) => (
+            {NAV_ITEMS.map((item) => (
               <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileOpen(false)}
-                className={`font-body text-body-md py-1 ${
-                  link.active ? "text-on-surface" : "text-on-surface-variant"
-                }`}
+                key={item.href}
+                href={item.href}
+                className="nav-link font-body text-label-md text-on-surface transition-colors duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
               >
-                {link.label}
+                {item.label}
               </a>
             ))}
-            <div className="pt-4 border-t border-outline-variant flex flex-col sm:flex-row gap-3">
-              <button
-                type="button"
-                onClick={() => handleMobileAction(MODAL_PRESETS.login)}
-                className="inline-flex cursor-pointer items-center justify-center rounded-full border border-outline-variant bg-transparent text-on-surface px-6 py-3 font-label text-label-lg transition-colors duration-[180ms] ease-out hover:bg-surface-container-low"
-              >
-                Login
-              </button>
-              <button
-                type="button"
-                onClick={() => handleMobileAction(MODAL_PRESETS.getStarted)}
-                className="inline-flex cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary px-6 py-3 font-label text-label-lg transition-colors duration-[180ms] ease-out hover:bg-on-surface-variant"
-              >
-                Get Started
-              </button>
-            </div>
           </nav>
+
+          <a
+            href="#get-started"
+            className="inline-flex items-center justify-center rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99]"
+          >
+            Get Started
+          </a>
         </div>
+
+        {/* Compact Mobile Nav Trigger */}
+        <div className="flex md:hidden items-center gap-3">
+          <a
+            href="#get-started"
+            onClick={() => setDrawerOpen(false)}
+            className="inline-flex items-center justify-center rounded-full bg-primary text-on-primary px-4 py-2 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99]"
+          >
+            Get Started
+          </a>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={() => setDrawerOpen((prev) => !prev)}
+            aria-label={
+              drawerOpen ? "Close navigation menu" : "Open navigation menu"
+            }
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-drawer"
+            className="inline-flex cursor-pointer items-center justify-center w-10 h-10 rounded-full border border-outline-variant text-on-surface transition-colors duration-[220ms] hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+          >
+            {drawerOpen ? (
+              <CloseIcon className="h-[18px] w-[18px]" />
+            ) : (
+              <MenuIcon className="h-[18px] w-[18px]" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Mobile Nav Drawer */}
+      {drawerOpen && (
+        <nav
+          id="mobile-drawer"
+          aria-label="Mobile Navigation"
+          className="md:hidden px-6 pb-6 pt-2 border-b border-outline-variant bg-surface-container-low"
+        >
+          <div className="flex flex-col gap-3">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => setDrawerOpen(false)}
+                className="py-1.5 font-body text-body-lg text-on-surface transition-colors hover:text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </nav>
       )}
     </header>
   );
