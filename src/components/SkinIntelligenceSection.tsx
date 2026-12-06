@@ -1,316 +1,411 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
-import { AnalysisResultPanel } from "@/components/AnalysisResultPanel";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
-import { SKIN_OBSERVATIONS } from "@/data/alba";
-import {
-  readImageFile,
-  requestSkinAnalysis,
-  type PreviewImageFile,
-} from "@/lib/ai/client";
-import type { CareProfileInput, StructuredAnalysisResult } from "@/lib/ai/types";
+import { Interactive3DCard } from "@/components/Interactive3DCard";
+import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
+import { ScrollRevealText } from "@/components/ScrollRevealText";
 
-interface SkinIntelligenceSectionProps {
-  analysis: StructuredAnalysisResult | null;
-  profile: CareProfileInput;
-  onAnalysisComplete: (result: StructuredAnalysisResult) => void;
-  onProfileChange: (patch: Partial<CareProfileInput>) => void;
-}
+const ANALYSIS_CAPABILITIES = [
+  {
+    index: "01",
+    title: "Skin texture",
+    detail: "Surface grain & pore clarity",
+  },
+  {
+    index: "02",
+    title: "Visible pigmentation",
+    detail: "Tone balance & spot contrast",
+  },
+  {
+    index: "03",
+    title: "Acne-related patterns",
+    detail: "Blemish & congestion zones",
+  },
+  {
+    index: "04",
+    title: "Visible redness",
+    detail: "Cheek & sensitivity cues",
+  },
+  {
+    index: "05",
+    title: "Hair texture",
+    detail: "Strand pattern & cuticle sheen",
+  },
+  {
+    index: "06",
+    title: "Visible scalp concerns",
+    detail: "Hairline, root & flaking cues",
+  },
+] as const;
 
-export function SkinIntelligenceSection({
-  analysis,
-  profile,
-  onAnalysisComplete,
-  onProfileChange,
-}: SkinIntelligenceSectionProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [selectedImage, setSelectedImage] = useState<PreviewImageFile | null>(
-    null
-  );
-  const [concernsInput, setConcernsInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: "01",
+    title: "Upload a clear photo.",
+    detail:
+      "Capture or select an unfiltered, front-facing photo in even natural light.",
+  },
+  {
+    step: "02",
+    title: "Let AI analyze visible characteristics.",
+    detail:
+      "Facial, hair, and scalp cues are evaluated across texture, tone, and balance zones.",
+  },
+  {
+    step: "03",
+    title: "Receive personalized insights and care recommendations.",
+    detail:
+      "Explore structured findings and tailored daily routine guidance in your workspace.",
+  },
+] as const;
 
-  const handleFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setErrorMsg("");
-    try {
-      const prepared = await readImageFile(file);
-      setSelectedImage(prepared);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not load selected image."
-      );
-    }
-  };
+const PREVIEW_METRICS = [
+  { label: "Zones Mapped", value: "Forehead · Cheek · Hairline" },
+  { label: "Lighting Calibration", value: "Even Natural Daylight" },
+  { label: "Reading Mode", value: "Sample Interface Preview" },
+] as const;
 
-  const handleAnalyze = async () => {
-    if (!selectedImage) {
-      fileInputRef.current?.click();
-      return;
-    }
+export function SkinIntelligenceSection() {
+  const [authenticated, setAuthenticated] = useState(false);
 
-    setIsLoading(true);
-    setErrorMsg("");
-    try {
-      const parsedConcerns = concernsInput
-        .split(",")
-        .map((c) => c.trim())
-        .filter(Boolean);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { authenticated?: boolean } | null) => {
+        if (active && data?.authenticated) {
+          setAuthenticated(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      const mergedProfile: CareProfileInput = {
-        ...profile,
-        concerns: parsedConcerns.length ? parsedConcerns : profile.concerns,
-      };
+  const skinAnalysisHref = authenticated
+    ? "/ai-analysis/dashboard?focus=skin"
+    : "/signup?next=%2Fai-analysis%2Fdashboard%3Ffocus%3Dskin";
 
-      const result = await requestSkinAnalysis(
-        {
-          mimeType: selectedImage.mimeType,
-          base64Data: selectedImage.base64Data,
-        },
-        mergedProfile
-      );
-      onAnalysisComplete(result);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "Skin analysis failed. Please try again."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const hairAnalysisHref = authenticated
+    ? "/ai-analysis/dashboard?focus=hair"
+    : "/signup?next=%2Fai-analysis%2Fdashboard%3Ffocus%3Dhair";
 
   return (
     <section
       id="skin"
-      aria-label="Skin Intelligence"
-      className="scroll-mt-16 w-full bg-surface-container text-on-surface"
+      aria-label="AI Analysis Overview"
+      className="scroll-mt-20 w-full bg-[#F5F1E8] text-[#292721] relative overflow-x-clip"
     >
-      <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 py-24 lg:py-32 grid grid-cols-1 lg:grid-cols-12 items-start gap-12 lg:gap-16">
-        {/* LEFT SIDE: Editorial Copy, Upload Inputs & CTA */}
-        <div className="lg:col-span-5 flex flex-col items-start gap-6">
-          <span className="font-label text-label-sm uppercase text-on-surface-variant">
-            01 / SKIN INTELLIGENCE
-          </span>
-          <h2 className="font-display text-headline-lg lg:text-display-lg text-on-surface text-balance">
-            Your Skin Has Its Own Story.
-          </h2>
-          <p className="font-body text-body-lg text-on-surface-variant text-pretty max-w-[42ch]">
-            Discover a more informed understanding of your skin through
-            personalised AI-powered visual insights.
-          </p>
+      <ScrollHairline className="w-full h-px bg-[#C5A477]/45" />
 
-          {/* Compact Optional Context Inputs */}
-          <div className="w-full max-w-[44ch] grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="skin-type-input"
-                className="font-label text-mono-xs uppercase text-on-surface-variant"
-              >
-                Skin Type (Optional)
-              </label>
-              <select
-                id="skin-type-input"
-                value={profile.skinType ?? ""}
-                onChange={(e) =>
-                  onProfileChange({ skinType: e.target.value || undefined })
-                }
-                className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-              >
-                <option value="">Not specified</option>
-                <option value="Balanced / Normal">Balanced / Normal</option>
-                <option value="Dry">Dry</option>
-                <option value="Oily">Oily</option>
-                <option value="Combination">Combination</option>
-                <option value="Sensitive">Sensitive</option>
-              </select>
-            </div>
+      {/* Subtle Warm Ivory & Champagne Ambient Depth */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(237,229,216,0.9),transparent_58%),radial-gradient(ellipse_at_bottom_right,rgba(216,194,160,0.28),transparent_60%)]"
+      />
 
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="skin-age-input"
-                className="font-label text-mono-xs uppercase text-on-surface-variant"
-              >
-                Age Range (Optional)
-              </label>
-              <select
-                id="skin-age-input"
-                value={profile.ageRange ?? ""}
-                onChange={(e) =>
-                  onProfileChange({ ageRange: e.target.value || undefined })
-                }
-                className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-              >
-                <option value="">Prefer not to say</option>
-                <option value="18-24">18–24</option>
-                <option value="25-34">25–34</option>
-                <option value="35-44">35–44</option>
-                <option value="45-54">45–54</option>
-                <option value="55+">55+</option>
-              </select>
-            </div>
+      <div className="relative z-10 w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-14 py-20 lg:py-28 flex flex-col gap-12 lg:gap-16">
+        {/* MAIN SPLIT: Left Editorial Narrative + CTAs | Right Interactive Face Analysis Preview */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-12 xl:gap-14">
+          {/* LEFT SIDE */}
+          <div className="lg:col-span-5 flex flex-col items-start gap-6">
+            <ScrollRevealBlock offsetY={8}>
+              <div className="inline-flex items-center gap-3">
+                <span className="w-5 h-px bg-[#B69A69]" aria-hidden="true" />
+                <span className="font-label text-label-sm uppercase tracking-[0.16em] text-[#8D6E42]">
+                  01 / SKIN ANALYSIS
+                </span>
+              </div>
+            </ScrollRevealBlock>
 
-            <div className="sm:col-span-2 flex flex-col gap-1">
-              <label
-                htmlFor="skin-concerns-input"
-                className="font-label text-mono-xs uppercase text-on-surface-variant"
+            <ScrollRevealText
+              as="h2"
+              text="Discover What Your Skin Is Telling You."
+              tone="light-primary"
+              startRatio={0.92}
+              endRatio={0.48}
+              className="font-display text-headline-lg lg:text-display-lg text-[#292721] text-balance"
+            />
+
+            <ScrollRevealText
+              as="p"
+              text="Get personalized skin and hair insights through intelligent AI analysis and discover care recommendations designed around your needs."
+              tone="light-secondary"
+              startRatio={0.88}
+              endRatio={0.4}
+              spread={0.28}
+              className="font-inter text-[15.5px] leading-[1.68] text-[#292721]/80 text-pretty max-w-[46ch]"
+            />
+
+            <ScrollRevealBlock
+              delayMs={90}
+              offsetY={10}
+              className="flex flex-wrap items-center gap-3.5 pt-1"
+            >
+              <Link
+                href={skinAnalysisHref}
+                className="btn-3d-tactile inline-flex items-center justify-center gap-2.5 rounded-full bg-[#27211C] text-[#F5F3ED] border border-[#27211C] px-7 py-3.5 font-inter text-[13.5px] font-medium tracking-[0.02em] shadow-[0_12px_28px_-12px_rgba(39,33,28,0.45)] hover:bg-[#3B382F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C] group"
               >
-                Visible Concerns (Optional)
-              </label>
-              <input
-                id="skin-concerns-input"
-                type="text"
-                value={concernsInput}
-                onChange={(e) => setConcernsInput(e.target.value)}
-                placeholder="e.g. dryness, redness, uneven texture"
-                className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/65 focus:border-primary focus:outline-none"
-              />
-            </div>
+                <span>Start Skin Analysis</span>
+                <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 motion-reduce:transition-none" />
+              </Link>
+
+              <Link
+                href={hairAnalysisHref}
+                className="btn-3d-tactile inline-flex items-center justify-center gap-2 rounded-full border border-[#C5A477] bg-[#EDE5D8]/70 text-[#292721] px-6 py-3.5 font-inter text-[13.5px] font-medium tracking-[0.02em] hover:bg-[#EDE5D8] hover:border-[#292721] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#292721]"
+              >
+                <span>Start Hair Analysis</span>
+              </Link>
+            </ScrollRevealBlock>
+
+            {/* Subtle Photo Quality & Assessment Note */}
+            <ScrollRevealBlock
+              delayMs={140}
+              offsetY={8}
+              className="w-full pt-4 border-t border-[#C5A477]/45 flex flex-col gap-1.5"
+            >
+              <p className="font-inter text-[13px] leading-[1.6] text-[#5D5F58]">
+                <span className="font-medium text-[#292721]">Photo guidance:</span>{" "}
+                Clear, well-lit, unfiltered photos allow more accurate visible analysis.
+              </p>
+              <p className="font-label text-mono-xs text-[#777267]">
+                Free plan includes 1 Basic &amp; 1 Advanced analysis · Visual assessment only, not a medical diagnosis.
+              </p>
+            </ScrollRevealBlock>
           </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleFileChange}
-            className="sr-only"
-            aria-label="Upload facial skin photograph"
-          />
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface px-6 py-3.5 font-body text-label-md transition-colors duration-[220ms] hover:border-primary hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {selectedImage ? "Change Photo" : "Upload Skin Photo"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={isLoading}
-              className="inline-flex cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-7 py-3.5 transition-colors duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed group"
-            >
-              <span className="font-body text-label-md">
-                {isLoading
-                  ? "Analysing Skin..."
-                  : selectedImage
-                    ? "Run Skin Analysis"
-                    : "Explore Skin Analysis"}
-              </span>
-              <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5" />
-            </button>
-          </div>
-
-          {selectedImage && (
-            <div className="flex items-center gap-3 text-body-md text-on-surface-variant">
-              <span className="font-label text-mono-xs uppercase">
-                Ready: {selectedImage.fileName}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedImage(null);
-                  setErrorMsg("");
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                className="cursor-pointer font-label text-mono-xs uppercase underline underline-offset-4 text-on-surface hover:text-secondary"
+          {/* RIGHT SIDE: Large Facial Mapping AI Preview + Minimal Info Panel */}
+          <div className="lg:col-span-7 [perspective:1500px]">
+            <ScrollRevealBlock delayMs={60} offsetY={16}>
+              <Interactive3DCard
+                tone="light"
+                intensity="standard"
+                ariaLabel="Interactive AI facial skin and hairline analysis preview"
+                className="w-full rounded-2xl border border-[#C5A477]/70 bg-[#FBF9F3] shadow-[0_28px_68px_-20px_rgba(145,121,88,0.28),0_10px_26px_-10px_rgba(166,141,105,0.16)] overflow-hidden"
               >
-                Remove
-              </button>
-            </div>
-          )}
+                {/* Face Analysis Visual Canvas */}
+                <div className="relative w-full aspect-[4/3] bg-[#EDE5D8] overflow-hidden">
+                  <Image
+                    src="/images/ai-face-analysis-preview.jpg"
+                    alt="Clean front-facing facial portrait illustrating AI skin, cheekbone, forehead, and hairline mapping zones"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 56vw"
+                    className="object-cover object-center select-none"
+                  />
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="w-full max-w-[44ch] rounded-md border border-[#8E2A2A]/35 bg-surface-container-lowest px-4 py-3 flex items-center justify-between gap-4"
-            >
-              <p className="font-body text-body-md text-[#8E2A2A]">{errorMsg}</p>
-              {selectedImage && (
-                <button
-                  type="button"
-                  onClick={handleAnalyze}
-                  className="cursor-pointer shrink-0 font-label text-mono-xs uppercase underline underline-offset-4 text-on-surface"
-                >
-                  Retry
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+                  {/* Subtle Radial Edge Vignette for Contrast */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,transparent_48%,rgba(39,33,28,0.12)_100%)]"
+                  />
 
-        {/* RIGHT SIDE: 3D Skin Visualisation / Photo Preview + Analytical Results */}
-        <div className="lg:col-span-7 flex flex-col gap-6">
-          <div className="relative w-full aspect-[4/3] overflow-hidden rounded-lg bg-surface-container-low border border-outline-variant/60">
-            {selectedImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={selectedImage.previewUrl}
-                alt="Uploaded facial skin photograph preview"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <Image
-                src="/images/skin-mapping-3d.jpg"
-                alt="Layered 3D dermal structures with translucent organic cellular forms and fine analytical mapping lines"
-                fill
-                sizes="(max-width: 1024px) 100vw, 55vw"
-                className="object-cover"
-              />
-            )}
-            <div className="absolute top-5 left-5 bg-surface/90 border border-outline-variant px-3.5 py-1.5 rounded-full">
-              <span className="font-label text-mono-xs uppercase text-on-surface">
-                {selectedImage
-                  ? "Uploaded Facial Photograph — Preview"
-                  : "Dermal Surface Mapping — Visual Concept"}
-              </span>
-            </div>
-          </div>
+                  {/* Subtle Scanning Indicator Beam */}
+                  <div
+                    aria-hidden="true"
+                    className="animate-ai-scan-beam pointer-events-none absolute inset-x-0 z-10 h-[2px] bg-gradient-to-r from-transparent via-[#C5A477]/90 to-transparent shadow-[0_0_16px_2px_rgba(197,164,119,0.55)]"
+                  />
 
-          <div className="bg-surface-container-lowest border border-outline-variant/80 rounded-lg p-6 lg:p-8">
-            <div className="flex items-center justify-between gap-4 pb-5 border-b border-outline-variant/60">
-              <span className="font-label text-label-sm uppercase text-on-surface-variant">
-                {analysis
-                  ? "Gemini AI Skin Assessment"
-                  : "Visual Surface Observations"}
-              </span>
-              <span className="font-label text-mono-xs uppercase text-on-surface-variant tabular-nums">
-                {analysis
-                  ? `${analysis.modelUsed} · Non-Medical`
-                  : "5 Active Layers"}
-              </span>
-            </div>
+                  {/* Delicate Facial Mapping Points & Zone Geometry SVG */}
+                  <svg
+                    viewBox="0 0 400 300"
+                    fill="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-10 w-full h-full"
+                  >
+                    {/* Minimalist Corner Viewfinder Ticks */}
+                    <path d="M22 36 V22 H36" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="1.2" />
+                    <path d="M364 22 H378 V36" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="1.2" />
+                    <path d="M22 264 V278 H36" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="1.2" />
+                    <path d="M364 278 H378 V264" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="1.2" />
 
-            {analysis ? (
-              <AnalysisResultPanel result={analysis} variant="light" />
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-5">
-                {SKIN_OBSERVATIONS.map((obs) => (
-                  <div key={obs.index} className="flex flex-col gap-1.5">
-                    <span className="font-label text-mono-xs uppercase text-on-surface-variant">
-                      {obs.index}
-                    </span>
-                    <span className="font-body text-label-md text-on-surface">
-                      {obs.label}
-                    </span>
-                    <span className="font-label text-mono-xs text-on-surface-variant tabular-nums">
-                      {obs.status}
+                    {/* Subtle Facial Mapping Contours */}
+                    <path
+                      d="M164 102 L200 84 L236 102 M164 102 L156 164 L168 202 L200 215 L232 202 L244 164 L236 102"
+                      stroke="#C5A477"
+                      strokeOpacity="0.55"
+                      strokeWidth="0.9"
+                      strokeDasharray="3 3"
+                    />
+                    <path
+                      d="M200 48 V215 M156 164 L176 146 L200 144 L224 146 L244 164"
+                      stroke="#FEFCF6"
+                      strokeOpacity="0.55"
+                      strokeWidth="0.75"
+                    />
+
+                    {/* Subtle Reticle Rings on Target Skin & Hairline Zones */}
+                    <circle cx="200" cy="48" r="7" stroke="#C5A477" strokeOpacity="0.75" strokeWidth="0.85" />
+                    <circle cx="200" cy="84" r="8" stroke="#FEFCF6" strokeOpacity="0.75" strokeWidth="0.85" />
+                    <circle cx="156" cy="164" r="9" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="0.9" />
+                    <circle cx="244" cy="164" r="9" stroke="#C5A477" strokeOpacity="0.8" strokeWidth="0.9" />
+
+                    {/* Key Facial & Hairline Landmark Nodes */}
+                    {[
+                      [200, 48],
+                      [200, 84],
+                      [164, 102],
+                      [236, 102],
+                      [176, 146],
+                      [200, 144],
+                      [224, 146],
+                      [156, 164],
+                      [244, 164],
+                      [168, 202],
+                      [232, 202],
+                      [200, 215],
+                    ].map(([cx, cy], idx) => (
+                      <g key={idx}>
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r="2.4"
+                          fill="#FEFCF6"
+                          stroke="#8D6E42"
+                          strokeWidth="1"
+                        />
+                      </g>
+                    ))}
+                  </svg>
+
+                  {/* Top Preview Status Pill */}
+                  <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-2 rounded-full bg-[#27211C]/86 backdrop-blur-sm border border-[#C5A477]/55 px-3.5 py-1.5 shadow-sm">
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-[#C5A477] animate-pulse motion-reduce:animate-none"
+                    />
+                    <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#F5F3ED]">
+                      AI Facial &amp; Hairline Mapping · Preview
                     </span>
                   </div>
-                ))}
-              </div>
-            )}
+
+                  {/* Subtle Floating Zone Pill (Desktop) */}
+                  <div className="hidden sm:flex absolute bottom-4 right-4 z-20 items-center gap-2 rounded-full bg-[#FBF9F3]/92 backdrop-blur-sm border border-[#C5A477]/65 px-3.5 py-1.5 shadow-sm">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.1em] text-[#292721]">
+                      12 Surface Landmarks Tracked
+                    </span>
+                  </div>
+                </div>
+
+                {/* Minimal Analysis Information Panel */}
+                <div className="relative z-20 bg-[#27211C] text-[#F5F3ED] border-t border-[#C5A477]/45 px-5 sm:px-7 py-4 sm:py-5 flex flex-col gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#C5A477]/25">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#D8C2A0]">
+                      Analysis Panel · Preview Telemetry
+                    </span>
+                    <span className="font-label text-mono-xs uppercase tracking-[0.1em] text-[#F5F3ED]/70">
+                      Skin &amp; Hair Ready
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {PREVIEW_METRICS.map((item) => (
+                      <div key={item.label} className="flex flex-col gap-1">
+                        <span className="font-label text-mono-xs uppercase tracking-[0.1em] text-[#D8C2A0]/80">
+                          {item.label}
+                        </span>
+                        <span className="font-inter text-[13px] leading-snug text-[#F5F3ED]">
+                          {item.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Interactive3DCard>
+            </ScrollRevealBlock>
           </div>
         </div>
+
+        {/* ANALYSIS CAPABILITIES: Horizontal 6-Item Feature Strip */}
+        <div className="pt-10 lg:pt-12 border-t border-[#C5A477]/45 flex flex-col gap-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="font-label text-label-sm uppercase tracking-[0.16em] text-[#8D6E42]">
+                Analysis Capabilities
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-8 h-px bg-[#C5A477]/60"
+              />
+              <span className="font-inter text-[14px] text-[#5D5F58]">
+                Visible skin, hair &amp; scalp cues evaluated per scan
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4 [perspective:1400px]">
+            {ANALYSIS_CAPABILITIES.map((capability, idx) => (
+              <ScrollRevealBlock
+                key={capability.title}
+                delayMs={idx * 45}
+                offsetY={12}
+                className="h-full flex"
+              >
+                <div className="w-full rounded-xl border border-[#C5A477]/55 bg-[#FBF9F3] p-4 sm:p-5 flex flex-col justify-between gap-2.5 shadow-[0_10px_28px_-16px_rgba(145,121,88,0.2)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#B69A69] hover:shadow-[0_18px_36px_-16px_rgba(145,121,88,0.28)] motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+                  <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#8D6E42]">
+                    {capability.index}
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    <h3 className="font-inter text-[14px] font-medium leading-snug text-[#292721]">
+                      {capability.title}
+                    </h3>
+                    <p className="font-inter text-[12px] leading-relaxed text-[#777267]">
+                      {capability.detail}
+                    </p>
+                  </div>
+                </div>
+              </ScrollRevealBlock>
+            ))}
+          </div>
+        </div>
+
+        {/* HOW IT WORKS: Compact 3-Step Strip */}
+        <ScrollRevealBlock offsetY={14}>
+          <div className="rounded-2xl border border-[#C5A477]/60 bg-[#EDE5D8]/75 p-6 sm:p-8 lg:p-9 flex flex-col gap-6 shadow-[0_18px_44px_-20px_rgba(145,121,88,0.2)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#C5A477]/45">
+              <div className="flex items-center gap-3">
+                <span className="font-label text-label-sm uppercase tracking-[0.16em] text-[#8D6E42]">
+                  How It Works
+                </span>
+                <span className="font-display text-[22px] sm:text-[24px] leading-none text-[#292721]">
+                  Three Simple Steps
+                </span>
+              </div>
+
+              <Link
+                href="/ai-analysis"
+                className="inline-flex items-center gap-1.5 font-inter text-[13px] font-medium text-[#292721] hover:text-[#8D6E42] transition-colors motion-reduce:transition-none group"
+              >
+                <span>Explore Full Guide</span>
+                <ArrowForwardIcon className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+              {HOW_IT_WORKS_STEPS.map((item) => (
+                <div
+                  key={item.step}
+                  className="flex items-start gap-4"
+                >
+                  <span className="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#27211C] text-[#F5F3ED] border border-[#C5A477]/60 font-label text-mono-xs tracking-[0.1em]">
+                    {item.step}
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    <h3 className="font-inter text-[15px] font-medium leading-snug text-[#292721]">
+                      {item.title}
+                    </h3>
+                    <p className="font-inter text-[13px] leading-[1.6] text-[#5D5F58]">
+                      {item.detail}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </ScrollRevealBlock>
       </div>
     </section>
   );

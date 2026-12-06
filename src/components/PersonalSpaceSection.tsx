@@ -1,63 +1,60 @@
-import type {
-  RecommendationsResult,
-  StructuredAnalysisResult,
-} from "@/lib/ai/types";
+import { Interactive3DCard } from "@/components/Interactive3DCard";
+import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
+import { ScrollRevealText } from "@/components/ScrollRevealText";
 
-interface PersonalSpaceSectionProps {
-  skinAnalysis: StructuredAnalysisResult | null;
-  hairAnalysis: StructuredAnalysisResult | null;
-  recommendations: RecommendationsResult | null;
-}
-
-export function PersonalSpaceSection({
-  skinAnalysis,
-  hairAnalysis,
-  recommendations,
-}: PersonalSpaceSectionProps) {
-  const latestInsight =
-    recommendations?.summary ||
-    skinAnalysis?.personalisedRecommendations?.[0] ||
-    hairAnalysis?.personalisedRecommendations?.[0] ||
-    "Cooler ambient humidity this week suggests layering a lightweight ceramide serum before your morning SPF.";
-
+export function PersonalSpaceSection() {
   return (
     <section
       id="space"
       aria-label="Personal Care Space"
-      className="scroll-mt-16 w-full bg-surface-container-low text-on-surface border-t border-outline-variant/50"
+      className="scroll-mt-20 w-full bg-surface-container-low text-on-surface relative"
     >
+      <ScrollHairline className="w-full h-px bg-outline-variant/50" />
       <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 py-24 lg:py-32 flex flex-col gap-12 lg:gap-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
           <div className="lg:col-span-7 flex flex-col gap-3">
-            <span className="font-label text-label-sm uppercase text-on-surface-variant">
-              04 / PERSONAL CARE SPACE
-            </span>
-            <h2 className="font-display text-headline-lg lg:text-display-lg text-on-surface text-balance">
-              Your Personal Care Space.
-            </h2>
+            <ScrollRevealBlock offsetY={8}>
+              <span className="font-label text-label-sm uppercase text-on-surface-variant">
+                02 / PERSONAL CARE SPACE
+              </span>
+            </ScrollRevealBlock>
+            <ScrollRevealText
+              as="h2"
+              text="Your Personal Care Space."
+              tone="light-primary"
+              startRatio={0.9}
+              endRatio={0.48}
+              className="font-display text-headline-lg lg:text-display-lg text-on-surface text-balance"
+            />
           </div>
           <div className="lg:col-span-5">
-            <p className="font-body text-body-lg text-on-surface-variant text-pretty max-w-[44ch]">
-              Everything you need to understand and follow your personal skin
-              and hair journey.
-            </p>
+            <ScrollRevealText
+              as="p"
+              text="Everything you need to understand and follow your personal skin and hair journey."
+              tone="light-secondary"
+              startRatio={0.86}
+              endRatio={0.38}
+              spread={0.28}
+              className="font-body text-body-lg text-on-surface-variant text-pretty max-w-[44ch]"
+            />
           </div>
         </div>
 
-        {/* Large Editorial Dashboard Interface */}
-        <div className="w-full bg-surface-container-lowest border border-outline-variant/80 rounded-lg p-6 lg:p-10 flex flex-col gap-8">
+        {/* Large Editorial Dashboard Interface Mockup */}
+        <ScrollRevealBlock delayMs={80} offsetY={16} className="[perspective:1600px]">
+          <Interactive3DCard
+            tone="light"
+            intensity="subtle"
+            className="w-full bg-surface-container-lowest border border-[#C5A477]/60 shadow-[0_24px_56px_-20px_rgba(145,121,88,0.22)] rounded-2xl p-6 lg:p-10 flex flex-col gap-8"
+          >
           {/* Top Editorial Status Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-outline-variant/60">
             <div className="flex flex-wrap items-center gap-4">
               <span className="font-display text-headline-md text-on-surface">
-                {skinAnalysis || hairAnalysis
-                  ? "Your Personalised Care Overview"
-                  : "Claire Laurent — Care Overview"}
+                Claire Laurent — Care Overview
               </span>
               <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface-container text-on-surface">
-                {skinAnalysis || hairAnalysis
-                  ? "Live Gemini Assessment Active"
-                  : "Latest Analysis · Today, 08:40"}
+                Latest Analysis · Today, 08:40
               </span>
             </div>
             <div className="flex items-center gap-6">
@@ -66,33 +63,33 @@ export function PersonalSpaceSection({
                   Routine Consistency
                 </span>
                 <span className="font-label text-label-sm text-on-surface tabular-nums">
-                  {recommendations ? "Custom Plan Ready" : "18 Days Active"}
+                  18 Days Active
                 </span>
               </div>
             </div>
           </div>
 
           {/* Main Dashboard Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 [perspective:1400px]">
             {/* Skin Overview + Minimal Chart */}
-            <div className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-surface rounded-lg border border-outline-variant/50">
-              <div className="flex flex-col gap-2">
+            <Interactive3DCard
+              tone="light"
+              intensity="standard"
+              className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-[#EDE5D8]/65 rounded-xl border border-[#C5A477]/55 shadow-[0_18px_40px_-16px_rgba(145,121,88,0.20)] hover:border-[#C5A477]"
+            >
+              <div className="relative z-20 flex flex-col gap-2">
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                   Skin Overview
                 </span>
                 <p className="font-display text-headline-md text-on-surface">
-                  {skinAnalysis
-                    ? skinAnalysis.observedCharacteristics[0]?.status ||
-                      "Analysis Complete"
-                    : "Balanced & Calm"}
+                  Balanced &amp; Calm
                 </p>
                 <p className="font-body text-body-md text-on-surface-variant">
-                  {skinAnalysis
-                    ? skinAnalysis.summary
-                    : "Hydration equilibrium improved across cheek and forehead zones over 4 weeks."}
+                  Hydration equilibrium improved across cheek and forehead zones
+                  over 4 weeks.
                 </p>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="relative z-20 flex flex-col gap-2">
                 <svg
                   viewBox="0 0 280 64"
                   className="w-full h-16 overflow-visible"
@@ -120,27 +117,27 @@ export function PersonalSpaceSection({
                   <span>WK 04</span>
                 </div>
               </div>
-            </div>
+            </Interactive3DCard>
 
             {/* Hair Overview + Progress Indicators */}
-            <div className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-surface rounded-lg border border-outline-variant/50">
-              <div className="flex flex-col gap-2">
+            <Interactive3DCard
+              tone="light"
+              intensity="standard"
+              className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-[#EDE5D8]/65 rounded-xl border border-[#C5A477]/55 shadow-[0_18px_40px_-16px_rgba(145,121,88,0.20)] hover:border-[#C5A477]"
+            >
+              <div className="relative z-20 flex flex-col gap-2">
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                   Hair Overview
                 </span>
                 <p className="font-display text-headline-md text-on-surface">
-                  {hairAnalysis
-                    ? hairAnalysis.observedCharacteristics[0]?.status ||
-                      "Analysis Complete"
-                    : "Resilient Strand & Scalp"}
+                  Resilient Strand &amp; Scalp
                 </p>
                 <p className="font-body text-body-md text-on-surface-variant text-balance">
-                  {hairAnalysis
-                    ? hairAnalysis.summary
-                    : "Scalp comfort and mid-length moisture retention remain steady following weekly oil care."}
+                  Scalp comfort and mid-length moisture retention remain steady
+                  following weekly oil care.
                 </p>
               </div>
-              <div className="flex flex-col gap-3">
+              <div className="relative z-20 flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
                   <div className="flex justify-between font-label text-mono-xs text-on-surface">
                     <span>Scalp Comfort</span>
@@ -166,90 +163,99 @@ export function PersonalSpaceSection({
                   </div>
                 </div>
               </div>
-            </div>
+            </Interactive3DCard>
 
             {/* AI-Generated Insights & Upcoming Reminders */}
-            <div className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-dark-surface text-on-dark-surface rounded-lg">
-              <div className="flex flex-col gap-2">
-                <span className="font-label text-mono-xs uppercase text-accent">
+            <Interactive3DCard
+              tone="light"
+              intensity="standard"
+              className="lg:col-span-4 flex flex-col justify-between gap-6 p-6 bg-[#D8C2A0] text-[#292721] rounded-xl border border-[#C5A477] shadow-[0_22px_48px_-16px_rgba(143,114,72,0.28)]"
+            >
+              <div className="relative z-20 flex flex-col gap-2">
+                <span className="font-label text-mono-xs uppercase text-[#6E5634]">
                   AI-Generated Insights
                 </span>
-                <p className="font-body text-body-md text-on-dark-surface/90 text-pretty">
-                  {latestInsight}
+                <p className="font-body text-body-md text-[#292721]/90 text-pretty">
+                  Cooler ambient humidity this week suggests layering a
+                  lightweight ceramide serum before your morning SPF.
                 </p>
               </div>
-              <div className="pt-4 border-t border-on-dark-surface/15 flex flex-col gap-2.5">
-                <span className="font-label text-mono-xs uppercase text-accent">
+              <div className="relative z-20 pt-4 border-t border-[#C5A477]/55 flex flex-col gap-2.5">
+                <span className="font-label text-mono-xs uppercase text-[#6E5634]">
                   Upcoming Reminders
                 </span>
                 <div className="flex items-center justify-between text-body-md font-body">
                   <span>Evening Barrier Ritual</span>
-                  <span className="font-label text-mono-xs text-on-dark-surface/70 tabular-nums">
+                  <span className="font-label text-mono-xs text-[#292721]/75 tabular-nums">
                     21:30
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-body-md font-body">
                   <span>Weekly Scalp Exfoliation</span>
-                  <span className="font-label text-mono-xs text-on-dark-surface/70 tabular-nums">
+                  <span className="font-label text-mono-xs text-[#292721]/75 tabular-nums">
                     Sun, 19:00
                   </span>
                 </div>
               </div>
-            </div>
+            </Interactive3DCard>
           </div>
 
           {/* Bottom Row: Personalised Care Routines Summary */}
-          <div className="pt-6 border-t border-outline-variant/60 grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="flex items-center justify-between gap-4">
+          <div className="relative z-20 pt-6 border-t border-outline-variant/60 grid grid-cols-1 md:grid-cols-3 gap-4 [perspective:1200px]">
+            <Interactive3DCard
+              tone="light"
+              intensity="subtle"
+              className="flex items-center justify-between gap-4 rounded-xl bg-[#EDE5D8]/50 border border-[#C5A477]/45 p-4"
+            >
               <div>
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                   Morning Skin Routine
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  {recommendations?.morningSkincareRoutine
-                    .slice(0, 3)
-                    .map((s) => s.productType)
-                    .join(" · ") || "Gentle Cleanse · Hydration · SPF"}
+                  Gentle Cleanse · Hydration · SPF
                 </p>
               </div>
-              <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-outline-variant tabular-nums">
-                {recommendations ? "Personalised" : "3/3 Done"}
+              <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-[#C5A477]/65 tabular-nums">
+                3/3 Done
               </span>
-            </div>
-            <div className="flex items-center justify-between gap-4">
+            </Interactive3DCard>
+            <Interactive3DCard
+              tone="light"
+              intensity="subtle"
+              className="flex items-center justify-between gap-4 rounded-xl bg-[#EDE5D8]/50 border border-[#C5A477]/45 p-4"
+            >
               <div>
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                   Evening Skin Routine
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  {recommendations?.nightSkincareRoutine
-                    .slice(0, 3)
-                    .map((s) => s.productType)
-                    .join(" · ") || "Oil Cleanse · Peptide Serum · Cream"}
+                  Oil Cleanse · Peptide Serum · Cream
                 </p>
               </div>
-              <span className="font-label text-mono-xs uppercase text-on-surface-variant px-2.5 py-1 rounded-full border border-outline-variant">
+              <span className="font-label text-mono-xs uppercase text-on-surface-variant px-2.5 py-1 rounded-full border border-[#C5A477]/65">
                 Scheduled
               </span>
-            </div>
-            <div className="flex items-center justify-between gap-4">
+            </Interactive3DCard>
+            <Interactive3DCard
+              tone="light"
+              intensity="subtle"
+              className="flex items-center justify-between gap-4 rounded-xl bg-[#EDE5D8]/50 border border-[#C5A477]/45 p-4"
+            >
               <div>
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                   Hair &amp; Scalp Schedule
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  {recommendations?.hairCareRoutine
-                    .slice(0, 2)
-                    .map((s) => s.productType)
-                    .join(" · ") || "Botanical Mist · Bristle Massage"}
+                  Botanical Mist · Bristle Massage
                 </p>
               </div>
-              <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-outline-variant tabular-nums">
-                {recommendations ? "Personalised" : "1/2 Done"}
+              <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-[#C5A477]/65 tabular-nums">
+                1/2 Done
               </span>
-            </div>
+            </Interactive3DCard>
           </div>
-        </div>
+          </Interactive3DCard>
+        </ScrollRevealBlock>
       </div>
     </section>
   );

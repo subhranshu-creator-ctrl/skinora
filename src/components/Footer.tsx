@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlbaLogoMark } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
@@ -13,8 +14,8 @@ export function Footer({ onOpenDialog }: FooterProps) {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* LEFT: Brand Logo & Support Email */}
           <div className="md:col-span-5 flex flex-col gap-4">
-            <a
-              href="#home"
+            <Link
+              href="/#home"
               aria-label="skinbeauty Home"
               className="inline-flex items-center gap-3 self-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
@@ -22,7 +23,7 @@ export function Footer({ onOpenDialog }: FooterProps) {
               <span className="font-display text-headline-md text-on-dark-surface">
                 skinbeauty
               </span>
-            </a>
+            </Link>
             <p className="font-body text-body-md text-on-dark-surface/70 max-w-[36ch]">
               Quiet-luxury AI intelligence for understanding your skin, hair,
               and everyday rituals with clarity.
@@ -49,36 +50,36 @@ export function Footer({ onOpenDialog }: FooterProps) {
               aria-label="Footer Platform Navigation"
               className="flex flex-col gap-2.5 items-start"
             >
-              <a
-                href="#skin"
+              <Link
+                href="/ai-analysis"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                Skin Intelligence
-              </a>
-              <a
-                href="#hair"
+                AI Analysis
+              </Link>
+              <Link
+                href="/#skin"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
                 Hair Intelligence
-              </a>
-              <a
-                href="#ai-care"
+              </Link>
+              <Link
+                href="/#space"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                AI Companion
-              </a>
-              <a
-                href="#about"
+                Personal Space
+              </Link>
+              <Link
+                href="/#pricing"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                Knowledge Centre
-              </a>
-              <a
-                href="#support"
+                Subscription Plans
+              </Link>
+              <Link
+                href="/#home"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                Help &amp; Support
-              </a>
+                About
+              </Link>
             </nav>
           </div>
 

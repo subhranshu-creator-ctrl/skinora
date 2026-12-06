@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local server-side auth & quota store
+/.data/
+
+# Python AI backend virtualenv, caches, and trained binaries
+/backend/.venv/
+/backend/**/__pycache__/
+/backend/.pytest_cache/
+/.pytest_cache/
+/backend/weights/**/*.pt
+/backend/weights/**/*.onnx
+!/backend/.env.example

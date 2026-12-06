@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = BACKEND_ROOT.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(BACKEND_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = "development"
+    host: str = "127.0.0.1"
+    port: int = 8000
+
+    # Supports PostgreSQL / Supabase URLs; defaults to private SQLite file in .data/
+    database_url: str = ""
+
+    auth_secret: str = ""
+    next_auth_secret_file: str = str(PROJECT_ROOT / ".data" / ".auth-secret")
+    next_store_file: str = str(PROJECT_ROOT / ".data" / "skinbeauty-store.json")
+
+    private_image_dir: str = str(PROJECT_ROOT / ".data" / "private_images")
+    model_weights_dir: str = str(BACKEND_ROOT / "weights")
+    image_retention_days: int = 30
+    max_upload_bytes: int = 8 * 1024 * 1024
+
+    allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    rate_limit_requests_per_minute: int = 30
+
+    def resolved_database_url(self) -> str:
+        raw = (self.database_url or os.environ.get("DATABASE_URL") or "").strip()
+        if raw:
+            # Normalize postgres:// -> postgresql+psycopg:// for SQLAlchemy 2
+            if raw.startswith("postgres://"):
+                return "postgresql+psycopg://" + raw[len("postgres://") :]
+            if raw.startswith("postgresql://") and "+psycopg" not in raw:
+                return "postgresql+psycopg://" + raw[len("postgresql://") :]
+            return raw
+        db_path = PROJECT_ROOT / ".data" / "skinbeauty_ai.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        return f"sqlite:///{db_path.as_posix()}"
+
+    def resolved_origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+
+settings = Settings()

@@ -40,25 +40,6 @@ export function ArrowForwardIcon({ className = "h-4 w-4", ...props }: SVGProps<S
   );
 }
 
-export function ArrowUpwardIcon({ className = "h-4 w-4", ...props }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-      {...props}
-    >
-      <path d="M12 19V5" />
-      <path d="M6 11l6-6 6 6" />
-    </svg>
-  );
-}
-
 export function MenuIcon({ className = "h-5 w-5", ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg

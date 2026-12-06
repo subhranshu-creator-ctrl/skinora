@@ -1,31 +1,3 @@
-export const AI_RESPONSES: Record<string, string> = {
-  "What does my skin need?":
-    "Your cheek zones show mild seasonal dryness while your T-zone remains balanced. Prioritise gentle barrier-supporting hydration in the morning and avoid over-exfoliating this week.",
-  "Help me build a morning routine.":
-    "A calm three-step morning works best for your current profile: lukewarm amino-acid cleansing, a humectant essence on damp skin, and a broad-spectrum mineral UV veil.",
-  "How can I improve my scalp-care routine?":
-    "Try a three-minute evening massage before applying a lightweight botanical tonic, and switch to a gentle clarifying rinse once every seven days.",
-};
-
-export const AI_PROMPT_CHIPS = Object.keys(AI_RESPONSES);
-
-export function getContextualAiResponse(question: string): string {
-  const q = question.toLowerCase();
-  if (q.includes("hair") || q.includes("scalp") || q.includes("strand") || q.includes("flak")) {
-    return "Your scalp profile shows balanced hydration with mild crown sensitivity. A pre-wash botanical oil massage followed by a gentle sulfate-free cleanse twice weekly helps sustain strand elasticity.";
-  }
-  if (q.includes("morning") || q.includes("spf") || q.includes("sun")) {
-    return "Keep mornings minimal: rinse with lukewarm water or an amino cleanser, apply a humectant serum onto damp skin, and finish with broad-spectrum mineral protection.";
-  }
-  if (q.includes("night") || q.includes("evening") || q.includes("repair")) {
-    return "In the evening, dissolve surface buildup with a gentle lipid cleanser, apply a peptide-niacinamide serum, and seal with a ceramide barrier cream.";
-  }
-  if (q.includes("dry") || q.includes("hydrat") || q.includes("barrier") || q.includes("red")) {
-    return "Focus on lipid replenishment and avoiding high-strength acids for the next 7 days. Layering humectants under ceramides restores calm cheek-zone hydration.";
-  }
-  return "Based on your personal profile, keep your daily steps focused on gentle cleansing, consistent barrier hydration, and weekly visual check-ins to track how your skin and hair respond.";
-}
-
 export const SKIN_OBSERVATIONS = [
   { index: "01", label: "Skin texture", status: "Refined grain" },
   { index: "02", label: "Visible pigmentation", status: "Even tone" },
@@ -41,6 +13,210 @@ export const HAIR_OBSERVATIONS = [
   { index: "04", label: "Scalp observations", status: "Hydrated surface" },
   { index: "05", label: "Visible flaking", status: "Minimal trace" },
 ];
+
+export type AnalysisTierId = "basic" | "advanced";
+export type AnalysisFocusId = "skin-and-hair" | "facial-skin" | "hair-and-scalp";
+
+export type AnalysisCategoryId =
+  | "skin-condition"
+  | "acne-pimples"
+  | "dark-spots-pigmentation"
+  | "wrinkles-fine-lines"
+  | "skin-texture"
+  | "hair-and-scalp";
+
+export const ANALYSIS_CATEGORIES: {
+  id: AnalysisCategoryId;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "skin-condition",
+    label: "Skin condition",
+    description: "Overall hydration, tone balance & barrier appearance",
+  },
+  {
+    id: "acne-pimples",
+    label: "Acne and pimples",
+    description: "Visible blemishes, congestion & surface calm",
+  },
+  {
+    id: "dark-spots-pigmentation",
+    label: "Dark spots and pigmentation",
+    description: "Uneven tone & localized discoloration",
+  },
+  {
+    id: "wrinkles-fine-lines",
+    label: "Wrinkles and fine lines",
+    description: "Expression lines & surface elasticity cues",
+  },
+  {
+    id: "skin-texture",
+    label: "Skin texture",
+    description: "Smoothness, pore visibility & surface grain",
+  },
+  {
+    id: "hair-and-scalp",
+    label: "Hair and scalp",
+    description: "Scalp comfort, hairline & strand appearance",
+  },
+];
+
+export const AI_PHOTO_GUIDELINES = [
+  "Good lighting",
+  "Face visible",
+  "No filters",
+] as const;
+
+export const AI_ANALYSIS_MODES: {
+  id: AnalysisTierId;
+  label: string;
+  summary: string;
+}[] = [
+  {
+    id: "basic",
+    label: "Basic AI Analysis",
+    summary: "Core visible skin, hair, and scalp surface reading with initial routine guidance.",
+  },
+  {
+    id: "advanced",
+    label: "Advanced AI Analysis",
+    summary: "Multi-zone facial barrier, pigmentation, pore/texture, and follicular scalp reading.",
+  },
+];
+
+export const AI_FOCUS_AREAS: { id: AnalysisFocusId; label: string }[] = [
+  { id: "skin-and-hair", label: "All Concerns (Skin, Hair & Scalp)" },
+  { id: "facial-skin", label: "Facial Skin Concerns" },
+  { id: "hair-and-scalp", label: "Hair & Scalp Concerns" },
+];
+
+export const AI_QUICK_INSTRUCTIONS = [
+  "Use soft, even natural or front lighting without harsh shadows.",
+  "Capture a clear, unfiltered view of your face, hairline, or scalp.",
+  "Works universally across all skin tones, hair types, men & women.",
+] as const;
+
+export interface ImageTelemetry {
+  brightnessScore: number;
+  lightingStatus: string;
+  resolutionLabel: string;
+  contrastStatus: string;
+}
+
+export interface InclusiveAnalysisResult {
+  tierLabel: string;
+  focusLabel: string;
+  summary: string;
+  markers: { index: string; label: string; value: string }[];
+  recommendations: string[];
+}
+
+export function buildInclusiveAnalysisReading(
+  tier: AnalysisTierId,
+  focus: AnalysisFocusId,
+  telemetry: ImageTelemetry
+): InclusiveAnalysisResult {
+  const tierLabel =
+    tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis";
+  const focusLabel =
+    AI_FOCUS_AREAS.find((item) => item.id === focus)?.label ??
+    "All Concerns (Skin, Hair & Scalp)";
+
+  const skinMarkers = [
+    { index: "01", label: "Capture Lighting", value: telemetry.lightingStatus },
+    { index: "02", label: "Surface Hydration Balance", value: "T-zone / cheek check" },
+    { index: "03", label: "Texture & Pore Clarity", value: telemetry.contrastStatus },
+  ];
+
+  const hairMarkers = [
+    { index: "01", label: "Capture Lighting", value: telemetry.lightingStatus },
+    { index: "02", label: "Scalp & Root Visibility", value: telemetry.resolutionLabel },
+    { index: "03", label: "Strand & Hairline Continuity", value: "Even density check" },
+  ];
+
+  const combinedMarkers = [
+    { index: "01", label: "Capture Lighting", value: telemetry.lightingStatus },
+    { index: "02", label: "Facial Barrier & Tone", value: telemetry.contrastStatus },
+    { index: "03", label: "Hairline & Scalp Surface", value: telemetry.resolutionLabel },
+  ];
+
+  const advancedExtras =
+    tier === "advanced"
+      ? [
+          {
+            index: "04",
+            label:
+              focus === "hair-and-scalp"
+                ? "Follicular Zone Balance"
+                : "Pigmentation & Redness Contrast",
+            value: "Multi-zone mapped",
+          },
+          {
+            index: "05",
+            label: "Barrier & Sebum Equilibrium",
+            value: "Calibrated across zones",
+          },
+        ]
+      : [];
+
+  const baseMarkers =
+    focus === "facial-skin"
+      ? skinMarkers
+      : focus === "hair-and-scalp"
+        ? hairMarkers
+        : combinedMarkers;
+
+  const skinRecs = [
+    "Cleanse gently with a pH-balanced amino cleanser morning and evening without stripping natural lipids.",
+    "Apply humectant hydration onto slightly damp skin followed by broad-spectrum daily UV protection.",
+    ...(tier === "advanced"
+      ? [
+          "Layer ceramides or niacinamide in the evening to support calm tone, barrier resilience, and balanced sebum.",
+        ]
+      : []),
+  ];
+
+  const hairRecs = [
+    "Use a gentle sulfate-free scalp cleanser matched to your natural oil and flaking rhythm.",
+    "Condition mid-lengths to ends without weighing down the crown or hairline.",
+    ...(tier === "advanced"
+      ? [
+          "Incorporate a light 3-minute scalp massage with non-comedogenic botanical tonic before wash days.",
+        ]
+      : []),
+  ];
+
+  const combinedRecs = [
+    "Keep daily cleansing gentle for both facial barrier comfort and scalp equilibrium.",
+    "Pair morning skin hydration + SPF with lightweight conditioning along hair lengths.",
+    ...(tier === "advanced"
+      ? [
+          "Track weekly lighting-consistent check-ins across cheek, forehead, and hairline zones to observe gradual progress.",
+        ]
+      : []),
+  ];
+
+  const recommendations =
+    focus === "facial-skin"
+      ? skinRecs
+      : focus === "hair-and-scalp"
+        ? hairRecs
+        : combinedRecs;
+
+  const summary =
+    tier === "advanced"
+      ? `Expanded ${focusLabel.toLowerCase()} preview generated from your ${telemetry.resolutionLabel} capture (${telemetry.lightingStatus.toLowerCase()}).`
+      : `Core ${focusLabel.toLowerCase()} preview generated from your ${telemetry.resolutionLabel} capture (${telemetry.lightingStatus.toLowerCase()}).`;
+
+  return {
+    tierLabel,
+    focusLabel,
+    summary,
+    markers: [...baseMarkers, ...advancedExtras],
+    recommendations,
+  };
+}
 
 export const SKIN_ROUTINE_COLUMNS = [
   {
@@ -108,220 +284,98 @@ export const HAIR_ROUTINE_COLUMNS = [
   },
 ];
 
-export const ANALYSIS_DATES = ["Oct 12", "Nov 02", "Nov 19", "Dec 05"] as const;
-export type AnalysisDate = (typeof ANALYSIS_DATES)[number];
-
-interface ComparisonSnapshot {
-  afterBadge: string;
-  label: string;
-  title: string;
+export interface SubscriptionPlan {
+  id: "free" | "starter" | "progress" | "premium";
+  name: string;
+  price: string;
+  priceAmount: number;
+  pricePeriod: string | null;
+  currency: "INR";
+  badge?: string;
+  highlighted?: boolean;
   description: string;
-  metrics: { label: string; value: string }[];
-  noteDate: string;
-  note: string;
+  features: string[];
+  ctaLabel: string;
 }
 
-export const COMPARISON_DATA: Record<
-  "skin" | "hair",
+export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
-    beforeSrc: string;
-    afterSrc: string;
-    beforeAlt: string;
-    afterAlt: string;
-    snapshots: Record<AnalysisDate, ComparisonSnapshot>;
-  }
-> = {
-  skin: {
-    beforeSrc: "/images/skincare-editorial.jpg",
-    afterSrc: "/images/skin-mapping-3d.jpg",
-    beforeAlt: "Baseline skin visual observation",
-    afterAlt: "Current skin visual observation",
-    snapshots: {
-      "Oct 12": {
-        afterBadge: "Week 01 · Oct 12",
-        label: "Skin Image Comparison · Baseline Check-In",
-        title: "Initial Barrier Assessment",
-        description:
-          "Baseline observation captured mild cheek dehydration following autumn temperature shifts alongside a balanced T-zone.",
-        metrics: [
-          { label: "Surface Hydration Consistency", value: "Baseline" },
-          { label: "Morning Routine Adherence", value: "74%" },
-        ],
-        noteDate: "Oct 12",
-        note: '"Beginning a simplified barrier-first routine with reduced exfoliation frequency."',
-      },
-      "Nov 02": {
-        afterBadge: "Week 04 · Nov 02",
-        label: "Skin Image Comparison · 4-Week Continuity",
-        title: "Early Hydration Equilibrium",
-        description:
-          "Mid-cycle check-ins show calmer morning cheek tone and more even moisture retention across lower humidity days.",
-        metrics: [
-          { label: "Surface Hydration Consistency", value: "+7%" },
-          { label: "Morning Routine Adherence", value: "84%" },
-        ],
-        noteDate: "Nov 02",
-        note: '"Adding humectant essence on damp skin noticeably reduced mid-day tightness."',
-      },
-      "Nov 19": {
-        afterBadge: "Week 06 · Nov 19",
-        label: "Skin Image Comparison · 6-Week Continuity",
-        title: "Refined Texture Continuity",
-        description:
-          "Surface redness remains low while evening ceramide layering supports overnight barrier recovery.",
-        metrics: [
-          { label: "Surface Hydration Consistency", value: "+11%" },
-          { label: "Morning Routine Adherence", value: "89%" },
-        ],
-        noteDate: "Nov 19",
-        note: '"Skin texture feels smoother around the jawline with consistent evening care."',
-      },
-      "Dec 05": {
-        afterBadge: "Week 08 · Dec 05",
-        label: "Skin Image Comparison · 8-Week Continuity",
-        title: "Steady Barrier Calmness",
-        description:
-          "Visual records show more uniform surface hydration and calmer tone across morning check-ins since simplifying your evening routine.",
-        metrics: [
-          { label: "Surface Hydration Consistency", value: "+14%" },
-          { label: "Morning Routine Adherence", value: "92%" },
-        ],
-        noteDate: "Dec 05",
-        note: '"Switched to a gentler amino cleanser this month; skin feels noticeably less tight after morning rinsing."',
-      },
-    },
-  },
-  hair: {
-    beforeSrc: "/images/haircare-editorial.jpg",
-    afterSrc: "/images/hair-mapping-3d.jpg",
-    beforeAlt: "Baseline hair visual observation",
-    afterAlt: "Current hair visual observation",
-    snapshots: {
-      "Oct 12": {
-        afterBadge: "Week 01 · Oct 12",
-        label: "Hair Image Comparison · Baseline Check-In",
-        title: "Initial Scalp & Strand Mapping",
-        description:
-          "Baseline check-in noted mild crown dryness and occasional seasonal static along mid-length strands.",
-        metrics: [
-          { label: "Scalp Hydration Equilibrium", value: "Baseline" },
-          { label: "Weekly Scalp Care Adherence", value: "70%" },
-        ],
-        noteDate: "Oct 12",
-        note: '"Starting pre-wash camellia oil conditioning once a week before cleansing."',
-      },
-      "Nov 02": {
-        afterBadge: "Week 04 · Nov 02",
-        label: "Hair Image Comparison · 4-Week Continuity",
-        title: "Calmer Scalp Environment",
-        description:
-          "Surface flaking markers dropped as gentle sulfate-free cleansing replaced heavier clarifying washes.",
-        metrics: [
-          { label: "Scalp Hydration Equilibrium", value: "+9%" },
-          { label: "Weekly Scalp Care Adherence", value: "81%" },
-        ],
-        noteDate: "Nov 02",
-        note: '"Nightly three-minute scalp massage is already easing crown tension."',
-      },
-      "Nov 19": {
-        afterBadge: "Week 06 · Nov 19",
-        label: "Hair Image Comparison · 6-Week Continuity",
-        title: "Smoother Cuticle Alignment",
-        description:
-          "Strand smoothness and mid-length moisture retention improved noticeably after switching to amino-lipid conditioning.",
-        metrics: [
-          { label: "Scalp Hydration Equilibrium", value: "+14%" },
-          { label: "Weekly Scalp Care Adherence", value: "85%" },
-        ],
-        noteDate: "Nov 19",
-        note: '"Mid-lengths feel softer with less post-wash frizz in damp weather."',
-      },
-      "Dec 05": {
-        afterBadge: "Week 08 · Dec 05",
-        label: "Hair Image Comparison · 8-Week Continuity",
-        title: "Balanced Scalp & Strand Shine",
-        description:
-          "Hairline and crown check-ins reflect consistent moisture retention and calmer scalp comfort following weekly botanical oil care.",
-        metrics: [
-          { label: "Scalp Hydration Equilibrium", value: "+18%" },
-          { label: "Weekly Scalp Care Adherence", value: "88%" },
-        ],
-        noteDate: "Dec 05",
-        note: '"Adding a pre-wash camellia oil massage noticeably calmed crown dryness within three weeks."',
-      },
-    },
-  },
-};
-
-export interface EssayArticle {
-  id: string;
-  tag: string;
-  title: string;
-  summary: string;
-  body: string[];
-  relatedHref: string;
-  relatedLabel: string;
-}
-
-export const KNOWLEDGE_ESSAYS: Record<string, EssayArticle> = {
-  "skin-barrier": {
-    id: "skin-barrier",
-    tag: "01 / Skin Science",
-    title: "The Architecture of the Skin Barrier",
-    summary:
-      "How lipid bilayers, ambient humidity, and gentle cleansing shape daily dermal resilience.",
-    body: [
-      "Your outermost dermal layer—the stratum corneum—functions like an architectural mortar of corneocytes held together by ceramides, cholesterol, and free fatty acids.",
-      "When ambient humidity drops or harsh surfactants strip away these lipids, transepidermal water loss accelerates, showing up visually as fine surface tightness or localized redness.",
-      "skinbeauty prioritises barrier-first observation: tracking texture and hydration shifts calmly over weeks so your routine supports resilience rather than chasing short-term intensity.",
+    id: "free",
+    name: "Free",
+    price: "₹0",
+    priceAmount: 0,
+    pricePeriod: null,
+    currency: "INR",
+    description: "For first-time users to experience SkinBeauty.",
+    features: [
+      "1 Basic AI analysis",
+      "1 Advanced AI analysis",
+      "Basic care insights",
+      "Initial concern identification",
     ],
-    relatedHref: "#skin",
-    relatedLabel: "Explore Skin Intelligence",
+    ctaLabel: "Start Free",
   },
-  "hair-porosity": {
-    id: "hair-porosity",
-    tag: "02 / Hair Science",
-    title: "Porosity & Strand Elasticity",
-    summary:
-      "Understanding cuticle alignment and moisture retention across hair textures.",
-    body: [
-      "Hair porosity describes how readily the outer cuticle layer absorbs and retains water. Raised cuticles absorb moisture quickly yet lose it just as fast; tightly bound cuticles resist heavy buildup.",
-      "Matching conditioning weight and wash cadence to your strand's natural elasticity prevents both dryness at the ends and heaviness near the crown.",
-      "Through structured visual continuity, skinbeauty helps calibrate lightweight hydration and protective thermal habits around your hair's real behaviour.",
+  {
+    id: "starter",
+    name: "Starter",
+    price: "₹99/month",
+    priceAmount: 99,
+    pricePeriod: "/month",
+    currency: "INR",
+    badge: "MOST POPULAR",
+    highlighted: true,
+    description: "For users who want regular care guidance.",
+    features: [
+      "10 Basic AI analyses per month",
+      "3 Advanced AI analyses per month",
+      "Personalized basic care routine",
+      "Weekly care insights",
+      "Saved analysis history",
     ],
-    relatedHref: "#hair",
-    relatedLabel: "Explore Hair Intelligence",
+    ctaLabel: "Choose Starter",
   },
-  "ceramides-peptides": {
-    id: "ceramides-peptides",
-    tag: "03 / Ingredient Knowledge",
-    title: "Ceramides & Peptides",
-    summary:
-      "How biomimetic lipids support skin comfort without heaviness.",
-    body: [
-      "Biomimetic ceramides mirror the skin's own intercellular lipids, reinforcing barrier cohesion without occlusive weight—making them suited to both drier and balanced complexions.",
-      "Paired with signal peptides and soothing humectants like panthenol, daily formulations remain streamlined, purposeful, and gentle across changing seasons.",
+  {
+    id: "progress",
+    name: "Progress",
+    price: "₹349/month",
+    priceAmount: 349,
+    pricePeriod: "/month",
+    currency: "INR",
+    description: "For users who want to understand and monitor their progress.",
+    features: [
+      "30 Basic AI analyses per month",
+      "10 Advanced AI analyses per month",
+      "Personalized skin and hair care routines",
+      "Before-and-after progress calendar",
+      "Progress comparison insights",
+      "Personalized product suggestions",
+      "Weekly progress reports",
     ],
-    relatedHref: "#ai-care",
-    relatedLabel: "Ask skinbeauty Companion",
+    ctaLabel: "Choose Progress",
   },
-  "follicular-ecosystem": {
-    id: "follicular-ecosystem",
-    tag: "04 / Scalp Health",
-    title: "The Follicular Ecosystem",
-    summary:
-      "Why scalp balance is the quiet foundation of stronger hair.",
-    body: [
-      "Each hair strand emerges from a living follicular environment shaped by sebum equilibrium, microbiome diversity, and local micro-circulation.",
-      "Gentle periodic exfoliation paired with non-greasy botanical tonics supports comfort at the root without disrupting scalp hydration—establishing steady conditions for healthy growth.",
+  {
+    id: "premium",
+    name: "Premium",
+    price: "₹749/month",
+    priceAmount: 749,
+    pricePeriod: "/month",
+    currency: "INR",
+    description: "For users who want a more comprehensive care experience.",
+    features: [
+      "40 Basic AI analyses per month",
+      "25 Advanced AI analyses per month",
+      "Advanced progress tracking",
+      "Detailed personalized care plans",
+      "Monthly progress report",
+      "Exclusive product discounts",
+      "1 product free on your first AI analysis",
     ],
-    relatedHref: "#hair",
-    relatedLabel: "Explore Hair Intelligence",
+    ctaLabel: "Choose Premium",
   },
-};
+];
 
 export type AlbaDialogState =
-  | { type: "essay"; essay: EssayArticle }
+  | { type: "plan"; plan: SubscriptionPlan }
   | { type: "journey" }
   | { type: "contact" }
   | { type: "privacy" }
