@@ -1,6 +1,5 @@
-import { ArrowForwardIcon } from "@/components/Icons";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
+import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 export function HelpSupportSection() {
   return (
@@ -22,30 +21,6 @@ export function HelpSupportSection() {
             Reach our support desk directly for questions about AI skin or hair
             analysis, your account, subscriptions, or technical assistance.
           </p>
-
-          <div className="w-full max-w-[40ch] rounded-lg border border-outline-variant/80 bg-surface-container-lowest p-6 flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="font-label text-mono-xs uppercase text-on-surface-variant">
-                Official Support Email
-              </span>
-              <a
-                href={SUPPORT_MAILTO_HREF}
-                className="font-body text-title-md text-on-surface underline underline-offset-4 decoration-outline-variant hover:decoration-primary transition-colors break-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-              >
-                {SUPPORT_EMAIL}
-              </a>
-            </div>
-
-            <div>
-              <a
-                href={SUPPORT_MAILTO_HREF}
-                className="inline-flex items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-6 py-3 font-body text-label-md transition-colors duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] group"
-              >
-                <span>Email Us</span>
-                <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] group-hover:translate-x-0.5" />
-              </a>
-            </div>
-          </div>
         </div>
 
         {/* RIGHT: Help & Support Enquiry Form */}

@@ -6,7 +6,6 @@ import { ArrowForwardIcon, CloseIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
 import type { AlbaDialogState } from "@/data/alba";
-import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
 
 interface AlbaModalProps {
   dialog: AlbaDialogState;
@@ -236,28 +235,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
         {/* Contact & Support Modal */}
         {dialog.type === "contact" && (
-          <div className="pt-6 flex flex-col gap-6">
-            <div className="rounded-lg border border-outline-variant/70 bg-surface p-4 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
-                  Official Support Email
-                </span>
-                <a
-                  href={SUPPORT_MAILTO_HREF}
-                  className="font-body text-body-md text-on-surface underline underline-offset-4"
-                >
-                  {SUPPORT_EMAIL}
-                </a>
-              </div>
-              <a
-                href={SUPPORT_MAILTO_HREF}
-                className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-2 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <span>Email Us</span>
-                <ArrowForwardIcon className="h-3.5 w-3.5" />
-              </a>
-            </div>
-
+          <div className="pt-6">
             <SupportEnquiryForm
               onSuccessDone={handleClose}
               onCancel={handleClose}

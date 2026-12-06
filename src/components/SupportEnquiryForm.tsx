@@ -1,11 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
 import {
-  SUPPORT_EMAIL,
-  SUPPORT_MAILTO_HREF,
   SUPPORT_QUERY_CATEGORIES,
+  SUPPORT_SUCCESS_MESSAGE,
   type SupportQueryCategory,
 } from "@/lib/support/constants";
 
@@ -21,19 +20,24 @@ export function SupportEnquiryForm({
   onCancel,
 }: SupportEnquiryFormProps) {
   const uid = useId();
+  const submittingRef = useRef(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [category, setCategory] = useState<SupportQueryCategory>(
     SUPPORT_QUERY_CATEGORIES[0]
   );
   const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
+  const [formStartedAt, setFormStartedAt] = useState(() => Date.now());
   const [touched, setTouched] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedMsg, setSubmittedMsg] = useState("");
 
   const nameError =
-    touched && name.trim().length === 0 ? "Please enter your name." : "";
+    touched && name.trim().length < 2
+      ? "Please enter your name (at least 2 characters)."
+      : "";
   const emailError =
     touched && !EMAIL_PATTERN.test(email.trim())
       ? "Please enter a valid email address."
@@ -48,18 +52,21 @@ export function SupportEnquiryForm({
       : "";
 
   const isValid =
-    name.trim().length > 0 &&
+    name.trim().length >= 2 &&
     EMAIL_PATTERN.test(email.trim()) &&
     SUPPORT_QUERY_CATEGORIES.includes(category) &&
     message.trim().length >= 10;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
+
     setTouched(true);
     setSubmitError("");
 
     if (!isValid) return;
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const response = await fetch("/api/support", {
@@ -70,6 +77,8 @@ export function SupportEnquiryForm({
           email: email.trim(),
           category,
           message: message.trim(),
+          website,
+          formStartedAt,
         }),
       });
 
@@ -85,21 +94,22 @@ export function SupportEnquiryForm({
         );
       }
 
-      setSubmittedMsg(
-        data.message || `Your enquiry has been sent to ${SUPPORT_EMAIL}.`
-      );
+      setSubmittedMsg(data.message || SUPPORT_SUCCESS_MESSAGE);
       setName("");
       setEmail("");
       setCategory(SUPPORT_QUERY_CATEGORIES[0]);
       setMessage("");
+      setWebsite("");
+      setFormStartedAt(Date.now());
       setTouched(false);
     } catch (err) {
       setSubmitError(
         err instanceof Error
           ? err.message
-          : "Unable to send your enquiry right now."
+          : "Unable to send your enquiry right now. Please try again."
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -118,7 +128,11 @@ export function SupportEnquiryForm({
         <div className="flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
-            onClick={() => setSubmittedMsg("")}
+            onClick={() => {
+              setSubmittedMsg("");
+              setSubmitError("");
+              setFormStartedAt(Date.now());
+            }}
             className="cursor-pointer rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Send Another Enquiry
@@ -139,6 +153,22 @@ export function SupportEnquiryForm({
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div
+        aria-hidden="true"
+        className="absolute left-[-9999px] h-0 w-0 overflow-hidden"
+      >
+        <label htmlFor={`${uid}-website`}>Website</label>
+        <input
+          id={`${uid}-website`}
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="flex flex-col gap-1.5">
           <label
@@ -268,15 +298,9 @@ export function SupportEnquiryForm({
       {submitError && (
         <div
           role="alert"
-          className="rounded-md border border-[#8E2A2A]/35 bg-surface px-4 py-3 flex flex-col gap-2"
+          className="rounded-md border border-[#8E2A2A]/35 bg-surface px-4 py-3"
         >
           <p className="font-body text-body-md text-[#8E2A2A]">{submitError}</p>
-          <a
-            href={SUPPORT_MAILTO_HREF}
-            className="self-start font-label text-mono-xs uppercase underline underline-offset-4 text-on-surface hover:text-secondary"
-          >
-            Open Email App ({SUPPORT_EMAIL})
-          </a>
         </div>
       )}
 
@@ -294,10 +318,35 @@ export function SupportEnquiryForm({
         <button
           type="submit"
           disabled={isSubmitting}
+          aria-busy={isSubmitting}
           className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed group"
         >
+          {isSubmitting && (
+            <svg
+              aria-hidden="true"
+              className="h-4 w-4 animate-spin"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <circle
+                className="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                strokeWidth="3"
+              />
+              <path
+                className="opacity-90"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"
+              />
+            </svg>
+          )}
           <span>{isSubmitting ? "Sending Enquiry..." : "Send Enquiry"}</span>
-          <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] group-hover:translate-x-0.5" />
+          {!isSubmitting && (
+            <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] group-hover:translate-x-0.5" />
+          )}
         </button>
       </div>
     </form>

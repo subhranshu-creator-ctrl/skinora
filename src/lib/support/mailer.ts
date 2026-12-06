@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import {
   SUPPORT_EMAIL,
   type SupportQueryCategory,
@@ -23,6 +23,19 @@ export interface SupportEnquiryPayload {
   message: string;
 }
 
+const CONSUMER_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "hotmail.com",
+  "outlook.com",
+  "live.com",
+  "icloud.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+]);
+
 function escapeHtml(input: string): string {
   return input
     .replace(/&/g, "&amp;")
@@ -32,13 +45,56 @@ function escapeHtml(input: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function extractEmailAddress(fromHeader: string): string {
+  const angleMatch = fromHeader.match(/<([^<>]+)>/);
+  return (angleMatch ? angleMatch[1] : fromHeader).trim().toLowerCase();
+}
+
+function getVerifiedSenderAddress(): string {
+  const configuredFrom =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    process.env.SUPPORT_FROM_EMAIL?.trim() ||
+    "";
+
+  if (!configuredFrom) {
+    console.error("[support/mailer] Missing RESEND_FROM_EMAIL / SUPPORT_FROM_EMAIL");
+    throw new SupportMailerError(
+      "Unable to send your enquiry right now. Please try again shortly.",
+      503,
+      "EMAIL_SERVICE_UNAVAILABLE"
+    );
+  }
+
+  const emailPart = extractEmailAddress(configuredFrom);
+  const atIndex = emailPart.lastIndexOf("@");
+  const domain = atIndex > 0 ? emailPart.slice(atIndex + 1) : "";
+
+  if (
+    !domain ||
+    !domain.includes(".") ||
+    domain === "resend.dev" ||
+    CONSUMER_EMAIL_DOMAINS.has(domain)
+  ) {
+    console.error(
+      "[support/mailer] Sender address must use a verified custom domain in Resend"
+    );
+    throw new SupportMailerError(
+      "Unable to send your enquiry right now. Please try again shortly.",
+      503,
+      "INVALID_SENDER_DOMAIN"
+    );
+  }
+
+  return configuredFrom;
+}
+
 function buildEmailContent(payload: SupportEnquiryPayload) {
   const subject = `[SKINBEAUTY Support · ${payload.category}] Query from ${payload.name}`;
   const text = [
     "SKINBEAUTY Support Enquiry",
     "--------------------------",
     `Name: ${payload.name}`,
-    `Email: ${payload.email}`,
+    `Reply-To Email: ${payload.email}`,
     `Category: ${payload.category}`,
     "",
     "Message:",
@@ -51,7 +107,7 @@ function buildEmailContent(payload: SupportEnquiryPayload) {
         <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY SUPPORT ENQUIRY</p>
         <h2 style="margin: 0 0 16px; font-size: 22px; font-weight: 500;">${escapeHtml(payload.category)}</h2>
         <p style="margin: 4px 0;"><strong>Name:</strong> ${escapeHtml(payload.name)}</p>
-        <p style="margin: 4px 0;"><strong>Reply Email:</strong> ${escapeHtml(payload.email)}</p>
+        <p style="margin: 4px 0;"><strong>Customer Reply-To:</strong> ${escapeHtml(payload.email)}</p>
         <hr style="border: 0; border-top: 1px solid #E8E5DA; margin: 16px 0;" />
         <p style="white-space: pre-wrap; line-height: 1.6; margin: 0;">${escapeHtml(payload.message)}</p>
       </div>
@@ -61,94 +117,56 @@ function buildEmailContent(payload: SupportEnquiryPayload) {
   return { subject, text, html };
 }
 
-async function sendViaResend(
-  apiKey: string,
+export async function sendSupportEnquiry(
   payload: SupportEnquiryPayload
-): Promise<void> {
-  const { subject, text, html } = buildEmailContent(payload);
-  const fromAddress =
-    process.env.SUPPORT_FROM_EMAIL?.trim() ||
-    "SKINBEAUTY Support <onboarding@resend.dev>";
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: fromAddress,
-      to: [SUPPORT_EMAIL],
-      reply_to: payload.email,
-      subject,
-      text,
-      html,
-    }),
-  });
-
-  if (!res.ok) {
+): Promise<{ provider: "resend"; id: string }> {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) {
+    console.error("[support/mailer] Missing RESEND_API_KEY");
     throw new SupportMailerError(
-      "Unable to deliver your enquiry through the email service right now. Please try again or use Email Us directly.",
-      502,
-      "EMAIL_DELIVERY_FAILED"
+      "Unable to send your enquiry right now. Please try again shortly.",
+      503,
+      "EMAIL_SERVICE_UNAVAILABLE"
     );
   }
-}
 
-async function sendViaSmtp(payload: SupportEnquiryPayload): Promise<void> {
-  const host = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
-  const port = Number(process.env.SMTP_PORT || "465");
-  const user = process.env.SMTP_USER?.trim() || "";
-  const pass = process.env.SMTP_PASS?.trim() || "";
-  const fromAddress =
-    process.env.SUPPORT_FROM_EMAIL?.trim() || `SKINBEAUTY Support <${user}>`;
-
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
-
+  const fromAddress = getVerifiedSenderAddress();
   const { subject, text, html } = buildEmailContent(payload);
+  const resend = new Resend(resendKey);
 
   try {
-    await transporter.sendMail({
+    const { data, error } = await resend.emails.send({
       from: fromAddress,
-      to: SUPPORT_EMAIL,
+      to: [SUPPORT_EMAIL],
       replyTo: payload.email,
       subject,
       text,
       html,
     });
-  } catch {
+
+    if (error || !data?.id) {
+      console.error(
+        "[support/mailer] Resend API rejected delivery:",
+        error?.name || "UNKNOWN_ERROR"
+      );
+      throw new SupportMailerError(
+        "Unable to deliver your enquiry right now. Please try again shortly.",
+        502,
+        "EMAIL_DELIVERY_FAILED"
+      );
+    }
+
+    return { provider: "resend", id: data.id };
+  } catch (err) {
+    if (err instanceof SupportMailerError) {
+      throw err;
+    }
+
+    console.error("[support/mailer] Unexpected Resend error");
     throw new SupportMailerError(
-      "Unable to deliver your enquiry via SMTP right now. Please try again or use Email Us directly.",
+      "Unable to deliver your enquiry right now. Please try again shortly.",
       502,
-      "SMTP_DELIVERY_FAILED"
+      "EMAIL_DELIVERY_FAILED"
     );
   }
-}
-
-export async function sendSupportEnquiry(
-  payload: SupportEnquiryPayload
-): Promise<{ provider: "resend" | "smtp" }> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (resendKey) {
-    await sendViaResend(resendKey, payload);
-    return { provider: "resend" };
-  }
-
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpUser && smtpPass) {
-    await sendViaSmtp(payload);
-    return { provider: "smtp" };
-  }
-
-  throw new SupportMailerError(
-    `Support email delivery is not configured on the server yet. Please use the Email Us button to write directly to ${SUPPORT_EMAIL}.`,
-    503,
-    "EMAIL_SERVICE_NOT_CONFIGURED"
-  );
 }

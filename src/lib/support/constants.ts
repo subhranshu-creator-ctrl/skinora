@@ -1,8 +1,7 @@
 export const SUPPORT_EMAIL = "skinbeauty.support@gmail.com";
-export const SUPPORT_EMAIL_SUBJECT = "SKINBEAUTY Support Query";
-export const SUPPORT_MAILTO_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-  SUPPORT_EMAIL_SUBJECT
-)}`;
+
+export const SUPPORT_SUCCESS_MESSAGE =
+  "Your enquiry has been submitted successfully. Our support team will get back to you soon.";
 
 export const SUPPORT_QUERY_CATEGORIES = [
   "General Enquiry",

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlbaLogoMark } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
-import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
+import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 interface FooterProps {
   onOpenDialog: (dialog: AlbaDialogState) => void;
@@ -33,7 +33,7 @@ export function Footer({ onOpenDialog }: FooterProps) {
                 Support
               </span>
               <a
-                href={SUPPORT_MAILTO_HREF}
+                href={`mailto:${SUPPORT_EMAIL}`}
                 className="self-start font-body text-body-md text-on-dark-surface underline underline-offset-4 decoration-on-dark-surface/30 hover:decoration-accent transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
                 {SUPPORT_EMAIL}
@@ -99,12 +99,6 @@ export function Footer({ onOpenDialog }: FooterProps) {
               >
                 Contact Us
               </button>
-              <a
-                href={SUPPORT_MAILTO_HREF}
-                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-              >
-                Email Us
-              </a>
               <button
                 type="button"
                 onClick={() => onOpenDialog({ type: "privacy" })}
