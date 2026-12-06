@@ -1,0 +1,305 @@
+"use client";
+
+import { useId, useState } from "react";
+import { ArrowForwardIcon } from "@/components/Icons";
+import {
+  SUPPORT_EMAIL,
+  SUPPORT_MAILTO_HREF,
+  SUPPORT_QUERY_CATEGORIES,
+  type SupportQueryCategory,
+} from "@/lib/support/constants";
+
+interface SupportEnquiryFormProps {
+  onSuccessDone?: () => void;
+  onCancel?: () => void;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function SupportEnquiryForm({
+  onSuccessDone,
+  onCancel,
+}: SupportEnquiryFormProps) {
+  const uid = useId();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [category, setCategory] = useState<SupportQueryCategory>(
+    SUPPORT_QUERY_CATEGORIES[0]
+  );
+  const [message, setMessage] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submittedMsg, setSubmittedMsg] = useState("");
+
+  const nameError =
+    touched && name.trim().length === 0 ? "Please enter your name." : "";
+  const emailError =
+    touched && !EMAIL_PATTERN.test(email.trim())
+      ? "Please enter a valid email address."
+      : "";
+  const categoryError =
+    touched && !SUPPORT_QUERY_CATEGORIES.includes(category)
+      ? "Please choose a query category."
+      : "";
+  const messageError =
+    touched && message.trim().length < 10
+      ? "Please enter a message of at least 10 characters."
+      : "";
+
+  const isValid =
+    name.trim().length > 0 &&
+    EMAIL_PATTERN.test(email.trim()) &&
+    SUPPORT_QUERY_CATEGORIES.includes(category) &&
+    message.trim().length >= 10;
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setTouched(true);
+    setSubmitError("");
+
+    if (!isValid) return;
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          category,
+          message: message.trim(),
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            "Unable to send your enquiry right now. Please try again."
+        );
+      }
+
+      setSubmittedMsg(
+        data.message || `Your enquiry has been sent to ${SUPPORT_EMAIL}.`
+      );
+      setName("");
+      setEmail("");
+      setCategory(SUPPORT_QUERY_CATEGORIES[0]);
+      setMessage("");
+      setTouched(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Unable to send your enquiry right now."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (submittedMsg) {
+    return (
+      <div className="flex flex-col gap-5" aria-live="polite">
+        <div className="rounded-lg border border-outline-variant/80 bg-surface p-5 flex flex-col gap-2">
+          <span className="font-label text-mono-xs uppercase text-on-surface-variant">
+            Enquiry Delivered
+          </span>
+          <p className="font-body text-body-md text-on-surface text-pretty">
+            {submittedMsg}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setSubmittedMsg("")}
+            className="cursor-pointer rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Send Another Enquiry
+          </button>
+          {onSuccessDone && (
+            <button
+              type="button"
+              onClick={onSuccessDone}
+              className="cursor-pointer rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Done
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={`${uid}-name`}
+            className="font-label text-mono-xs uppercase text-on-surface-variant"
+          >
+            Name
+          </label>
+          <input
+            id={`${uid}-name`}
+            type="text"
+            required
+            disabled={isSubmitting}
+            aria-invalid={Boolean(nameError)}
+            aria-describedby={nameError ? `${uid}-name-err` : undefined}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your full name"
+            className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-60"
+          />
+          {nameError && (
+            <span
+              id={`${uid}-name-err`}
+              role="alert"
+              className="font-body text-body-md text-[#8E2A2A]"
+            >
+              {nameError}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={`${uid}-email`}
+            className="font-label text-mono-xs uppercase text-on-surface-variant"
+          >
+            Email
+          </label>
+          <input
+            id={`${uid}-email`}
+            type="email"
+            required
+            disabled={isSubmitting}
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? `${uid}-email-err` : undefined}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-60"
+          />
+          {emailError && (
+            <span
+              id={`${uid}-email-err`}
+              role="alert"
+              className="font-body text-body-md text-[#8E2A2A]"
+            >
+              {emailError}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label
+          htmlFor={`${uid}-category`}
+          className="font-label text-mono-xs uppercase text-on-surface-variant"
+        >
+          Query Category
+        </label>
+        <select
+          id={`${uid}-category`}
+          required
+          disabled={isSubmitting}
+          aria-invalid={Boolean(categoryError)}
+          aria-describedby={categoryError ? `${uid}-category-err` : undefined}
+          value={category}
+          onChange={(e) => setCategory(e.target.value as SupportQueryCategory)}
+          className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-60"
+        >
+          {SUPPORT_QUERY_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+        {categoryError && (
+          <span
+            id={`${uid}-category-err`}
+            role="alert"
+            className="font-body text-body-md text-[#8E2A2A]"
+          >
+            {categoryError}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label
+          htmlFor={`${uid}-message`}
+          className="font-label text-mono-xs uppercase text-on-surface-variant"
+        >
+          Message
+        </label>
+        <textarea
+          id={`${uid}-message`}
+          rows={4}
+          required
+          disabled={isSubmitting}
+          aria-invalid={Boolean(messageError)}
+          aria-describedby={messageError ? `${uid}-message-err` : undefined}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Describe your question or support request..."
+          className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none disabled:opacity-60"
+        />
+        {messageError && (
+          <span
+            id={`${uid}-message-err`}
+            role="alert"
+            className="font-body text-body-md text-[#8E2A2A]"
+          >
+            {messageError}
+          </span>
+        )}
+      </div>
+
+      {submitError && (
+        <div
+          role="alert"
+          className="rounded-md border border-[#8E2A2A]/35 bg-surface px-4 py-3 flex flex-col gap-2"
+        >
+          <p className="font-body text-body-md text-[#8E2A2A]">{submitError}</p>
+          <a
+            href={SUPPORT_MAILTO_HREF}
+            className="self-start font-label text-mono-xs uppercase underline underline-offset-4 text-on-surface hover:text-secondary"
+          >
+            Open Email App ({SUPPORT_EMAIL})
+          </a>
+        </div>
+      )}
+
+      <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
+        {onCancel && (
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onCancel}
+            className="cursor-pointer rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed group"
+        >
+          <span>{isSubmitting ? "Sending Enquiry..." : "Send Enquiry"}</span>
+          <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] group-hover:translate-x-0.5" />
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -15,6 +15,7 @@ import { DailyRitualsSection } from "@/components/DailyRitualsSection";
 import { EditorialStatementSection } from "@/components/EditorialStatementSection";
 import { Footer } from "@/components/Footer";
 import { HairIntelligenceSection } from "@/components/HairIntelligenceSection";
+import { HelpSupportSection } from "@/components/HelpSupportSection";
 import { KnowledgeCentreSection } from "@/components/KnowledgeCentreSection";
 import { LandingHeroSection } from "@/components/LandingHeroSection";
 import { LandingNavbar } from "@/components/LandingNavbar";
@@ -76,6 +77,7 @@ export function HomepageShell() {
         />
         <VisualComparisonSection />
         <KnowledgeCentreSection onOpenDialog={setDialog} />
+        <HelpSupportSection />
         <ClosingCtaSection onOpenDialog={setDialog} />
       </main>
 

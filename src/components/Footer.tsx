@@ -1,5 +1,6 @@
 import { AlbaLogoMark } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
 
 interface FooterProps {
   onOpenDialog: (dialog: AlbaDialogState) => void;
@@ -10,7 +11,7 @@ export function Footer({ onOpenDialog }: FooterProps) {
     <footer className="w-full bg-dark-surface text-on-dark-surface border-t border-on-dark-surface/15">
       <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 pt-16 pb-12 flex flex-col gap-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-          {/* LEFT: Brand Logo & Short Statement */}
+          {/* LEFT: Brand Logo & Support Email */}
           <div className="md:col-span-5 flex flex-col gap-4">
             <a
               href="#home"
@@ -26,6 +27,17 @@ export function Footer({ onOpenDialog }: FooterProps) {
               Quiet-luxury AI intelligence for understanding your skin, hair,
               and everyday rituals with clarity.
             </p>
+            <div className="pt-1 flex flex-col gap-1">
+              <span className="font-label text-mono-xs uppercase text-accent">
+                Support
+              </span>
+              <a
+                href={SUPPORT_MAILTO_HREF}
+                className="self-start font-body text-body-md text-on-dark-surface underline underline-offset-4 decoration-on-dark-surface/30 hover:decoration-accent transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                {SUPPORT_EMAIL}
+              </a>
+            </div>
           </div>
 
           {/* CENTRE: Platform Links */}
@@ -59,13 +71,13 @@ export function Footer({ onOpenDialog }: FooterProps) {
                 href="#about"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                About
+                Knowledge Centre
               </a>
               <a
-                href="#about"
+                href="#support"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                Knowledge Centre
+                Help &amp; Support
               </a>
             </nav>
           </div>
@@ -84,8 +96,14 @@ export function Footer({ onOpenDialog }: FooterProps) {
                 onClick={() => onOpenDialog({ type: "contact" })}
                 className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                Contact
+                Contact Us
               </button>
+              <a
+                href={SUPPORT_MAILTO_HREF}
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Email Us
+              </a>
               <button
                 type="button"
                 onClick={() => onOpenDialog({ type: "privacy" })}

@@ -1,33 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ArrowForwardIcon, CloseIcon } from "@/components/Icons";
+import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
 import type { AlbaDialogState } from "@/data/alba";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO_HREF } from "@/lib/support/constants";
 
 interface AlbaModalProps {
   dialog: AlbaDialogState;
   onClose: () => void;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  const [contactForm, setContactForm] = useState({
-    name: "",
-    email: "",
-    message: "",
-  });
-  const [contactTouched, setContactTouched] = useState(false);
-  const [contactSubmitted, setContactSubmitted] = useState(false);
-
   const handleClose = useCallback(() => {
-    setContactSubmitted(false);
-    setContactTouched(false);
-    setContactForm({ name: "", email: "", message: "" });
     onClose();
   }, [onClose]);
 
@@ -46,7 +35,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
       if (event.key === "Tab" && modalRef.current) {
         const focusable = modalRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         );
         if (focusable.length === 0) return;
 
@@ -72,31 +61,6 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
   if (!dialog) return null;
 
-  const nameError =
-    contactTouched && contactForm.name.trim().length === 0
-      ? "Please enter your name."
-      : "";
-  const emailError =
-    contactTouched && !EMAIL_PATTERN.test(contactForm.email.trim())
-      ? "Please enter a valid email address."
-      : "";
-  const messageError =
-    contactTouched && contactForm.message.trim().length < 5
-      ? "Please share a short message (at least 5 characters)."
-      : "";
-
-  const isFormValid =
-    contactForm.name.trim().length > 0 &&
-    EMAIL_PATTERN.test(contactForm.email.trim()) &&
-    contactForm.message.trim().length >= 5;
-
-  const handleContactSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    setContactTouched(true);
-    if (!isFormValid) return;
-    setContactSubmitted(true);
-  };
-
   return (
     <div
       role="dialog"
@@ -115,7 +79,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
             <span className="font-label text-mono-xs uppercase text-on-surface-variant">
               {dialog.type === "essay" && dialog.essay.tag}
               {dialog.type === "journey" && "Personalised Biological Intelligence"}
-              {dialog.type === "contact" && "Concierge & Inquiries"}
+              {dialog.type === "contact" && "Help & Support"}
               {dialog.type === "privacy" && "Trust & Data Stewardship"}
               {dialog.type === "terms" && "Informational Guidance"}
               {dialog.type === "journal" && "skinbeauty Journal & Channels"}
@@ -126,7 +90,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
             >
               {dialog.type === "essay" && dialog.essay.title}
               {dialog.type === "journey" && "Begin Your AI Care Journey"}
-              {dialog.type === "contact" && "Connect with skinbeauty"}
+              {dialog.type === "contact" && "Contact skinbeauty"}
               {dialog.type === "privacy" && "Privacy Policy"}
               {dialog.type === "terms" && "Terms of Informational Use"}
               {dialog.type === "journal" && "Instagram · Knowledge Journal"}
@@ -237,163 +201,34 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
           </div>
         )}
 
-        {/* Contact Inquiry Form */}
+        {/* Contact & Support Modal */}
         {dialog.type === "contact" && (
-          <div className="pt-6">
-            {contactSubmitted ? (
-              <div className="flex flex-col gap-5" aria-live="polite">
-                <p className="font-body text-body-md text-on-surface text-pretty">
-                  Thank you, {contactForm.name}. Your inquiry has been recorded
-                  for our studio concierge in this preview experience.
-                </p>
-                <div className="p-4 rounded-lg bg-surface border border-outline-variant/60">
-                  <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
-                    Studio Desk
-                  </span>
-                  <span className="font-body text-body-md text-on-surface">
-                    concierge@skinbeauty.example · London · Paris · Tokyo
-                  </span>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="cursor-pointer rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    Done
-                  </button>
-                </div>
+          <div className="pt-6 flex flex-col gap-6">
+            <div className="rounded-lg border border-outline-variant/70 bg-surface p-4 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
+                  Official Support Email
+                </span>
+                <a
+                  href={SUPPORT_MAILTO_HREF}
+                  className="font-body text-body-md text-on-surface underline underline-offset-4"
+                >
+                  {SUPPORT_EMAIL}
+                </a>
               </div>
-            ) : (
-              <form
-                noValidate
-                onSubmit={handleContactSubmit}
-                className="flex flex-col gap-4"
+              <a
+                href={SUPPORT_MAILTO_HREF}
+                className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-5 py-2 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <p className="font-body text-body-md text-on-surface-variant">
-                  Questions about partnerships, editorial research, or upcoming
-                  AI diagnostics? Send a note below.
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="contact-name"
-                    className="font-label text-mono-xs uppercase text-on-surface-variant"
-                  >
-                    Name
-                  </label>
-                  <input
-                    id="contact-name"
-                    type="text"
-                    required
-                    aria-invalid={Boolean(nameError)}
-                    aria-describedby={nameError ? "contact-name-err" : undefined}
-                    value={contactForm.name}
-                    onChange={(event) =>
-                      setContactForm((prev) => ({
-                        ...prev,
-                        name: event.target.value,
-                      }))
-                    }
-                    placeholder="Claire Laurent"
-                    className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                  />
-                  {nameError && (
-                    <span
-                      id="contact-name-err"
-                      role="alert"
-                      className="font-body text-body-md text-[#8E2A2A]"
-                    >
-                      {nameError}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="contact-email"
-                    className="font-label text-mono-xs uppercase text-on-surface-variant"
-                  >
-                    Email
-                  </label>
-                  <input
-                    id="contact-email"
-                    type="email"
-                    required
-                    aria-invalid={Boolean(emailError)}
-                    aria-describedby={
-                      emailError ? "contact-email-err" : undefined
-                    }
-                    value={contactForm.email}
-                    onChange={(event) =>
-                      setContactForm((prev) => ({
-                        ...prev,
-                        email: event.target.value,
-                      }))
-                    }
-                    placeholder="you@example.com"
-                    className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                  />
-                  {emailError && (
-                    <span
-                      id="contact-email-err"
-                      role="alert"
-                      className="font-body text-body-md text-[#8E2A2A]"
-                    >
-                      {emailError}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="contact-message"
-                    className="font-label text-mono-xs uppercase text-on-surface-variant"
-                  >
-                    Message
-                  </label>
-                  <textarea
-                    id="contact-message"
-                    rows={3}
-                    required
-                    aria-invalid={Boolean(messageError)}
-                    aria-describedby={
-                      messageError ? "contact-message-err" : undefined
-                    }
-                    value={contactForm.message}
-                    onChange={(event) =>
-                      setContactForm((prev) => ({
-                        ...prev,
-                        message: event.target.value,
-                      }))
-                    }
-                    placeholder="How can we assist?"
-                    className="rounded-md border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
-                  />
-                  {messageError && (
-                    <span
-                      id="contact-message-err"
-                      role="alert"
-                      className="font-body text-body-md text-[#8E2A2A]"
-                    >
-                      {messageError}
-                    </span>
-                  )}
-                </div>
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    className="cursor-pointer rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="cursor-pointer rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99]"
-                  >
-                    Send Inquiry
-                  </button>
-                </div>
-              </form>
-            )}
+                <span>Email Us</span>
+                <ArrowForwardIcon className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            <SupportEnquiryForm
+              onSuccessDone={handleClose}
+              onCancel={handleClose}
+            />
           </div>
         )}
 
@@ -404,7 +239,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
           <div className="pt-6 flex flex-col gap-5">
             <p className="font-body text-body-md text-on-surface-variant text-pretty">
               {dialog.type === "privacy" &&
-                "skinbeauty is built on privacy-first care principles. No personal photographs, biometric data, or tracking cookies are stored or transmitted in this foundation release."}
+                "skinbeauty is built on privacy-first care principles. Uploaded skin and hair images are analysed securely server-side and are not stored without your explicit consent."}
               {dialog.type === "terms" &&
                 "skinbeauty provides informational skin and hair care guidance designed to support everyday routines. Insights are educational and do not replace professional medical diagnosis."}
               {dialog.type === "journal" &&
@@ -422,7 +257,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
                 </a>
               ) : (
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
-                  Foundation Release · 2026
+                  skinbeauty · 2026
                 </span>
               )}
               <button
