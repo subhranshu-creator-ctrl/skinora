@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, DM_Mono, Manrope } from "next/font/google";
+import { Cormorant_Garamond, DM_Mono, Inter, Manrope, Montserrat } from "next/font/google";
+import { AriaAssistant } from "@/components/AriaAssistant";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -17,10 +18,24 @@ const manrope = Manrope({
   display: "swap",
 });
 
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+
 const dmMono = DM_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
   variable: "--font-dm-mono",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -34,10 +49,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${cormorant.variable} ${manrope.variable} ${dmMono.variable} h-full scroll-smooth`}
+      className={`${cormorant.variable} ${manrope.variable} ${montserrat.variable} ${dmMono.variable} ${inter.variable} h-full scroll-smooth`}
     >
       <body className="min-h-full flex flex-col bg-surface text-on-surface antialiased selection:bg-accent selection:text-on-accent overflow-x-hidden">
         {children}
+        <AriaAssistant />
       </body>
     </html>
   );

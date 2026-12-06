@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowForwardIcon, CloseIcon } from "@/components/Icons";
+import { Interactive3DCard } from "@/components/Interactive3DCard";
 import type { AlbaDialogState } from "@/data/alba";
 
 interface AlbaModalProps {
@@ -102,18 +104,24 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="alba-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-primary/45 p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-primary/45 backdrop-blur-[2px] p-6 [perspective:1400px]"
       onClick={handleClose}
     >
       <div
         ref={modalRef}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest p-7 md:p-9 text-on-surface"
+        className="w-full max-w-lg"
         onClick={(event) => event.stopPropagation()}
       >
+        <Interactive3DCard
+          tone="light"
+          intensity="subtle"
+          className="w-full max-h-[90vh] overflow-y-auto rounded-2xl border border-[#C5A477]/65 bg-surface-container-lowest p-7 md:p-9 text-on-surface shadow-[0_28px_64px_-18px_rgba(41,39,33,0.34)]"
+        >
         <div className="flex items-start justify-between gap-4 pb-5 border-b border-outline-variant/60">
           <div className="flex flex-col gap-1.5">
             <span className="font-label text-mono-xs uppercase text-on-surface-variant">
-              {dialog.type === "essay" && dialog.essay.tag}
+              {dialog.type === "plan" &&
+                `${dialog.plan.name} Tier · ${dialog.plan.price}`}
               {dialog.type === "journey" && "Personalised Biological Intelligence"}
               {dialog.type === "contact" && "Concierge & Inquiries"}
               {dialog.type === "privacy" && "Trust & Data Stewardship"}
@@ -124,7 +132,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               id="alba-modal-title"
               className="font-display text-headline-md text-on-surface"
             >
-              {dialog.type === "essay" && dialog.essay.title}
+              {dialog.type === "plan" && "Subscription launching soon"}
               {dialog.type === "journey" && "Begin Your AI Care Journey"}
               {dialog.type === "contact" && "Connect with skinbeauty"}
               {dialog.type === "privacy" && "Privacy Policy"}
@@ -144,37 +152,62 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
           </button>
         </div>
 
-        {/* Essay Content */}
-        {dialog.type === "essay" && (
-          <div className="pt-6 flex flex-col gap-5">
-            <p className="font-body text-body-lg text-on-surface text-pretty">
-              {dialog.essay.summary}
-            </p>
-            <div className="flex flex-col gap-3.5">
-              {dialog.essay.body.map((paragraph) => (
-                <p
-                  key={paragraph}
-                  className="font-body text-body-md text-on-surface-variant text-pretty"
-                >
-                  {paragraph}
-                </p>
-              ))}
+        {/* Plan Selection — Subscription Launching Soon */}
+        {dialog.type === "plan" && (
+          <div className="pt-6 flex flex-col gap-5" aria-live="polite">
+            <div className="rounded-lg border border-[#C5A47A]/60 bg-surface p-4 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-display text-headline-md text-on-surface">
+                  {dialog.plan.name}
+                </span>
+                <span className="font-display text-[26px] leading-none text-on-surface tabular-nums">
+                  {dialog.plan.price}
+                </span>
+              </div>
+              <p className="font-body text-body-md text-on-surface-variant">
+                {dialog.plan.description}
+              </p>
             </div>
-            <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-4">
-              <a
-                href={dialog.essay.relatedHref}
+
+            <p className="font-body text-body-md text-on-surface text-pretty">
+              Subscription launching soon. Payment processing is not available
+              yet—no charge or enrollment has been made.
+            </p>
+
+            <div className="flex flex-col gap-2">
+              <span className="font-label text-mono-xs uppercase text-on-surface-variant">
+                Included in {dialog.plan.name}
+              </span>
+              <ul className="flex flex-col gap-1.5 font-body text-body-md text-on-surface-variant">
+                {dialog.plan.features.map((feature) => (
+                  <li key={feature} className="flex items-baseline gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="text-[#7A6448] font-label text-mono-xs"
+                    >
+                      ·
+                    </span>
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
+              <Link
+                href="/ai-analysis"
                 onClick={handleClose}
                 className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <span>{dialog.essay.relatedLabel}</span>
+                <span>Explore AI Analysis</span>
                 <ArrowForwardIcon className="h-4 w-4" />
-              </a>
+              </Link>
               <button
                 type="button"
                 onClick={handleClose}
-                className="cursor-pointer font-body text-label-md text-on-surface-variant hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="cursor-pointer rounded-full border border-outline-variant px-5 py-2 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Close Essay
+                Close
               </button>
             </div>
           </div>
@@ -195,7 +228,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               >
                 <div>
                   <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
-                    01 / Skin Intelligence
+                    01 / Skin Analysis
                   </span>
                   <span className="font-body text-label-md text-on-surface">
                     Explore Dermal Surface Mapping
@@ -203,32 +236,32 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
                 </div>
                 <ArrowForwardIcon className="h-4 w-4 text-on-surface" />
               </a>
-              <a
-                href="#hair"
+              <Link
+                href="/ai-analysis/dashboard?focus=hair"
                 onClick={handleClose}
                 className="flex items-center justify-between rounded-lg border border-outline-variant/80 bg-surface px-5 py-3.5 transition-colors duration-[220ms] hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <div>
                   <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
-                    02 / Hair Intelligence
+                    Inside AI Analysis
                   </span>
                   <span className="font-body text-label-md text-on-surface">
-                    Explore Follicular &amp; Scalp Observations
+                    Explore Hair &amp; Scalp Analysis
                   </span>
                 </div>
                 <ArrowForwardIcon className="h-4 w-4 text-on-surface" />
-              </a>
+              </Link>
               <a
-                href="#ai-care"
+                href="#space"
                 onClick={handleClose}
                 className="flex items-center justify-between rounded-lg border border-outline-variant/80 bg-surface px-5 py-3.5 transition-colors duration-[220ms] hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <div>
                   <span className="font-label text-mono-xs uppercase text-on-surface-variant block">
-                    03 / AI Companion
+                    02 / Personal Care Space
                   </span>
                   <span className="font-body text-label-md text-on-surface">
-                    Ask a Care Question Now
+                    View Your Care &amp; Routine Overview
                   </span>
                 </div>
                 <ArrowForwardIcon className="h-4 w-4 text-on-surface" />
@@ -408,16 +441,16 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               {dialog.type === "terms" &&
                 "skinbeauty provides informational skin and hair care guidance designed to support everyday routines. Insights are educational and do not replace professional medical diagnosis."}
               {dialog.type === "journal" &&
-                "Editorial essays on skin barrier architecture, scalp care, and biomimetic ingredients are curated inside our Knowledge Centre."}
+                "skinbeauty curates skin barrier science, scalp observations, and mindful routine intelligence across our platform."}
             </p>
             <div className="pt-3 border-t border-outline-variant/60 flex items-center justify-between gap-4">
               {dialog.type === "journal" ? (
                 <a
-                  href="#about"
+                  href="#skin"
                   onClick={handleClose}
                   className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <span>Visit Knowledge Centre</span>
+                  <span>Explore Skin Intelligence</span>
                   <ArrowForwardIcon className="h-4 w-4" />
                 </a>
               ) : (
@@ -435,6 +468,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
             </div>
           </div>
         )}
+        </Interactive3DCard>
       </div>
     </div>
   );
