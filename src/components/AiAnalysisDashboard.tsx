@@ -17,6 +17,10 @@ import {
   type AnalysisFocusId,
   type AnalysisTierId,
 } from "@/data/alba";
+import {
+  runBrowserQualityCheck,
+  type BrowserQualityCheck,
+} from "@/lib/browserVision";
 import type { PublicUser, StoredAnalysis } from "@/lib/serverStore";
 
 interface AiAnalysisDashboardProps {
@@ -28,6 +32,74 @@ interface AiAnalysisDashboardProps {
 type ScanStatus = "idle" | "camera" | "ready" | "scanning";
 type WorkspaceMode = "skin" | "hair";
 type HairFeatureId = "texture" | "density" | "scalp" | "hairline";
+type HairCaptureModeId = "general_hair" | "scalp_closeup" | "hairline";
+
+interface BackendModuleOutput {
+  module_id: string;
+  task: string;
+  architecture: string;
+  model_status: string;
+  executed_mode: "trained_model" | "cv_telemetry_only" | "awaiting_trained_weights";
+  measurable_signals: Record<string, unknown>;
+  confidence: number | null;
+  note: string;
+}
+
+interface BackendDetailedReport {
+  analysis_id: string;
+  image_id: string;
+  domain: "skin" | "hair";
+  capture_mode?: HairCaptureModeId;
+  density_allowed?: boolean;
+  summary: string;
+  quality_metrics: {
+    width: number;
+    height: number;
+    blur_score: number;
+    blur_status: string;
+    lighting_status: string;
+    white_balance_status: string;
+    face_detected?: boolean | null;
+  };
+  face_regions?: {
+    detected?: boolean;
+    regions?: Record<string, unknown>;
+  };
+  colorimetry_cielab?: Record<string, unknown>;
+  module_outputs: BackendModuleOutput[];
+  detected_concerns: string[];
+  confidence_summary: Record<string, unknown>;
+  recommendations: {
+    morning_routine: string[];
+    evening_routine: string[];
+    weekly_routine: string[];
+    type_specific: string[];
+    concern_specific: string[];
+    disclaimer: string;
+  };
+}
+
+const HAIR_CAPTURE_MODES: {
+  id: HairCaptureModeId;
+  label: string;
+  instruction: string;
+}[] = [
+  {
+    id: "general_hair",
+    label: "General Hair",
+    instruction: "Natural daylight showing hair lengths & crown (density withheld on general shots).",
+  },
+  {
+    id: "scalp_closeup",
+    label: "Scalp Close-up",
+    instruction: "Part hair cleanly, 15-20 cm macro distance (>=480px) for scalp & density gating.",
+  },
+  {
+    id: "hairline",
+    label: "Hairline",
+    instruction: "Pull hair back in even front lighting showing temples & frontal contour.",
+  },
+];
 
 const HAIR_FEATURE_OPTIONS: {
   id: HairFeatureId;
@@ -286,6 +358,39 @@ export function AiAnalysisDashboard({
   const [analysisError, setAnalysisError] = useState("");
   const [dragActive, setDragActive] = useState(false);
 
+  // Hybrid Browser Pre-flight, Hair Capture Mode, Consent & FastAPI CV Report State
+  const [hairCaptureMode, setHairCaptureMode] =
+    useState<HairCaptureModeId>("general_hair");
+  const [browserQuality, setBrowserQuality] =
+    useState<BrowserQualityCheck | null>(null);
+  const [imageConsent, setImageConsent] = useState(true);
+  const [retainImage, setRetainImage] = useState(true);
+  const [backendReport, setBackendReport] =
+    useState<BackendDetailedReport | null>(null);
+  const [modelSummary, setModelSummary] = useState<{
+    ready: number;
+    total: number;
+  } | null>(null);
+  const [deletingReport, setDeletingReport] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/models/status", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { production_ready_count?: number; total_models?: number } | null) => {
+        if (active && data && typeof data.total_models === "number") {
+          setModelSummary({
+            ready: data.production_ready_count ?? 0,
+            total: data.total_models,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -413,7 +518,17 @@ export function AiAnalysisDashboard({
     setPreviewUrl(url);
     setSelectedFile(file);
     setAnalysisError("");
+    setBrowserQuality(null);
     setStatus("ready");
+
+    void runBrowserQualityCheck(file, {
+      domain: workspaceMode,
+      captureMode: hairCaptureMode,
+    })
+      .then((report) => {
+        setBrowserQuality(report);
+      })
+      .catch(() => {});
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -495,8 +610,24 @@ export function AiAnalysisDashboard({
     revokeObjectUrl();
     setPreviewUrl(null);
     setSelectedFile(null);
+    setBrowserQuality(null);
     setAnalysisError("");
     setStatus("idle");
+  };
+
+  const handleDeleteBackendReport = async (analysisId: string) => {
+    setDeletingReport(true);
+    try {
+      const res = await fetch(`/api/analysis/${encodeURIComponent(analysisId)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (res.ok) {
+        setBackendReport(null);
+      }
+    } finally {
+      setDeletingReport(false);
+    }
   };
 
   const deriveFocusFromCategories = (): AnalysisFocusId => {
@@ -510,6 +641,18 @@ export function AiAnalysisDashboard({
     setAnalysisError("");
     if (!selectedFile) {
       setAnalysisError("Please upload or take a photo before running analysis.");
+      return;
+    }
+    if (!imageConsent) {
+      setAnalysisError(
+        "Please confirm image processing consent before running AI analysis."
+      );
+      return;
+    }
+    if (browserQuality && !browserQuality.passed) {
+      setAnalysisError(
+        `Photo quality check failed: ${browserQuality.warnings[0] ?? "Please upload a clearer, well-lit photograph."}`
+      );
       return;
     }
 
@@ -536,6 +679,52 @@ export function AiAnalysisDashboard({
 
     setStatus("scanning");
     try {
+      // 1. Attempt FastAPI CV + Model Registry backend first
+      const fastApiForm = new FormData();
+      fastApiForm.append("image", selectedFile);
+      fastApiForm.append("tier", analysisTier);
+      fastApiForm.append("retain_image", String(retainImage));
+      fastApiForm.append("image_consent", String(imageConsent));
+      if (isHairMode) {
+        fastApiForm.append("capture_mode", hairCaptureMode);
+        fastApiForm.append("hair_type", hairType);
+      } else {
+        fastApiForm.append("skin_type", skinType);
+      }
+
+      const fastApiEndpoint = isHairMode
+        ? "/api/hair/analyze"
+        : "/api/skin/analyze";
+      const cvRes = await fetch(fastApiEndpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        body: fastApiForm,
+      });
+
+      if (cvRes.status === 422 || cvRes.status === 400) {
+        const errBody = (await cvRes.json()) as {
+          detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
+        };
+        const msg =
+          typeof errBody.detail === "string"
+            ? errBody.detail
+            : errBody.detail?.quality_metrics?.failure_reasons?.[0] ||
+              errBody.detail?.error ||
+              "Image did not pass backend quality validation.";
+        setAnalysisError(msg);
+        setStatus("ready");
+        return;
+      }
+
+      if (cvRes.ok) {
+        const cvReport = (await cvRes.json()) as BackendDetailedReport;
+        setBackendReport(cvReport);
+      } else if (cvRes.status !== 503) {
+        // Non-503 unexpected error still logged gracefully
+        setBackendReport(null);
+      }
+
+      // 2. Run existing Next.js /api/analysis pipeline if configured (preserves credits & StoredAnalysis history)
       const formData = new FormData();
       formData.append("image", selectedFile);
       formData.append("tier", analysisTier);
@@ -575,10 +764,13 @@ export function AiAnalysisDashboard({
       }
 
       if (!res.ok || !data.analysis) {
-        setAnalysisError(
-          data.error ??
-            "The analysis service could not process your photo right now. No credit was used."
-        );
+        // If FastAPI CV analysis already succeeded while Gemini key isn't configured, don't overwrite success with 503 error
+        if (!(res.status === 503 && backendReport)) {
+          setAnalysisError(
+            data.error ??
+              "The analysis service could not process your photo right now. No credit was used."
+          );
+        }
         setStatus("ready");
         return;
       }
@@ -1026,6 +1218,59 @@ export function AiAnalysisDashboard({
                     )}
                   </div>
 
+                  {/* Browser Pre-flight Quality Telemetry */}
+                  {browserQuality && (
+                    <div
+                      className={`relative z-20 rounded-xl border px-4 py-3 flex flex-col gap-1.5 ${
+                        browserQuality.passed
+                          ? "border-[#C5A477]/55 bg-[#EDE5D8]/55"
+                          : "border-[#8E2A2A]/35 bg-[#8E2A2A]/8"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-label text-mono-xs uppercase">
+                        <span className="text-[#7A6448]">
+                          Pre-flight Quality: {browserQuality.passed ? "Ready" : "Retake Suggested"}
+                        </span>
+                        <span className="text-on-surface-variant tabular-nums">
+                          {browserQuality.width}x{browserQuality.height} · Blur {browserQuality.blurStatus} · Light {browserQuality.lightingStatus}
+                        </span>
+                      </div>
+                      {browserQuality.warnings.length > 0 && (
+                        <p className="font-body text-[12.5px] text-[#8E2A2A]">
+                          {browserQuality.warnings[0]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Hair Capture Mode & Specific Photo Guidelines */}
+                  {isHairMode && (
+                    <div className="relative z-20 flex flex-col gap-2 pt-1">
+                      <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-on-surface-variant">
+                        Photo Capture Mode
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {HAIR_CAPTURE_MODES.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setHairCaptureMode(m.id)}
+                            className={`cursor-pointer rounded-lg border px-2.5 py-2 text-center font-body text-[12px] transition-colors ${
+                              hairCaptureMode === m.id
+                                ? "border-[#292721] bg-[#292721] text-[#F5F1E8]"
+                                : "border-[#C5A477]/55 bg-surface text-on-surface hover:bg-[#EDE5D8]/60"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="font-body text-[12px] text-on-surface-variant">
+                        {HAIR_CAPTURE_MODES.find((m) => m.id === hairCaptureMode)?.instruction}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Upload / Camera / Replace / Remove Action Controls */}
                   <div className="relative z-20 flex flex-wrap items-center gap-3">
                     {previewUrl ? (
@@ -1240,8 +1485,33 @@ export function AiAnalysisDashboard({
                     </div>
                   )}
 
-                  {/* D. ANALYSIS ACTION */}
+                  {/* D. CONSENT & ANALYSIS ACTION */}
                   <div className="relative z-20 pt-2 flex flex-col gap-3">
+                    <div className="rounded-xl border border-[#C5A477]/45 bg-surface/75 px-3.5 py-2.5 flex flex-col gap-2">
+                      <label className="flex items-start gap-2.5 cursor-pointer font-body text-[12.5px] text-on-surface">
+                        <input
+                          type="checkbox"
+                          checked={imageConsent}
+                          onChange={(e) => setImageConsent(e.target.checked)}
+                          className="mt-0.5 accent-[#292721]"
+                        />
+                        <span>
+                          I consent to private, non-diagnostic image processing for skin/hair analysis.
+                        </span>
+                      </label>
+                      <label className="flex items-start gap-2.5 cursor-pointer font-body text-[12px] text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={retainImage}
+                          onChange={(e) => setRetainImage(e.target.checked)}
+                          className="mt-0.5 accent-[#292721]"
+                        />
+                        <span>
+                          Retain photograph privately for up to 30 days (deletable anytime).
+                        </span>
+                      </label>
+                    </div>
+
                     <button
                       type="button"
                       disabled={
@@ -1492,6 +1762,103 @@ export function AiAnalysisDashboard({
                 )}
               </div>
             </Interactive3DCard>
+
+            {/* E2. FASTAPI COMPUTER VISION TELEMETRY & MODEL REGISTRY REPORT (when FastAPI ran) */}
+            {backendReport && (
+              <div className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 p-6 sm:p-8 flex flex-col gap-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-outline-variant/60">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+                      FastAPI Computer Vision Pipeline ·{" "}
+                      {modelSummary
+                        ? `${modelSummary.ready}/${modelSummary.total} Modules Active`
+                        : "Model Registry Checked"}
+                    </span>
+                    <h2 className="font-display text-headline-md text-on-surface">
+                      Validated Quality, Colorimetry &amp; Module Readiness
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={deletingReport}
+                    onClick={() => void handleDeleteBackendReport(backendReport.analysis_id)}
+                    className="cursor-pointer rounded-full border border-[#8E2A2A]/40 px-4 py-1.5 font-label text-mono-xs uppercase text-[#8E2A2A] hover:bg-[#8E2A2A]/8 disabled:opacity-50"
+                  >
+                    {deletingReport ? "Deleting..." : "Delete Report & Photo"}
+                  </button>
+                </div>
+
+                <p className="font-body text-body-md text-on-surface text-pretty">
+                  {backendReport.summary}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="rounded-xl bg-surface border border-[#C5A477]/45 p-3.5">
+                    <span className="font-label text-mono-xs uppercase text-[#7A6448] block">
+                      Resolution &amp; Blur
+                    </span>
+                    <span className="font-body text-label-md text-on-surface">
+                      {backendReport.quality_metrics.width}x{backendReport.quality_metrics.height} · {backendReport.quality_metrics.blur_status} ({backendReport.quality_metrics.blur_score})
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-surface border border-[#C5A477]/45 p-3.5">
+                    <span className="font-label text-mono-xs uppercase text-[#7A6448] block">
+                      Lighting &amp; White Balance
+                    </span>
+                    <span className="font-body text-label-md text-on-surface">
+                      {backendReport.quality_metrics.lighting_status} · {backendReport.quality_metrics.white_balance_status}
+                    </span>
+                  </div>
+                  {backendReport.colorimetry_cielab &&
+                    typeof backendReport.colorimetry_cielab.ita_tone_band === "string" && (
+                      <div className="rounded-xl bg-surface border border-[#C5A477]/45 p-3.5">
+                        <span className="font-label text-mono-xs uppercase text-[#7A6448] block">
+                          CIELAB Skin Tone Telemetry
+                        </span>
+                        <span className="font-body text-label-md text-on-surface">
+                          {backendReport.colorimetry_cielab.ita_tone_band} (ITA {String(backendReport.colorimetry_cielab.ita_angle_deg)}°)
+                        </span>
+                      </div>
+                    )}
+                  <div className="rounded-xl bg-surface border border-[#C5A477]/45 p-3.5">
+                    <span className="font-label text-mono-xs uppercase text-[#7A6448] block">
+                      {backendReport.domain === "hair" ? "Density Eligibility" : "Facial Regions"}
+                    </span>
+                    <span className="font-body text-label-md text-on-surface">
+                      {backendReport.domain === "hair"
+                        ? backendReport.density_allowed
+                          ? "Macro scalp eligible"
+                          : "Disabled (non-closeup)"
+                        : backendReport.face_regions?.detected
+                          ? "Anatomical zones mapped"
+                          : "Unmapped"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {backendReport.module_outputs.map((mod) => (
+                    <div
+                      key={mod.module_id}
+                      className="rounded-xl bg-surface p-3.5 border border-[#C5A477]/40 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-body text-[13px] font-medium text-on-surface">
+                          {mod.architecture}
+                        </span>
+                        <span className="font-label text-[9.5px] uppercase px-2 py-0.5 rounded-full bg-[#EDE5D8] text-[#6E5634]">
+                          {mod.model_status === "production_ready" ? "Ready" : "Training Req."}
+                        </span>
+                      </div>
+                      <span className="font-body text-[12px] text-on-surface-variant">
+                        {mod.note}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* 6. Previous Analysis / History */}
             {visibleHistory.length > 0 && (
