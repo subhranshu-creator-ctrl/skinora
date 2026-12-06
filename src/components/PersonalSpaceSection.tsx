@@ -1,4 +1,25 @@
-export function PersonalSpaceSection() {
+import type {
+  RecommendationsResult,
+  StructuredAnalysisResult,
+} from "@/lib/ai/types";
+
+interface PersonalSpaceSectionProps {
+  skinAnalysis: StructuredAnalysisResult | null;
+  hairAnalysis: StructuredAnalysisResult | null;
+  recommendations: RecommendationsResult | null;
+}
+
+export function PersonalSpaceSection({
+  skinAnalysis,
+  hairAnalysis,
+  recommendations,
+}: PersonalSpaceSectionProps) {
+  const latestInsight =
+    recommendations?.summary ||
+    skinAnalysis?.personalisedRecommendations?.[0] ||
+    hairAnalysis?.personalisedRecommendations?.[0] ||
+    "Cooler ambient humidity this week suggests layering a lightweight ceramide serum before your morning SPF.";
+
   return (
     <section
       id="space"
@@ -23,16 +44,20 @@ export function PersonalSpaceSection() {
           </div>
         </div>
 
-        {/* Large Editorial Dashboard Interface Mockup */}
+        {/* Large Editorial Dashboard Interface */}
         <div className="w-full bg-surface-container-lowest border border-outline-variant/80 rounded-lg p-6 lg:p-10 flex flex-col gap-8">
           {/* Top Editorial Status Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-outline-variant/60">
             <div className="flex flex-wrap items-center gap-4">
               <span className="font-display text-headline-md text-on-surface">
-                Claire Laurent — Care Overview
+                {skinAnalysis || hairAnalysis
+                  ? "Your Personalised Care Overview"
+                  : "Claire Laurent — Care Overview"}
               </span>
               <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface-container text-on-surface">
-                Latest Analysis · Today, 08:40
+                {skinAnalysis || hairAnalysis
+                  ? "Live Gemini Assessment Active"
+                  : "Latest Analysis · Today, 08:40"}
               </span>
             </div>
             <div className="flex items-center gap-6">
@@ -41,7 +66,7 @@ export function PersonalSpaceSection() {
                   Routine Consistency
                 </span>
                 <span className="font-label text-label-sm text-on-surface tabular-nums">
-                  18 Days Active
+                  {recommendations ? "Custom Plan Ready" : "18 Days Active"}
                 </span>
               </div>
             </div>
@@ -56,11 +81,15 @@ export function PersonalSpaceSection() {
                   Skin Overview
                 </span>
                 <p className="font-display text-headline-md text-on-surface">
-                  Balanced &amp; Calm
+                  {skinAnalysis
+                    ? skinAnalysis.observedCharacteristics[0]?.status ||
+                      "Analysis Complete"
+                    : "Balanced & Calm"}
                 </p>
                 <p className="font-body text-body-md text-on-surface-variant">
-                  Hydration equilibrium improved across cheek and forehead zones
-                  over 4 weeks.
+                  {skinAnalysis
+                    ? skinAnalysis.summary
+                    : "Hydration equilibrium improved across cheek and forehead zones over 4 weeks."}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -100,11 +129,15 @@ export function PersonalSpaceSection() {
                   Hair Overview
                 </span>
                 <p className="font-display text-headline-md text-on-surface">
-                  Resilient Strand &amp; Scalp
+                  {hairAnalysis
+                    ? hairAnalysis.observedCharacteristics[0]?.status ||
+                      "Analysis Complete"
+                    : "Resilient Strand & Scalp"}
                 </p>
                 <p className="font-body text-body-md text-on-surface-variant text-balance">
-                  Scalp comfort and mid-length moisture retention remain steady
-                  following weekly oil care.
+                  {hairAnalysis
+                    ? hairAnalysis.summary
+                    : "Scalp comfort and mid-length moisture retention remain steady following weekly oil care."}
                 </p>
               </div>
               <div className="flex flex-col gap-3">
@@ -142,8 +175,7 @@ export function PersonalSpaceSection() {
                   AI-Generated Insights
                 </span>
                 <p className="font-body text-body-md text-on-dark-surface/90 text-pretty">
-                  Cooler ambient humidity this week suggests layering a
-                  lightweight ceramide serum before your morning SPF.
+                  {latestInsight}
                 </p>
               </div>
               <div className="pt-4 border-t border-on-dark-surface/15 flex flex-col gap-2.5">
@@ -174,11 +206,14 @@ export function PersonalSpaceSection() {
                   Morning Skin Routine
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  Gentle Cleanse · Hydration · SPF
+                  {recommendations?.morningSkincareRoutine
+                    .slice(0, 3)
+                    .map((s) => s.productType)
+                    .join(" · ") || "Gentle Cleanse · Hydration · SPF"}
                 </p>
               </div>
               <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-outline-variant tabular-nums">
-                3/3 Done
+                {recommendations ? "Personalised" : "3/3 Done"}
               </span>
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -187,7 +222,10 @@ export function PersonalSpaceSection() {
                   Evening Skin Routine
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  Oil Cleanse · Peptide Serum · Cream
+                  {recommendations?.nightSkincareRoutine
+                    .slice(0, 3)
+                    .map((s) => s.productType)
+                    .join(" · ") || "Oil Cleanse · Peptide Serum · Cream"}
                 </p>
               </div>
               <span className="font-label text-mono-xs uppercase text-on-surface-variant px-2.5 py-1 rounded-full border border-outline-variant">
@@ -200,11 +238,14 @@ export function PersonalSpaceSection() {
                   Hair &amp; Scalp Schedule
                 </span>
                 <p className="font-body text-label-md text-on-surface">
-                  Botanical Mist · Bristle Massage
+                  {recommendations?.hairCareRoutine
+                    .slice(0, 2)
+                    .map((s) => s.productType)
+                    .join(" · ") || "Botanical Mist · Bristle Massage"}
                 </p>
               </div>
               <span className="font-label text-mono-xs uppercase text-on-surface px-2.5 py-1 rounded-full border border-outline-variant tabular-nums">
-                1/2 Done
+                {recommendations ? "Personalised" : "1/2 Done"}
               </span>
             </div>
           </div>
