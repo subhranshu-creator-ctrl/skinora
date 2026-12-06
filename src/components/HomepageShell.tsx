@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { AlbaDialogState } from "@/data/alba";
 import { AlbaModal } from "@/components/AlbaModal";
-import { ClosingCtaSection } from "@/components/ClosingCtaSection";
 import { ConsultSection } from "@/components/ConsultSection";
 import { DailyRitualsSection } from "@/components/DailyRitualsSection";
 import { Footer } from "@/components/Footer";
@@ -29,7 +28,6 @@ export function HomepageShell() {
         <PricingSection onOpenDialog={setDialog} />
         <ProductsSection />
         <ConsultSection />
-        <ClosingCtaSection onOpenDialog={setDialog} />
       </main>
 
       <Footer onOpenDialog={setDialog} />
