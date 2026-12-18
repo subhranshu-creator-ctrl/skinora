@@ -6,8 +6,11 @@ import hmac
 import json
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
+import httpx
 from fastapi import Depends, HTTPException, Request, status
 
 from app.core.config import settings
@@ -18,9 +21,26 @@ SESSION_COOKIE_NAME = "skinbeauty_session"
 _rate_window: dict[str, deque[float]] = defaultdict(deque)
 
 
+@dataclass(frozen=True)
+class AuthenticatedIdentity:
+    external_user_id: str
+    email: str | None = None
+    email_verified: bool = False
+    auth_provider: Literal["supabase", "session_cookie"] = "session_cookie"
+
+
 def _resolve_auth_secret() -> str:
     if settings.auth_secret and len(settings.auth_secret) >= 16:
         return settings.auth_secret
+    env_secret = ""
+    try:
+        import os
+
+        env_secret = os.environ.get("AUTH_SECRET", "").strip()
+    except Exception:
+        env_secret = ""
+    if len(env_secret) >= 16:
+        return env_secret
     secret_path = Path(settings.next_auth_secret_file)
     if secret_path.exists():
         content = secret_path.read_text(encoding="utf-8").strip()
@@ -67,6 +87,60 @@ def verify_session_token(token: str | None) -> str | None:
     return uid
 
 
+def verify_supabase_access_token(token: str) -> AuthenticatedIdentity | None:
+    """
+    Verifies a Supabase user access JWT directly with Supabase Auth (`/auth/v1/user`)
+    so the signature, expiration, user ID, email, and `email_confirmed_at` / verified state
+    are authoritatively confirmed by Supabase before any privilege (like founder access) is evaluated.
+    """
+    if not token or token.count(".") != 2:
+        return None
+
+    supabase_url = settings.resolved_supabase_url()
+    supabase_key = settings.resolved_supabase_key()
+    if not supabase_url or not supabase_key:
+        return None
+
+    try:
+        res = httpx.get(
+            f"{supabase_url}/auth/v1/user",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "apikey": supabase_key,
+            },
+            timeout=6.0,
+        )
+    except Exception:
+        return None
+
+    if res.status_code != 200:
+        return None
+
+    try:
+        data = res.json()
+    except Exception:
+        return None
+
+    uid = data.get("id")
+    email_raw = data.get("email")
+    if not isinstance(uid, str) or not uid or not isinstance(email_raw, str) or not email_raw:
+        return None
+
+    user_meta = data.get("user_metadata") if isinstance(data.get("user_metadata"), dict) else {}
+    email_verified = bool(
+        data.get("email_confirmed_at")
+        or data.get("confirmed_at")
+        or user_meta.get("email_verified") is True
+    )
+
+    return AuthenticatedIdentity(
+        external_user_id=uid,
+        email=email_raw.strip().lower(),
+        email_verified=email_verified,
+        auth_provider="supabase",
+    )
+
+
 def enforce_rate_limit(request: Request, key_suffix: str = "") -> None:
     client_host = request.client.host if request.client else "unknown"
     bucket_key = f"{client_host}:{key_suffix}"
@@ -82,31 +156,55 @@ def enforce_rate_limit(request: Request, key_suffix: str = "") -> None:
     q.append(now)
 
 
-def extract_session_user_id(request: Request) -> str:
-    """Extracts and verifies the authenticated external user ID from session cookie or X-Session-Token."""
-    token = request.cookies.get(SESSION_COOKIE_NAME)
-    if not token:
-        auth_header = request.headers.get("authorization", "")
-        if auth_header.lower().startswith("bearer "):
-            token = auth_header[7:].strip()
-    if not token:
-        token = request.headers.get("x-skinbeauty-session")
+def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
+    """
+    Extracts and verifies either:
+    1. A Supabase Bearer JWT verified via Supabase Auth `/auth/v1/user` (with `email_verified`), OR
+    2. An HMAC-signed `skinbeauty_session` cookie / `x-skinbeauty-session` token.
+    """
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        bearer_token = auth_header[7:].strip()
+        if bearer_token.count(".") == 2:
+            supa_identity = verify_supabase_access_token(bearer_token)
+            if supa_identity is not None:
+                return supa_identity
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Supabase session token.",
+            )
+        uid = verify_session_token(bearer_token)
+        if uid:
+            return AuthenticatedIdentity(external_user_id=uid, auth_provider="session_cookie")
 
-    uid = verify_session_token(token)
+    cookie_or_header = request.cookies.get(SESSION_COOKIE_NAME) or request.headers.get(
+        "x-skinbeauty-session"
+    )
+    uid = verify_session_token(cookie_or_header)
     if not uid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Please sign in to access AI analysis.",
         )
-    return uid
+    return AuthenticatedIdentity(external_user_id=uid, auth_provider="session_cookie")
+
+
+def extract_session_user_id(request: Request) -> str:
+    return extract_authenticated_identity(request).external_user_id
+
+
+def require_authenticated_identity(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(extract_authenticated_identity),
+) -> AuthenticatedIdentity:
+    enforce_rate_limit(request, identity.external_user_id)
+    return identity
 
 
 def require_authenticated_user(
-    request: Request,
-    external_user_id: str = Depends(extract_session_user_id),
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
 ) -> str:
-    enforce_rate_limit(request, external_user_id)
-    return external_user_id
+    return identity.external_user_id
 
 
 def validate_image_magic_bytes(raw_bytes: bytes, content_type: str | None) -> str:
@@ -137,7 +235,6 @@ def validate_image_magic_bytes(raw_bytes: bytes, content_type: str | None) -> st
         )
 
     if content_type and content_type.startswith("image/"):
-        # Allow jpeg alias image/jpg
         norm = "image/jpeg" if content_type == "image/jpg" else content_type
         if norm != detected_mime:
             raise HTTPException(

@@ -226,7 +226,7 @@ export async function POST(request: Request) {
         ? sessionUser.advancedCredits
         : sessionUser.basicCredits;
 
-    if (remainingCredits <= 0) {
+    if (!sessionUser.isFounder && remainingCredits <= 0) {
       return NextResponse.json(
         {
           error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted. Upgrade your plan on Pricing to continue.`,

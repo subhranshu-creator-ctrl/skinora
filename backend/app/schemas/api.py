@@ -31,6 +31,9 @@ class ImageQualityReport(BaseModel):
     height: int
     blur_score: float
     blur_status: Literal["sharp", "acceptable", "blurry"]
+    brisque_score: float | None = None
+    brisque_status: Literal["good", "acceptable", "poor"] = "acceptable"
+    brisque_method: str = "mscn_nss_deterministic"
     mean_brightness: float
     lighting_status: Literal["even", "too_dark", "too_bright", "uneven"]
     overexposed_ratio: float
@@ -40,6 +43,7 @@ class ImageQualityReport(BaseModel):
     face_detected: bool | None = None
     face_count: int = 0
     alignment_status: str
+    landmark_method: str = "none"
     skin_region_visible: bool | None = None
     hair_region_visible: bool | None = None
     failure_reasons: list[str] = Field(default_factory=list)
@@ -64,6 +68,9 @@ class RoutinePlan(BaseModel):
     weekly_routine: list[str] = Field(default_factory=list)
     type_specific: list[str] = Field(default_factory=list)
     concern_specific: list[str] = Field(default_factory=list)
+    matched_ingredients: list[dict[str, Any]] = Field(default_factory=list)
+    matched_products: list[dict[str, Any]] = Field(default_factory=list)
+    llm_explanation: str | None = None
     disclaimer: str
 
 
@@ -104,6 +111,9 @@ class SkinAnalyzeResponse(BaseModel):
     domain: Literal["skin"] = "skin"
     tier: AnalysisTier
     created_at: str
+    founder_access: bool = False
+    credits_deducted: int = 0
+    credits_remaining: dict[str, Any] = Field(default_factory=dict)
     quality_metrics: ImageQualityReport
     face_regions: dict[str, Any]
     colorimetry_cielab: dict[str, Any]
@@ -122,6 +132,9 @@ class HairAnalyzeResponse(BaseModel):
     density_allowed: bool
     tier: AnalysisTier
     created_at: str
+    founder_access: bool = False
+    credits_deducted: int = 0
+    credits_remaining: dict[str, Any] = Field(default_factory=dict)
     quality_metrics: ImageQualityReport
     module_outputs: list[ModuleAnalysisOutput]
     detected_concerns: list[str]

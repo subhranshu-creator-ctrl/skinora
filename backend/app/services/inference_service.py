@@ -25,30 +25,15 @@ class InferenceService:
         self._onnx_sessions: dict[str, Any] = {}
 
     def runtime_summary(self) -> dict[str, Any]:
-        torch_available = False
-        torch_version = None
-        try:
-            import torch
+        import importlib.util
 
-            torch_available = True
-            torch_version = torch.__version__
-        except Exception:
-            pass
-
-        mediapipe_available = False
-        try:
-            import mediapipe as mp  # type: ignore
-
-            mediapipe_available = True
-            _ = mp.__name__
-        except Exception:
-            pass
+        torch_available = importlib.util.find_spec("torch") is not None
+        mediapipe_available = importlib.util.find_spec("mediapipe") is not None
 
         return {
             "onnxruntime_available": ort is not None,
             "onnxruntime_version": getattr(ort, "__version__", None) if ort else None,
             "pytorch_available": torch_available,
-            "pytorch_version": torch_version,
             "mediapipe_available": mediapipe_available,
         }
 

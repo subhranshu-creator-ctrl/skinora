@@ -35,6 +35,39 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     rate_limit_requests_per_minute: int = 30
 
+    # Founder privilege & Supabase JWT verification (server-side only; read from env)
+    founder_email: str = ""
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+
+    def resolved_founder_email(self) -> str | None:
+        raw = (self.founder_email or os.environ.get("FOUNDER_EMAIL") or "").strip().lower()
+        return raw if raw else None
+
+    def is_founder_email(self, email: str | None, *, email_verified: bool = False) -> bool:
+        founder = self.resolved_founder_email()
+        if not founder or not email_verified or not email:
+            return False
+        return email.strip().lower() == founder
+
+    def resolved_supabase_url(self) -> str:
+        raw = (
+            self.supabase_url
+            or os.environ.get("SUPABASE_URL")
+            or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
+            or ""
+        ).strip()
+        return raw.rstrip("/")
+
+    def resolved_supabase_key(self) -> str:
+        return (
+            self.supabase_anon_key
+            or os.environ.get("SUPABASE_ANON_KEY")
+            or os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+            or os.environ.get("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+            or ""
+        ).strip()
+
     def resolved_database_url(self) -> str:
         raw = (self.database_url or os.environ.get("DATABASE_URL") or "").strip()
         if raw:

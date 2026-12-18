@@ -9,6 +9,7 @@ from app.registry.model_registry import get_model_entry
 from app.schemas.api import HairCaptureMode, ModuleAnalysisOutput
 from app.services.image_processing import PreprocessedImage
 from app.services.inference_service import inference_service
+from app.services.postprocessing_service import summarize_module_postprocessing
 
 HAIR_UPLOAD_GUIDELINES: dict[str, list[str]] = {
     "general_hair": [
@@ -97,7 +98,22 @@ def run_hair_analysis_pipeline(
     gray = cv2.cvtColor(pre.bgr, cv2.COLOR_BGR2GRAY)
     edge_density = float(np.mean(cv2.Canny(gray, 50, 150) > 0))
 
-    modules = [
+    raw_modules = [
+        _make_hair_module(
+            module_id="yolo26n_hair_scalp_seg",
+            model_name="yolo26n_seg_hair_scalp",
+            task="YOLO26n-seg custom-trained hair/scalp segmentation",
+            input_size=640,
+            pre=pre,
+            extra_signals={"edge_strand_activity": round(edge_density, 4)},
+        ),
+        _make_hair_module(
+            module_id="unet_hair_scalp_seg",
+            model_name="unet_hair_scalp_seg",
+            task="U-Net hair & scalp region segmentation",
+            input_size=512,
+            pre=pre,
+        ),
         _make_hair_module(
             module_id="hair_segmentation",
             model_name="segformer_b2_hair",
@@ -165,11 +181,14 @@ def run_hair_analysis_pipeline(
         _make_hair_module(
             module_id="hair_condition",
             model_name="efficientnet_b0_hair_condition",
-            task="EfficientNet-B0 overall hair condition assessment",
+            task="EfficientNet-B0 visible hair characteristic classification",
             input_size=224,
             pre=pre,
         ),
     ]
+
+    post = summarize_module_postprocessing(raw_modules)
+    modules = post["modules"]
 
     detected_concerns: list[str] = []
     if pre.quality.lighting_status == "uneven":
@@ -179,13 +198,14 @@ def run_hair_analysis_pipeline(
             "Density estimation withheld (upload a standardized close-up scalp photograph to enable density assessment once trained)"
         )
 
-    ready_count = sum(1 for m in modules if m.executed_mode == "trained_model")
+    ready_count = post["trained_neural_modules_executed"]
 
     summary = (
         f"Hair & scalp photograph validated ({pre.width}x{pre.height}, mode={capture_mode.replace('_', ' ')}, "
-        f"blur score {pre.quality.blur_score:.1f}). {ready_count} trained neural module(s) executed; "
+        f"blur {pre.quality.blur_score:.1f}, BRISQUE {pre.quality.brisque_score}). "
+        f"{ready_count} trained neural module(s) executed; "
         f"hair density estimation {'permitted by capture scale' if density_allowed else 'blocked for non-closeup photo'}; "
-        f"neural modules await domain dataset training."
+        f"YOLO26n-seg, U-Net, and EfficientNet-B0 await custom domain dataset training."
     )
 
     return {

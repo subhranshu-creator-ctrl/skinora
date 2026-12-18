@@ -14,6 +14,7 @@ export interface StoredUser {
   id: string;
   name: string;
   email: string;
+  emailVerified?: boolean;
   passwordHash: string;
   plan: "free";
   basicCredits: number;
@@ -26,7 +27,9 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
-  plan: "free";
+  plan: "free" | "founder";
+  isFounder: boolean;
+  unlimitedAccess: boolean;
   basicCredits: number;
   advancedCredits: number;
   concerns: UserConcerns | null;
@@ -90,12 +93,24 @@ async function writeStore(store: StoreShape): Promise<void> {
   await fs.rename(tempPath, STORE_PATH);
 }
 
+export function isFounderEmail(
+  email: string | null | undefined,
+  emailVerified = false
+): boolean {
+  const configured = process.env.FOUNDER_EMAIL?.trim().toLowerCase();
+  if (!configured || !emailVerified || !email) return false;
+  return email.trim().toLowerCase() === configured;
+}
+
 export function toPublicUser(user: StoredUser): PublicUser {
+  const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    plan: user.plan,
+    plan: founder ? "founder" : user.plan,
+    isFounder: founder,
+    unlimitedAccess: founder,
     basicCredits: user.basicCredits,
     advancedCredits: user.advancedCredits,
     concerns: user.concerns,
@@ -194,20 +209,23 @@ export async function consumeCreditAndRecordAnalysis(input: {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
     }
 
-    const remaining =
-      input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
-    if (remaining <= 0) {
-      return {
-        ok: false,
-        code: "QUOTA_EXHAUSTED",
-        user: toPublicUser(user),
-      };
-    }
+    const founderAccess = isFounderEmail(user.email, Boolean(user.emailVerified));
+    if (!founderAccess) {
+      const remaining =
+        input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
+      if (remaining <= 0) {
+        return {
+          ok: false,
+          code: "QUOTA_EXHAUSTED",
+          user: toPublicUser(user),
+        };
+      }
 
-    if (input.tier === "advanced") {
-      user.advancedCredits -= 1;
-    } else {
-      user.basicCredits -= 1;
+      if (input.tier === "advanced") {
+        user.advancedCredits -= 1;
+      } else {
+        user.basicCredits -= 1;
+      }
     }
 
     const analysis: StoredAnalysis = {

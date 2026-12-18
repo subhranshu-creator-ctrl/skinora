@@ -57,6 +57,8 @@ interface BackendDetailedReport {
     height: number;
     blur_score: number;
     blur_status: string;
+    brisque_score?: number | null;
+    brisque_status?: string;
     lighting_status: string;
     white_balance_status: string;
     face_detected?: boolean | null;
@@ -658,7 +660,7 @@ export function AiAnalysisDashboard({
 
     const tierCredits =
       analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
-    if (tierCredits <= 0) {
+    if (!user.isFounder && tierCredits <= 0) {
       setAnalysisError(
         `Your Free plan ${analysisTier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credit is exhausted. Please upgrade on Pricing.`
       );
@@ -789,10 +791,11 @@ export function AiAnalysisDashboard({
     }
   };
 
+  const isFounder = Boolean(user.isFounder);
   const selectedTierCredits =
     analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
   const allQuotaExhausted =
-    user.basicCredits <= 0 && user.advancedCredits <= 0;
+    !isFounder && user.basicCredits <= 0 && user.advancedCredits <= 0;
   const activeModeMeta =
     AI_ANALYSIS_MODES.find((m) => m.id === analysisTier) ??
     AI_ANALYSIS_MODES[0];
@@ -906,8 +909,9 @@ export function AiAnalysisDashboard({
                       {user.name}
                     </span>
                     <span className="font-label text-mono-xs text-on-surface-variant">
-                      Free Plan · {user.basicCredits} Basic ·{" "}
-                      {user.advancedCredits} Advanced left
+                      {isFounder
+                        ? "Founder Access · Unlimited Basic & Advanced"
+                        : `Free Plan · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
                     </span>
                   </div>
                   <button
@@ -1058,7 +1062,7 @@ export function AiAnalysisDashboard({
             )}
 
             {/* Quota Exhausted Upgrade Banner */}
-            {(selectedTierCredits <= 0 || allQuotaExhausted) && (
+            {!isFounder && (selectedTierCredits <= 0 || allQuotaExhausted) && (
               <div
                 role="status"
                 className="rounded-2xl border border-[#C5A477] bg-[#D8C2A0]/65 text-[#292721] p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"
@@ -1358,7 +1362,7 @@ export function AiAnalysisDashboard({
                               {mode.label}
                             </span>
                             <span className="font-label text-mono-xs text-[#6E5634] tabular-nums">
-                              {credits} left
+                              {isFounder ? "Unlimited" : `${credits} left`}
                             </span>
                           </div>
                           <p className="font-body text-[13px] leading-snug text-on-surface-variant">
@@ -1517,7 +1521,7 @@ export function AiAnalysisDashboard({
                       disabled={
                         status === "scanning" ||
                         !selectedFile ||
-                        selectedTierCredits <= 0
+                        (!isFounder && selectedTierCredits <= 0)
                       }
                       onClick={() => void handleAnalyseSkin()}
                       className="btn-3d-tactile w-full cursor-pointer inline-flex items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-8 py-4 font-body text-label-md font-medium hover:bg-secondary disabled:opacity-45 disabled:cursor-not-allowed group"
@@ -1525,7 +1529,7 @@ export function AiAnalysisDashboard({
                       <span>
                         {status === "scanning"
                           ? "Analysing Your Photo..."
-                          : selectedTierCredits <= 0
+                          : !isFounder && selectedTierCredits <= 0
                             ? "Free Quota Exhausted — Upgrade Plan"
                             : isHairMode
                               ? "Analyse My Hair"
@@ -1800,6 +1804,9 @@ export function AiAnalysisDashboard({
                     </span>
                     <span className="font-body text-label-md text-on-surface">
                       {backendReport.quality_metrics.width}x{backendReport.quality_metrics.height} · {backendReport.quality_metrics.blur_status} ({backendReport.quality_metrics.blur_score})
+                      {typeof backendReport.quality_metrics.brisque_score === "number"
+                        ? ` · BRISQUE ${backendReport.quality_metrics.brisque_score}`
+                        : ""}
                     </span>
                   </div>
                   <div className="rounded-xl bg-surface border border-[#C5A477]/45 p-3.5">

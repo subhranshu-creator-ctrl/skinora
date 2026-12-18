@@ -36,6 +36,10 @@ def build_skin_backbone(arch: str, num_classes: int) -> nn.Module:
         net = models.efficientnet_b0(weights=None)
         net.classifier[1] = nn.Linear(net.classifier[1].in_features, num_classes)
         return net
+    if arch == "efficientnet_b2":
+        net = models.efficientnet_b2(weights=None)
+        net.classifier[1] = nn.Linear(net.classifier[1].in_features, num_classes)
+        return net
     if arch == "efficientnetv2_s":
         net = models.efficientnet_v2_s(weights=None)
         net.classifier[1] = nn.Linear(net.classifier[1].in_features, num_classes)

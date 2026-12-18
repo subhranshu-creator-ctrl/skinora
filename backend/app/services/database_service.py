@@ -57,10 +57,16 @@ def seed_model_versions(db: Session) -> None:
     db.commit()
 
 
-def sync_user_from_nextjs_store(db: Session, external_user_id: str) -> UserRecord:
+def sync_user_from_nextjs_store(
+    db: Session,
+    external_user_id: str,
+    *,
+    email_override: str | None = None,
+    email_verified: bool = False,
+) -> UserRecord:
     """
     Ensures the authenticated SKINBEAUTY user exists in the PostgreSQL/SQLite `users` table
-    using the exact user identity stored by Next.js `.data/skinbeauty-store.json`.
+    using the exact user identity stored by Next.js `.data/skinbeauty-store.json` or Supabase JWT.
     """
     user = db.scalar(
         select(UserRecord).where(UserRecord.external_user_id == external_user_id)
@@ -77,11 +83,27 @@ def sync_user_from_nextjs_store(db: Session, external_user_id: str) -> UserRecor
         except Exception:
             pass
 
-    email = store_data.get("email") or f"{external_user_id}@local.skinbeauty"
+    email = (
+        email_override.strip().lower()
+        if email_override
+        else (store_data.get("email") or f"{external_user_id}@local.skinbeauty")
+    )
     full_name = store_data.get("name") or "SKINBEAUTY Member"
     concerns = store_data.get("concerns") or {}
 
     if user is None:
+        existing_by_email = db.scalar(
+            select(UserRecord).where(UserRecord.email == email)
+        )
+        if existing_by_email is not None:
+            if email_verified:
+                existing_by_email.external_user_id = external_user_id
+                db.commit()
+                db.refresh(existing_by_email)
+                return existing_by_email
+            # Never let an unverified account collide with or hijack an existing user's email
+            email = f"{external_user_id}@unverified.skinbeauty"
+
         user = UserRecord(
             external_user_id=external_user_id,
             email=email,
@@ -98,16 +120,79 @@ def sync_user_from_nextjs_store(db: Session, external_user_id: str) -> UserRecor
         db.commit()
         db.refresh(user)
     else:
-        if store_data:
-            user.email = email
-            user.full_name = full_name
-            user.skin_type = concerns.get("skinType") or user.skin_type
-            user.hair_type = concerns.get("hairType") or user.hair_type
-            user.primary_goal = concerns.get("primaryGoal") or user.primary_goal
-            user.concern_notes = concerns.get("notes") or user.concern_notes
+        if store_data or email_override:
+            if email != user.email:
+                conflict = db.scalar(
+                    select(UserRecord).where(
+                        UserRecord.email == email,
+                        UserRecord.id != user.id,
+                    )
+                )
+                if conflict is None:
+                    user.email = email
+            if store_data:
+                user.full_name = full_name
+                user.skin_type = concerns.get("skinType") or user.skin_type
+                user.hair_type = concerns.get("hairType") or user.hair_type
+                user.primary_goal = concerns.get("primaryGoal") or user.primary_goal
+                user.concern_notes = concerns.get("notes") or user.concern_notes
             db.commit()
             db.refresh(user)
     return user
+
+
+def check_user_credit_or_bypass(
+    user: UserRecord,
+    *,
+    tier: str,
+    is_founder: bool,
+) -> tuple[bool, int | None]:
+    """
+    Checks whether the user can execute the requested analysis tier.
+    Verified founder accounts bypass credit & subscription checks completely.
+    Normal accounts follow `basic_credits` and `advanced_credits` quotas.
+    """
+    if is_founder:
+        return True, None
+    remaining = user.advanced_credits if tier == "advanced" else user.basic_credits
+    return remaining > 0, remaining
+
+
+def deduct_user_credit_if_needed(
+    db: Session,
+    user: UserRecord,
+    *,
+    tier: str,
+    is_founder: bool,
+) -> dict[str, Any]:
+    """
+    Deducts 1 tier credit for normal accounts after successful analysis.
+    Never deducts credits for a verified founder account.
+    """
+    if is_founder:
+        return {
+            "founder_access": True,
+            "unlimited": True,
+            "credits_deducted": 0,
+            "basic_credits": "unlimited",
+            "advanced_credits": "unlimited",
+            "plan": "founder",
+        }
+
+    if tier == "advanced":
+        user.advanced_credits = max(0, int(user.advanced_credits) - 1)
+    else:
+        user.basic_credits = max(0, int(user.basic_credits) - 1)
+    db.commit()
+    db.refresh(user)
+    return {
+        "founder_access": False,
+        "unlimited": False,
+        "credits_deducted": 1,
+        "basic_credits": int(user.basic_credits),
+        "advanced_credits": int(user.advanced_credits),
+        "plan": user.plan,
+    }
 
 
 def record_user_consent(

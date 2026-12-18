@@ -9,6 +9,7 @@ from app.registry.model_registry import get_model_entry
 from app.schemas.api import ModuleAnalysisOutput
 from app.services.image_processing import PreprocessedImage
 from app.services.inference_service import inference_service
+from app.services.postprocessing_service import summarize_module_postprocessing
 
 
 def _crop_region(bgr: np.ndarray, region: dict[str, int] | None) -> np.ndarray:
@@ -258,6 +259,54 @@ def analyze_skin_tone_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
     )
 
 
+def analyze_skin_appearance_b2_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
+    entry = get_model_entry("efficientnet_b2_skin_appearance")
+    tensor = _prepare_chw(pre.bgr, 260)
+    ready, out, note = inference_service.run_onnx_if_ready(
+        "efficientnet_b2_skin_appearance", tensor
+    )
+    return ModuleAnalysisOutput(
+        module_id="skin_appearance_b2",
+        task="EfficientNet-B2 visible skin appearance classification",
+        architecture=entry.architecture if entry else "EfficientNet-B2",
+        model_status=entry.training_status if entry else "training_required",
+        executed_mode="trained_model" if ready else "awaiting_trained_weights",
+        measurable_signals={},
+        prediction={"logits": out.tolist()} if ready and out is not None else None,
+        confidence=None,
+        note=(
+            "Trained EfficientNet-B2 skin appearance model executed."
+            if ready
+            else f"Skin appearance classification withheld until EfficientNet-B2 domain weights are trained. {note}"
+        ),
+    )
+
+
+def analyze_unet_resnet34_skin_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
+    entry = get_model_entry("unet_resnet34_skin_concerns")
+    tensor = _prepare_chw(pre.bgr, 512)
+    ready, out, note = inference_service.run_onnx_if_ready(
+        "unet_resnet34_skin_concerns", tensor
+    )
+    return ModuleAnalysisOutput(
+        module_id="unet_resnet34_skin",
+        task="U-Net (ResNet34 encoder) pigmentation, redness & texture segmentation",
+        architecture=entry.architecture if entry else "U-Net (ResNet34 Encoder)",
+        model_status=entry.training_status if entry else "training_required",
+        executed_mode="trained_model" if ready else "awaiting_trained_weights",
+        measurable_signals={
+            "mean_inter_zone_delta_e_00": pre.cielab_metrics.get("mean_inter_zone_delta_e_00", 0.0),
+        },
+        prediction={"mask_shape": list(out.shape)} if ready and out is not None else None,
+        confidence=None,
+        note=(
+            "Trained U-Net (ResNet34 encoder) segmentation executed."
+            if ready
+            else f"Multi-channel lesion/pigmentation/redness mask awaits custom training. {note}"
+        ),
+    )
+
+
 def analyze_overall_skin_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
     entry = get_model_entry("efficientnetv2_s_skin_overall")
     tensor = _prepare_chw(pre.bgr, 300)
@@ -286,9 +335,11 @@ def run_skin_analysis_pipeline(
     *,
     user_skin_type: str | None = None,
 ) -> dict[str, Any]:
-    modules = [
+    raw_modules = [
         analyze_face_parsing_module(pre),
         analyze_skin_tone_module(pre),
+        analyze_skin_appearance_b2_module(pre),
+        analyze_unet_resnet34_skin_module(pre),
         analyze_skin_texture_module(pre),
         analyze_redness_module(pre),
         analyze_skin_type_module(pre, user_skin_type),
@@ -298,6 +349,8 @@ def run_skin_analysis_pipeline(
         analyze_fine_lines_module(pre),
         analyze_overall_skin_module(pre),
     ]
+    post = summarize_module_postprocessing(raw_modules)
+    modules = post["modules"]
 
     detected_concerns: list[str] = []
     # Only flag deterministic CV signals when strongly observed and white-balanced
@@ -313,17 +366,23 @@ def run_skin_analysis_pipeline(
     if tex_mod and float(tex_mod.measurable_signals.get("cheek_high_freq_laplacian_var", 0.0)) > 260.0:
         detected_concerns.append("Elevated surface texture contrast (OpenCV Laplacian telemetry)")
 
+    mean_de00 = float(pre.cielab_metrics.get("mean_inter_zone_delta_e_00", 0.0))
+    if mean_de00 >= 6.5 and pre.quality.lighting_status == "even":
+        detected_concerns.append("Visible inter-zone tone variation (CIELAB Delta-E telemetry)")
+
     if pre.quality.lighting_status == "uneven":
         detected_concerns.append("Uneven capture lighting noted (affects tone consistency)")
 
-    ready_count = sum(1 for m in modules if m.executed_mode == "trained_model")
-    cv_count = sum(1 for m in modules if m.executed_mode == "cv_telemetry_only")
+    ready_count = post["trained_neural_modules_executed"]
+    cv_count = post["cv_telemetry_modules_executed"]
 
     summary = (
-        f"Image quality passed ({pre.width}x{pre.height}, blur score {pre.quality.blur_score:.1f}, "
-        f"lighting {pre.quality.lighting_status}). CIELAB tone telemetry measured ITA {pre.cielab_metrics['ita_angle_deg']}° "
-        f"({pre.cielab_metrics['ita_tone_band']}). {ready_count} trained neural module(s) executed; "
-        f"{cv_count} deterministic CV telemetry module(s) active; remaining clinical-vision modules await domain dataset training."
+        f"Image quality passed ({pre.width}x{pre.height}, blur {pre.quality.blur_score:.1f}, "
+        f"BRISQUE {pre.quality.brisque_score}, lighting {pre.quality.lighting_status}). "
+        f"CIELAB telemetry measured ITA {pre.cielab_metrics['ita_angle_deg']}° "
+        f"({pre.cielab_metrics['ita_tone_band']}) and inter-zone Delta-E00 {mean_de00:.2f}. "
+        f"{ready_count} trained neural module(s) executed; {cv_count} deterministic CV telemetry module(s) active; "
+        f"untrained clinical modules await domain dataset training."
     )
 
     return {
@@ -332,7 +391,9 @@ def run_skin_analysis_pipeline(
         "confidence_summary": {
             "quality_gate_passed": pre.quality.passed,
             "face_detected": pre.face_regions.get("detected", False),
+            "landmark_method": pre.quality.landmark_method,
             "white_balance_status": pre.quality.white_balance_status,
+            "mean_inter_zone_delta_e_00": mean_de00,
             "trained_neural_modules_executed": ready_count,
             "cv_telemetry_modules_executed": cv_count,
             "total_modules": len(modules),

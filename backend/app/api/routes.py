@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import check_db_health, get_db
 from app.core.security import (
+    AuthenticatedIdentity,
     hash_ip,
+    require_authenticated_identity,
     require_authenticated_user,
     validate_image_magic_bytes,
 )
@@ -24,8 +26,10 @@ from app.schemas.api import (
     RoutinePlan,
     SkinAnalyzeResponse,
 )
-from app.services.auth_service import resolve_authorized_user
+from app.services.auth_service import resolve_authorized_context, resolve_authorized_user
 from app.services.database_service import (
+    check_user_credit_or_bypass,
+    deduct_user_credit_if_needed,
     delete_owned_analysis_and_image,
     get_owned_analysis_detail,
     list_user_history,
@@ -71,6 +75,26 @@ def models_status() -> ModelsStatusResponse:
     )
 
 
+@router.get("/auth/entitlements")
+def get_auth_entitlements(
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> dict:
+    user, is_founder = resolve_authorized_context(db, identity)
+    return {
+        "user_id": user.id,
+        "external_user_id": user.external_user_id,
+        "email_verified": identity.email_verified,
+        "auth_provider": identity.auth_provider,
+        "is_founder": is_founder,
+        "unlimited_access": is_founder,
+        "subscription_required": not is_founder,
+        "plan": "founder" if is_founder else user.plan,
+        "basic_credits": "unlimited" if is_founder else int(user.basic_credits),
+        "advanced_credits": "unlimited" if is_founder else int(user.advanced_credits),
+    }
+
+
 @router.post("/consents")
 def save_consent(
     payload: ConsentRequest,
@@ -104,7 +128,7 @@ async def analyze_skin(
     retain_image: bool = Form(True),
     image_consent: bool = Form(True),
     skin_type: str | None = Form(None),
-    external_user_id: str = Depends(require_authenticated_user),
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
     db: Session = Depends(get_db),
 ) -> SkinAnalyzeResponse:
     if not image_consent:
@@ -113,7 +137,7 @@ async def analyze_skin(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
-    user = resolve_authorized_user(db, external_user_id)
+    user, is_founder = resolve_authorized_context(db, identity)
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -141,6 +165,20 @@ async def analyze_skin(
             detail={
                 "error": "Uploaded image did not pass image quality checks. Please upload another clear front-facing photograph.",
                 "quality_metrics": pre.quality.model_dump(),
+            },
+        )
+
+    has_credit, remaining_credit = check_user_credit_or_bypass(
+        user, tier=tier, is_founder=is_founder
+    )
+    if not has_credit:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": f"Your free {tier} analysis credits are exhausted ({remaining_credit} remaining). Please upgrade your plan to continue.",
+                "code": "QUOTA_EXHAUSTED",
+                "basic_credits": int(user.basic_credits),
+                "advanced_credits": int(user.advanced_credits),
             },
         )
 
@@ -183,11 +221,18 @@ async def analyze_skin(
         routine=routine,
     )
 
+    credit_info = deduct_user_credit_if_needed(
+        db, user, tier=tier, is_founder=is_founder
+    )
+
     return SkinAnalyzeResponse(
         analysis_id=skin_rec.id,
         image_id=stored_img.id,
         tier=tier,
         created_at=skin_rec.created_at.isoformat(),
+        founder_access=bool(credit_info["founder_access"]),
+        credits_deducted=int(credit_info["credits_deducted"]),
+        credits_remaining=credit_info,
         quality_metrics=pre.quality,
         face_regions=pre.face_regions,
         colorimetry_cielab=pre.cielab_metrics,
@@ -208,7 +253,7 @@ async def analyze_hair(
     retain_image: bool = Form(True),
     image_consent: bool = Form(True),
     hair_type: str | None = Form(None),
-    external_user_id: str = Depends(require_authenticated_user),
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
     db: Session = Depends(get_db),
 ) -> HairAnalyzeResponse:
     if not image_consent:
@@ -217,7 +262,7 @@ async def analyze_hair(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
-    user = resolve_authorized_user(db, external_user_id)
+    user, is_founder = resolve_authorized_context(db, identity)
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -247,6 +292,20 @@ async def analyze_hair(
             detail={
                 "error": "Uploaded hair/scalp image did not pass quality validation. Please upload another clear photograph.",
                 "quality_metrics": pre.quality.model_dump(),
+            },
+        )
+
+    has_credit, remaining_credit = check_user_credit_or_bypass(
+        user, tier=tier, is_founder=is_founder
+    )
+    if not has_credit:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": f"Your free {tier} analysis credits are exhausted ({remaining_credit} remaining). Please upgrade your plan to continue.",
+                "code": "QUOTA_EXHAUSTED",
+                "basic_credits": int(user.basic_credits),
+                "advanced_credits": int(user.advanced_credits),
             },
         )
 
@@ -289,6 +348,10 @@ async def analyze_hair(
         routine=routine,
     )
 
+    credit_info = deduct_user_credit_if_needed(
+        db, user, tier=tier, is_founder=is_founder
+    )
+
     return HairAnalyzeResponse(
         analysis_id=hair_rec.id,
         image_id=stored_img.id,
@@ -296,6 +359,9 @@ async def analyze_hair(
         density_allowed=pipeline_out["density_allowed"],
         tier=tier,
         created_at=hair_rec.created_at.isoformat(),
+        founder_access=bool(credit_info["founder_access"]),
+        credits_deducted=int(credit_info["credits_deducted"]),
+        credits_remaining=credit_info,
         quality_metrics=pre.quality,
         module_outputs=pipeline_out["module_outputs"],
         detected_concerns=pipeline_out["detected_concerns"],
