@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { getConfiguredFounderEmail } from "@/lib/founder";
 import {
   SUPPORT_EMAIL,
   type SupportQueryCategory,
@@ -53,17 +54,29 @@ function extractEmailAddress(fromHeader: string): string {
   return (angleMatch ? angleMatch[1] : fromHeader).trim().toLowerCase();
 }
 
-function getAdminRecipient(): string {
-  return (
+function getAdminRecipients(): string[] {
+  const primary =
     process.env.SUPPORT_ADMIN_EMAIL?.trim() ||
+    process.env.SUPPORT_EMAIL?.trim() ||
     process.env.ADMIN_EMAIL?.trim() ||
-    SUPPORT_EMAIL
-  );
+    SUPPORT_EMAIL;
+  const founder = getConfiguredFounderEmail();
+  const seen = new Set<string>();
+  const recipients: string[] = [];
+  for (const addr of [primary, founder]) {
+    const normalized = addr.trim().toLowerCase();
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      recipients.push(addr.trim());
+    }
+  }
+  return recipients;
 }
 
 function getVerifiedSenderAddress(): string {
   const configuredFrom =
     process.env.RESEND_FROM_EMAIL?.trim() ||
+    process.env.EMAIL_FROM?.trim() ||
     process.env.SUPPORT_FROM_EMAIL?.trim() ||
     "";
 
@@ -180,14 +193,14 @@ export async function sendSupportEnquiry(
   }
 
   const fromAddress = getVerifiedSenderAddress();
-  const adminRecipient = getAdminRecipient();
+  const adminRecipients = getAdminRecipients();
   const { subject, text, html } = buildAdminEmailContent(payload);
   const resend = new Resend(resendKey);
 
   try {
     const { data, error } = await resend.emails.send({
       from: fromAddress,
-      to: [adminRecipient],
+      to: adminRecipients,
       replyTo: payload.email,
       subject,
       text,

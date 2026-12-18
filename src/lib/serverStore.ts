@@ -111,20 +111,21 @@ export function isFounderEmail(
   email: string | null | undefined,
   emailVerified = false
 ): boolean {
-  if (!email) return false;
-  if (isConfiguredFounderEmail(email)) return true;
-  const configured = process.env.FOUNDER_EMAIL?.trim().toLowerCase();
-  if (!configured || !emailVerified) return false;
-  return email.trim().toLowerCase() === configured;
+  return isConfiguredFounderEmail(email, emailVerified);
 }
 
 export function toPublicUser(user: StoredUser): PublicUser {
   const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
+  const safePlan: SubscriptionPlanId = founder
+    ? "founder"
+    : user.plan === "founder"
+      ? "free"
+      : user.plan;
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    plan: founder ? "founder" : user.plan,
+    plan: safePlan,
     isFounder: founder,
     unlimitedAccess: founder,
     basicCredits: user.basicCredits,
@@ -174,6 +175,7 @@ export async function createFreePlanUser(input: {
       id: crypto.randomUUID(),
       name: input.name.trim(),
       email: normalizedEmail,
+      emailVerified: false,
       passwordHash: input.passwordHash,
       plan: "free",
       basicCredits: 1,
@@ -192,11 +194,13 @@ export async function ensureSupabaseUserRecord(input: {
   id: string;
   email: string;
   name: string;
+  emailVerified?: boolean;
 }): Promise<PublicUser> {
   return withStoreLock(async () => {
     const store = await readStore();
     const normalizedEmail = input.email.trim().toLowerCase();
     const displayName = input.name.trim() || normalizedEmail.split("@")[0] || "Member";
+    const verified = Boolean(input.emailVerified);
 
     const byId = store.users.find((u) => u.id === input.id);
     if (byId) {
@@ -209,21 +213,39 @@ export async function ensureSupabaseUserRecord(input: {
         byId.name = displayName;
         dirty = true;
       }
+      if (Boolean(byId.emailVerified) !== verified) {
+        byId.emailVerified = verified;
+        dirty = true;
+      }
+      const founder = isFounderEmail(byId.email, verified);
+      if (founder && byId.plan !== "founder") {
+        byId.plan = "founder";
+        byId.basicCredits = 999999;
+        byId.advancedCredits = 999999;
+        dirty = true;
+      }
       if (dirty) {
         await writeStore(store);
       }
       return toPublicUser(byId);
     }
 
-    // Link existing account by email without creating duplicates or re-allocating free credits
-    const byEmail = normalizedEmail
-      ? store.users.find((u) => u.email.toLowerCase() === normalizedEmail)
-      : undefined;
+    // Link existing account by verified email without creating duplicates or re-allocating free credits
+    const byEmail =
+      normalizedEmail && verified
+        ? store.users.find((u) => u.email.toLowerCase() === normalizedEmail)
+        : undefined;
     if (byEmail) {
       const oldId = byEmail.id;
       byEmail.id = input.id;
+      byEmail.emailVerified = verified;
       if (displayName && !byEmail.name) {
         byEmail.name = displayName;
+      }
+      if (isFounderEmail(byEmail.email, verified) && byEmail.plan !== "founder") {
+        byEmail.plan = "founder";
+        byEmail.basicCredits = 999999;
+        byEmail.advancedCredits = 999999;
       }
       for (const analysis of store.analyses) {
         if (analysis.userId === oldId) {
@@ -234,11 +256,12 @@ export async function ensureSupabaseUserRecord(input: {
       return toPublicUser(byEmail);
     }
 
-    const founder = isFounderEmail(normalizedEmail);
+    const founder = isFounderEmail(normalizedEmail, verified);
     const user: StoredUser = {
       id: input.id,
       name: displayName,
       email: normalizedEmail,
+      emailVerified: verified,
       passwordHash: "supabase-managed",
       plan: founder ? "founder" : "free",
       basicCredits: founder ? 999999 : 1,

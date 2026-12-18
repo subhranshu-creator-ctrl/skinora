@@ -149,10 +149,13 @@ export async function getSessionUser(): Promise<PublicUser | null> {
           ? user.user_metadata.name
           : user.email?.split("@")[0] ?? "Member";
 
+    const emailVerified = Boolean(user.email_confirmed_at || user.confirmed_at);
+
     return ensureSupabaseUserRecord({
       id: user.id,
       email: user.email ?? "",
       name: metaName,
+      emailVerified,
     });
   }
 

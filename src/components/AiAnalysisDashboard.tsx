@@ -1074,6 +1074,50 @@ export function AiAnalysisDashboard({
               </div>
             </header>
 
+            {isFounder && (
+              <section
+                aria-label="Founder Access Overview"
+                className="rounded-2xl border border-[#C5A477] bg-[#27211C] text-[#F5F1E8] p-6 sm:p-7 shadow-[0_20px_48px_-18px_rgba(41,39,33,0.35)] flex flex-col gap-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#C5A477]/30">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.16em] text-[#D8C2A0]">
+                      Verified Founder Account
+                    </span>
+                    <h2 className="font-display text-headline-md text-[#F5F1E8]">
+                      Founder Access &amp; Privileges
+                    </h2>
+                  </div>
+                  <span className="inline-flex items-center rounded-full border border-[#C5A477] bg-[#D8C2A0]/15 px-3.5 py-1 font-label text-mono-xs uppercase tracking-[0.12em] text-[#D8C2A0]">
+                    No Limits · No Payment Required
+                  </span>
+                </div>
+
+                <dl className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                  {[
+                    { label: "Account type", value: "Founder" },
+                    { label: "Access status", value: "Unlimited" },
+                    { label: "Basic analyses", value: "Unlimited" },
+                    { label: "Advanced analyses", value: "Unlimited" },
+                    { label: "Hair analyses", value: "Unlimited" },
+                    { label: "Consultancy reports", value: "Unlimited" },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl border border-[#C5A477]/30 bg-[#F5F1E8]/5 px-4 py-3 flex flex-col gap-1"
+                    >
+                      <dt className="font-label text-mono-xs uppercase tracking-[0.1em] text-[#D8C2A0]/85">
+                        {item.label}
+                      </dt>
+                      <dd className="font-body text-label-md font-medium text-[#F5F1E8]">
+                        {item.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
             {/* Optional Collapsible User Concern Profile */}
             {profileOpen && (
               <Interactive3DCard

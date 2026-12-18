@@ -119,6 +119,33 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
   const [errors, setErrors] = useState<ConsultFormErrors>({});
   const [preparedPayload, setPreparedPayload] =
     useState<ConsultancyRequestPayload | null>(null);
+  const [isFounderUser, setIsFounderUser] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          payload: {
+            authenticated?: boolean;
+            user?: { isFounder?: boolean };
+          } | null
+        ) => {
+          if (active) {
+            setIsFounderUser(
+              Boolean(payload?.authenticated && payload?.user?.isFounder)
+            );
+          }
+        }
+      )
+      .catch(() => {
+        if (active) setIsFounderUser(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (dateInputRef.current) {
@@ -242,16 +269,19 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
               >
                 <div className="flex flex-col gap-2 pb-5 border-b border-outline-variant/60">
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
-                    Consultancy Request Prepared
+                    {isFounderUser
+                      ? "Founder Access · Unlimited Consultancy"
+                      : "Consultancy Request Prepared"}
                   </span>
                   <h3 className="font-display text-headline-md text-on-surface">
-                    Payment &amp; consultancy dispatch launching soon
+                    {isFounderUser
+                      ? "Complimentary Founder Consultancy Report Ready"
+                      : "Payment & consultancy dispatch launching soon"}
                   </h3>
                   <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-[58ch]">
-                    Your request details have been validated, however online
-                    ₹129 payment processing and WhatsApp/email report dispatch
-                    are not live yet. No charge has been made and no report has
-                    been generated.
+                    {isFounderUser
+                      ? "Your request details have been validated under verified Founder Access with unlimited consultancy reports and no payment requirement."
+                      : "Your request details have been validated, however online ₹129 payment processing and WhatsApp/email report dispatch are not live yet. No charge has been made and no report has been generated."}
                   </p>
                 </div>
 
@@ -307,7 +337,9 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
                     Edit Details
                   </button>
                   <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
-                    Consultancy Fee: ₹129 · Launching Soon
+                    {isFounderUser
+                      ? "Founder Access · Unlimited (No Fee)"
+                      : "Consultancy Fee: ₹129 · Launching Soon"}
                   </span>
                 </div>
               </div>
@@ -546,7 +578,11 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
                     type="submit"
                     className="btn-3d-tactile w-full sm:w-auto cursor-pointer inline-flex items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-8 py-3.5 font-body text-label-md hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group"
                   >
-                    <span>Get Consultancy Report — ₹129</span>
+                    <span>
+                      {isFounderUser
+                        ? "Get Consultancy Report — Unlimited (Founder)"
+                        : "Get Consultancy Report — ₹129"}
+                    </span>
                     <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5" />
                   </button>
 
