@@ -113,3 +113,23 @@ export function EyeOffIcon({ className = "h-4 w-4", ...props }: SVGProps<SVGSVGE
     </svg>
   );
 }
+
+export function InstagramIcon({ className = "h-5 w-5", ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      <rect x="2" y="2" width="20" height="20" rx="5.5" ry="5.5" />
+      <circle cx="12" cy="12" r="4.25" />
+      <circle cx="17.5" cy="6.5" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

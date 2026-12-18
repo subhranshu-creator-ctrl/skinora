@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { AlbaLogoMark } from "@/components/Icons";
+import { AlbaLogoMark, InstagramIcon } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
+
+const INSTAGRAM_URL =
+  "https://www.instagram.com/care.skinbeauty4u?jplx=cWRmcWR3czRmMnFm";
 
 interface FooterProps {
   onOpenDialog: (dialog: AlbaDialogState) => void;
@@ -121,6 +124,17 @@ export function Footer({ onOpenDialog }: FooterProps) {
                 Instagram · Journal
               </button>
             </nav>
+            <div className="pt-2 flex items-center gap-3">
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                className="group inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-on-dark-surface/20 text-on-dark-surface/85 transition-all duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-accent hover:text-accent hover:bg-on-dark-surface/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
+                <InstagramIcon className="h-[18px] w-[18px] sm:h-5 sm:w-5 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+              </a>
+            </div>
           </div>
         </div>
 
