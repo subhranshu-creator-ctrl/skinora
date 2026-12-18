@@ -46,8 +46,128 @@ class ImageQualityReport(BaseModel):
     landmark_method: str = "none"
     skin_region_visible: bool | None = None
     hair_region_visible: bool | None = None
+    shadow_ratio: float | None = None
+    shadow_status: Literal["low", "moderate", "excessive", "not_applicable"] = "not_applicable"
+    beauty_filter_detected: bool = False
+    beauty_filter_confidence: float | None = None
+    face_positioning_issue: str | None = None
     failure_reasons: list[str] = Field(default_factory=list)
     guidance: list[str] = Field(default_factory=list)
+
+
+class SkinDimensionScore(BaseModel):
+    dimension_id: str
+    label: str
+    score: float | None = None
+    available: bool
+    weight: float
+    confidence: float
+    status_label: str
+    unavailable_reason: str | None = None
+    signal_basis: str
+    measurable_signals: dict[str, Any] = Field(default_factory=dict)
+
+
+class SkinIndexResult(BaseModel):
+    score: float | None = None
+    available: bool
+    scoring_version: str = "skin-index-v1.0.0"
+    confidence: float
+    methodology_summary: str
+    weights_used: dict[str, float] = Field(default_factory=dict)
+    available_dimensions: int
+    total_dimensions: int
+    unavailable_dimensions: list[str] = Field(default_factory=list)
+    notice: str
+
+
+class FacialRegionAssessment(BaseModel):
+    region_id: str
+    label: str
+    visible: bool
+    score: float | None = None
+    concern_prominence: Literal["low", "moderate", "elevated", "unavailable"]
+    confidence: float
+    observations: list[str] = Field(default_factory=list)
+    evidence: str
+    suggested_care: str
+    unavailable_reason: str | None = None
+    bounds: dict[str, int] | None = None
+
+
+class SkinConcernDetail(BaseModel):
+    concern_id: str
+    concern_name: str
+    location: str
+    severity: Literal["mild", "moderate", "notable"]
+    why_identified: str
+    visual_evidence: str
+    confidence: float
+    contributing_factors: list[str] = Field(default_factory=list)
+    recommended_care: str
+    what_to_monitor: str
+    goal_aligned: bool = False
+
+
+class RoutineStepDetail(BaseModel):
+    step_number: int
+    step_name: str
+    category: str
+    what_it_does: str
+    why_recommended: str
+    how_to_use: str
+    precautions: str
+
+
+class IngredientGuidanceItem(BaseModel):
+    ingredient_id: str
+    name: str
+    purpose: str
+    potential_benefits: str
+    suitable_goals: list[str] = Field(default_factory=list)
+    how_to_introduce: str
+    potential_irritation: str
+    compatibility_notes: str
+    personalized_relevance: str
+    avoid_due_to_sensitivity: bool = False
+
+
+class ThirtyDayPhase(BaseModel):
+    week_range: str
+    title: str
+    focus: str
+    actions: list[str] = Field(default_factory=list)
+    watch_for: str
+
+
+class ProgressDimensionDelta(BaseModel):
+    dimension_id: str
+    label: str
+    previous_score: float | None = None
+    current_score: float | None = None
+    delta: float | None = None
+
+
+class SkinProgressComparison(BaseModel):
+    previous_analysis_id: str
+    previous_created_at: str
+    previous_skin_index: float | None = None
+    current_skin_index: float | None = None
+    skin_index_delta: float | None = None
+    comparable_conditions: bool
+    comparability_warning: str | None = None
+    dimension_deltas: list[ProgressDimensionDelta] = Field(default_factory=list)
+
+
+class SkinProfileContext(BaseModel):
+    skin_type: str | None = None
+    sensitivity: str | None = None
+    primary_goal: str | None = None
+    secondary_goals: list[str] = Field(default_factory=list)
+    current_routine: str | None = None
+    current_products: str | None = None
+    ingredient_sensitivities: list[str] = Field(default_factory=list)
+    product_reactions: str | None = None
 
 
 class ModuleAnalysisOutput(BaseModel):
@@ -68,9 +188,14 @@ class RoutinePlan(BaseModel):
     weekly_routine: list[str] = Field(default_factory=list)
     type_specific: list[str] = Field(default_factory=list)
     concern_specific: list[str] = Field(default_factory=list)
+<<<<<<< HEAD
     matched_ingredients: list[dict[str, Any]] = Field(default_factory=list)
     matched_products: list[dict[str, Any]] = Field(default_factory=list)
     llm_explanation: str | None = None
+=======
+    morning_steps: list[RoutineStepDetail] = Field(default_factory=list)
+    evening_steps: list[RoutineStepDetail] = Field(default_factory=list)
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     disclaimer: str
 
 
@@ -122,6 +247,15 @@ class SkinAnalyzeResponse(BaseModel):
     confidence_summary: dict[str, Any]
     summary: str
     recommendations: RoutinePlan
+    skin_index: SkinIndexResult | None = None
+    dimension_scores: list[SkinDimensionScore] = Field(default_factory=list)
+    region_assessments: list[FacialRegionAssessment] = Field(default_factory=list)
+    structured_concerns: list[SkinConcernDetail] = Field(default_factory=list)
+    ingredient_guidance: list[IngredientGuidanceItem] = Field(default_factory=list)
+    plan_30_days: list[ThirtyDayPhase] = Field(default_factory=list)
+    profile_vs_observed: dict[str, Any] = Field(default_factory=dict)
+    progress_comparison: SkinProgressComparison | None = None
+    available_features: list[str] = Field(default_factory=list)
 
 
 class HairAnalyzeResponse(BaseModel):

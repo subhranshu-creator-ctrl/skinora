@@ -79,9 +79,11 @@ export function Interactive3DCard({
 
   const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!canHoverTilt) return;
-    const targetTag = (event.target as HTMLElement | null)?.tagName;
+    const targetEl = event.target as HTMLElement | null;
+    const targetTag = targetEl?.tagName;
     const activeTag = document.activeElement?.tagName;
     if (
+      Boolean(targetEl?.closest("a, button, input, textarea, select, label")) ||
       (targetTag && INTERACTIVE_FORM_TAGS.has(targetTag)) ||
       (activeTag && INTERACTIVE_FORM_TAGS.has(activeTag))
     ) {
@@ -104,8 +106,15 @@ export function Interactive3DCard({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (reducedMotion || event.pointerType === "mouse") return;
-    const targetTag = (event.target as HTMLElement | null)?.tagName;
-    if (targetTag && INTERACTIVE_FORM_TAGS.has(targetTag)) return;
+    const targetEl = event.target as HTMLElement | null;
+    const targetTag = targetEl?.tagName;
+    if (
+      Boolean(targetEl?.closest("a, button, input, textarea, select, label")) ||
+      (targetTag && INTERACTIVE_FORM_TAGS.has(targetTag))
+    ) {
+      resetCard();
+      return;
+    }
 
     const card = cardRef.current;
     if (!card) return;

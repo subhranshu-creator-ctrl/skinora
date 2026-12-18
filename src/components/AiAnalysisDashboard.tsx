@@ -9,6 +9,10 @@ import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import {
+  SkinIntelligenceReport,
+  type Phase1SkinReportPayload,
+} from "@/components/SkinIntelligenceReport";
+import {
   AI_ANALYSIS_MODES,
   AI_PHOTO_GUIDELINES,
   ANALYSIS_CATEGORIES,
@@ -22,6 +26,8 @@ import {
   type BrowserQualityCheck,
 } from "@/lib/browserVision";
 import type { PublicUser, StoredAnalysis } from "@/lib/serverStore";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 interface AiAnalysisDashboardProps {
   initialUser: PublicUser;
@@ -45,7 +51,7 @@ interface BackendModuleOutput {
   note: string;
 }
 
-interface BackendDetailedReport {
+interface BackendDetailedReport extends Phase1SkinReportPayload {
   analysis_id: string;
   image_id: string;
   domain: "skin" | "hair";
@@ -62,6 +68,8 @@ interface BackendDetailedReport {
     lighting_status: string;
     white_balance_status: string;
     face_detected?: boolean | null;
+    shadow_status?: string;
+    beauty_filter_detected?: boolean;
   };
   face_regions?: {
     detected?: boolean;
@@ -71,15 +79,34 @@ interface BackendDetailedReport {
   module_outputs: BackendModuleOutput[];
   detected_concerns: string[];
   confidence_summary: Record<string, unknown>;
-  recommendations: {
-    morning_routine: string[];
-    evening_routine: string[];
-    weekly_routine: string[];
-    type_specific: string[];
-    concern_specific: string[];
-    disclaimer: string;
-  };
+  recommendations: Phase1SkinReportPayload["recommendations"];
 }
+
+interface BackendHistoryRow {
+  id: string;
+  domain: "skin" | "hair";
+  analysis_record_id: string;
+  tier: string;
+  title: string;
+  summary: string;
+  created_at: string;
+}
+
+const SENSITIVITY_OPTIONS = ["Low", "Moderate", "High / Reactive"] as const;
+const ROUTINE_LEVEL_OPTIONS = [
+  "None",
+  "Minimal (cleanser + moisturizer)",
+  "Moderate (includes sunscreen)",
+  "Active treatments (acids / retinoids)",
+] as const;
+const KNOWN_INGREDIENT_SENSITIVITIES = [
+  "Retinoids",
+  "Salicylic Acid / BHAs",
+  "Vitamin C",
+  "Niacinamide",
+  "Azelaic Acid",
+  "Fragrance",
+] as const;
 
 const HAIR_CAPTURE_MODES: {
   id: HairCaptureModeId;
@@ -327,6 +354,21 @@ export function AiAnalysisDashboard({
   const [concernNotes, setConcernNotes] = useState(
     initialUser.concerns?.notes ?? ""
   );
+  const [skinSensitivity, setSkinSensitivity] = useState(
+    initialUser.concerns?.sensitivity ?? "Low"
+  );
+  const [currentRoutine, setCurrentRoutine] = useState(
+    initialUser.concerns?.currentRoutine ?? "Moderate (includes sunscreen)"
+  );
+  const [currentProducts, setCurrentProducts] = useState(
+    initialUser.concerns?.currentProducts ?? ""
+  );
+  const [ingredientSensitivities, setIngredientSensitivities] = useState<string[]>(
+    initialUser.concerns?.ingredientSensitivities ?? []
+  );
+  const [productReactions, setProductReactions] = useState(
+    initialUser.concerns?.productReactions ?? ""
+  );
   const [concernStatus, setConcernStatus] = useState("");
   const [savingConcerns, setSavingConcerns] = useState(false);
 
@@ -374,6 +416,23 @@ export function AiAnalysisDashboard({
     total: number;
   } | null>(null);
   const [deletingReport, setDeletingReport] = useState(false);
+  const [backendSkinHistory, setBackendSkinHistory] = useState<BackendHistoryRow[]>([]);
+  const [loadingBackendDetail, setLoadingBackendDetail] = useState(false);
+
+  const refreshBackendSkinHistory = useCallback(async () => {
+    try {
+      const res = await fetch("/api/analysis/history?domain=skin", {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const rows = (await res.json()) as BackendHistoryRow[];
+      if (Array.isArray(rows)) {
+        setBackendSkinHistory(rows);
+      }
+    } catch {
+      // Backend optional offline fallback
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -385,6 +444,14 @@ export function AiAnalysisDashboard({
             ready: data.production_ready_count ?? 0,
             total: data.total_models,
           });
+        }
+      })
+      .catch(() => {});
+    fetch("/api/analysis/history?domain=skin", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows: BackendHistoryRow[] | null) => {
+        if (active && Array.isArray(rows)) {
+          setBackendSkinHistory(rows);
         }
       })
       .catch(() => {});
@@ -425,6 +492,14 @@ export function AiAnalysisDashboard({
   }, [status]);
 
   const handleSignOut = async () => {
+    if (getSupabaseConfig().configured) {
+      try {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Fallback to server cookie clear
+      }
+    }
     await fetch("/api/auth/signout", {
       method: "POST",
       credentials: "same-origin",
@@ -449,6 +524,11 @@ export function AiAnalysisDashboard({
           skinType,
           hairType,
           notes: concernNotes,
+          sensitivity: skinSensitivity,
+          currentRoutine,
+          currentProducts,
+          ingredientSensitivities,
+          productReactions,
         }),
       });
       const data = (await res.json()) as {
@@ -626,6 +706,7 @@ export function AiAnalysisDashboard({
       });
       if (res.ok) {
         setBackendReport(null);
+        void refreshBackendSkinHistory();
       }
     } finally {
       setDeletingReport(false);
@@ -637,6 +718,30 @@ export function AiAnalysisDashboard({
     if (hasHair && selectedCategories.length === 1) return "hair-and-scalp";
     if (hasHair) return "skin-and-hair";
     return "facial-skin";
+  };
+
+  const toggleSensitivityFlag = (label: string) => {
+    setIngredientSensitivities((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
+
+  const handleLoadHistoricalSkinReport = async (recordId: string) => {
+    setLoadingBackendDetail(true);
+    setAnalysisError("");
+    try {
+      const res = await fetch(`/api/analysis/${encodeURIComponent(recordId)}`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const detail = (await res.json()) as BackendDetailedReport & { id?: string };
+      setBackendReport({
+        ...detail,
+        analysis_id: detail.analysis_id || detail.id || recordId,
+      });
+    } finally {
+      setLoadingBackendDetail(false);
+    }
   };
 
   const handleAnalyseSkin = async () => {
@@ -658,11 +763,16 @@ export function AiAnalysisDashboard({
       return;
     }
 
+    const isFounder = Boolean(user.isFounder);
     const tierCredits =
       analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
+<<<<<<< HEAD
     if (!user.isFounder && tierCredits <= 0) {
+=======
+    if (!isFounder && tierCredits <= 0) {
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
       setAnalysisError(
-        `Your Free plan ${analysisTier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credit is exhausted. Please upgrade on Pricing.`
+        `Your ${user.plan === "free" ? "Free plan" : `${user.plan} plan`} ${analysisTier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credit is exhausted. Please upgrade on Pricing.`
       );
       return;
     }
@@ -687,11 +797,25 @@ export function AiAnalysisDashboard({
       fastApiForm.append("tier", analysisTier);
       fastApiForm.append("retain_image", String(retainImage));
       fastApiForm.append("image_consent", String(imageConsent));
+      let loadedCvReport: BackendDetailedReport | null = null;
       if (isHairMode) {
         fastApiForm.append("capture_mode", hairCaptureMode);
         fastApiForm.append("hair_type", hairType);
       } else {
         fastApiForm.append("skin_type", skinType);
+        fastApiForm.append(
+          "skin_profile_json",
+          JSON.stringify({
+            skin_type: skinType,
+            sensitivity: skinSensitivity,
+            primary_goal: primaryGoal,
+            secondary_goals: categoryLabels,
+            current_routine: currentRoutine,
+            current_products: currentProducts,
+            ingredient_sensitivities: ingredientSensitivities,
+            product_reactions: productReactions,
+          })
+        );
       }
 
       const fastApiEndpoint = isHairMode
@@ -703,7 +827,7 @@ export function AiAnalysisDashboard({
         body: fastApiForm,
       });
 
-      if (cvRes.status === 422 || cvRes.status === 400) {
+      if (cvRes.status === 422 || cvRes.status === 400 || cvRes.status === 403) {
         const errBody = (await cvRes.json()) as {
           detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
         };
@@ -719,10 +843,12 @@ export function AiAnalysisDashboard({
       }
 
       if (cvRes.ok) {
-        const cvReport = (await cvRes.json()) as BackendDetailedReport;
-        setBackendReport(cvReport);
+        loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
+        setBackendReport(loadedCvReport);
+        if (!isHairMode) {
+          void refreshBackendSkinHistory();
+        }
       } else if (cvRes.status !== 503) {
-        // Non-503 unexpected error still logged gracefully
         setBackendReport(null);
       }
 
@@ -766,8 +892,7 @@ export function AiAnalysisDashboard({
       }
 
       if (!res.ok || !data.analysis) {
-        // If FastAPI CV analysis already succeeded while Gemini key isn't configured, don't overwrite success with 503 error
-        if (!(res.status === 503 && backendReport)) {
+        if (!(loadedCvReport && (res.status === 503 || res.status >= 500))) {
           setAnalysisError(
             data.error ??
               "The analysis service could not process your photo right now. No credit was used."
@@ -792,10 +917,29 @@ export function AiAnalysisDashboard({
   };
 
   const isFounder = Boolean(user.isFounder);
+<<<<<<< HEAD
   const selectedTierCredits =
     analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
   const allQuotaExhausted =
     !isFounder && user.basicCredits <= 0 && user.advancedCredits <= 0;
+=======
+  const selectedTierCredits = isFounder
+    ? Number.MAX_SAFE_INTEGER
+    : analysisTier === "advanced"
+      ? user.advancedCredits
+      : user.basicCredits;
+  const allQuotaExhausted =
+    !isFounder && user.basicCredits <= 0 && user.advancedCredits <= 0;
+  const planLabel = isFounder
+    ? "Founder Access"
+    : user.plan === "starter"
+      ? "Starter Plan"
+      : user.plan === "progress"
+        ? "Progress Plan"
+        : user.plan === "premium"
+          ? "Premium Plan"
+          : "Free Plan";
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
   const activeModeMeta =
     AI_ANALYSIS_MODES.find((m) => m.id === analysisTier) ??
     AI_ANALYSIS_MODES[0];
@@ -905,13 +1049,25 @@ export function AiAnalysisDashboard({
                   className="rounded-xl border border-[#C5A477]/55 bg-[#EDE5D8]/75 px-4 py-2.5 flex items-center gap-4"
                 >
                   <div className="relative z-20 flex flex-col">
-                    <span className="font-body text-label-md font-medium text-on-surface">
-                      {user.name}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-body text-label-md font-medium text-on-surface">
+                        {user.name}
+                      </span>
+                      {isFounder && (
+                        <span className="inline-flex items-center rounded-full bg-[#27211C] text-[#D8C2A0] border border-[#C5A477] px-2.5 py-0.5 font-label text-[9.5px] uppercase tracking-[0.12em]">
+                          Founder Access
+                        </span>
+                      )}
+                    </div>
                     <span className="font-label text-mono-xs text-on-surface-variant">
                       {isFounder
+<<<<<<< HEAD
                         ? "Founder Access · Unlimited Basic & Advanced"
                         : `Free Plan · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
+=======
+                        ? "Unlimited Basic & Premium Skin + Hair Analysis"
+                        : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
                     </span>
                   </div>
                   <button
@@ -1022,7 +1178,108 @@ export function AiAnalysisDashboard({
                     </select>
                   </div>
 
-                  <div className="md:col-span-2 flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="concern-sensitivity"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Skin Sensitivity
+                    </label>
+                    <select
+                      id="concern-sensitivity"
+                      value={skinSensitivity}
+                      onChange={(e) => setSkinSensitivity(e.target.value)}
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    >
+                      {SENSITIVITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="concern-routine-level"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Current Routine Level
+                    </label>
+                    <select
+                      id="concern-routine-level"
+                      value={currentRoutine}
+                      onChange={(e) => setCurrentRoutine(e.target.value)}
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    >
+                      {ROUTINE_LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="concern-products"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Current Products (Optional)
+                    </label>
+                    <input
+                      id="concern-products"
+                      type="text"
+                      value={currentProducts}
+                      onChange={(e) => setCurrentProducts(e.target.value)}
+                      placeholder="e.g., Gentle cleanser, SPF 50"
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-3 flex flex-col gap-2">
+                    <span className="font-label text-mono-xs uppercase text-on-surface-variant">
+                      Known Ingredient Sensitivities
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {KNOWN_INGREDIENT_SENSITIVITIES.map((item) => {
+                        const checked = ingredientSensitivities.includes(item);
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => toggleSensitivityFlag(item)}
+                            className={`cursor-pointer rounded-full border px-3 py-1 font-body text-xs transition-colors ${
+                              checked
+                                ? "border-[#8E2A2A] bg-[#8E2A2A]/10 text-[#8E2A2A]"
+                                : "border-outline-variant bg-surface text-on-surface-variant hover:border-[#C5A477]"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-1 flex flex-col gap-1.5">
+                    <label
+                      htmlFor="concern-reactions"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Past Product Reactions
+                    </label>
+                    <input
+                      id="concern-reactions"
+                      type="text"
+                      value={productReactions}
+                      onChange={(e) => setProductReactions(e.target.value)}
+                      placeholder="e.g., Stinging with strong AHAs"
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-1 flex flex-col gap-1.5">
                     <label
                       htmlFor="concern-notes"
                       className="font-label text-mono-xs uppercase text-on-surface-variant"
@@ -1061,7 +1318,11 @@ export function AiAnalysisDashboard({
               </Interactive3DCard>
             )}
 
+<<<<<<< HEAD
             {/* Quota Exhausted Upgrade Banner */}
+=======
+            {/* Quota Exhausted Upgrade Banner (Never shown for Founder Access) */}
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
             {!isFounder && (selectedTierCredits <= 0 || allQuotaExhausted) && (
               <div
                 role="status"
@@ -1150,12 +1411,14 @@ export function AiAnalysisDashboard({
                     }}
                     onDragLeave={() => setDragActive(false)}
                     onDrop={handleDrop}
-                    className={`relative z-20 w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-dashed transition-colors flex items-center justify-center ${
+                    className={`relative z-20 w-full h-[260px] sm:h-[340px] lg:h-[380px] rounded-xl overflow-hidden border-2 border-dashed transition-colors flex items-center justify-center ${
                       dragActive
                         ? "border-[#B89566] bg-[#EDE5D8]/70"
-                        : previewUrl || status === "camera"
-                          ? "border-[#C5A477]/50 border-solid bg-[#27211C]"
-                          : "border-[#C5A477]/60 bg-surface"
+                        : previewUrl
+                          ? "border-[#C5A477]/50 border-solid bg-[#F3EFE6] p-2.5 sm:p-3"
+                          : status === "camera"
+                            ? "border-[#C5A477]/50 border-solid bg-[#27211C]"
+                            : "border-[#C5A477]/60 bg-surface"
                     }`}
                   >
                     {status === "camera" ? (
@@ -1165,7 +1428,7 @@ export function AiAnalysisDashboard({
                           autoPlay
                           playsInline
                           muted
-                          className="w-full h-full object-cover scale-x-[-1]"
+                          className="w-full h-full object-contain object-center scale-x-[-1]"
                         />
                         <div className="absolute bottom-4 inset-x-4 z-20 flex flex-wrap items-center justify-center gap-3">
                           <button
@@ -1191,7 +1454,7 @@ export function AiAnalysisDashboard({
                         <img
                           src={previewUrl}
                           alt="Your uploaded photo for skin and hair analysis"
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain object-center select-none"
                         />
 
                         {status === "scanning" && (
@@ -1584,15 +1847,17 @@ export function AiAnalysisDashboard({
                       {isHairMode ? "Hair & Scalp Analysis Results" : "Analysis Results"}
                     </span>
                     <h2 className="font-display text-headline-md text-on-surface">
-                      {activeResult
-                        ? `${activeResult.tier === "advanced" ? "Advanced" : "Basic"} ${isHairMode ? "Hair & Scalp Visual Estimate" : "Skin & Hair Assessment"}`
-                        : isHairMode
-                          ? "Your Hair Results Will Appear Here"
-                          : "Your Results Will Appear Here"}
+                      {!isHairMode && backendReport?.domain === "skin"
+                        ? `${backendReport.tier === "advanced" ? "Advanced" : "Basic"} Skin Intelligence Report`
+                        : activeResult
+                          ? `${activeResult.tier === "advanced" ? "Advanced" : "Basic"} ${isHairMode ? "Hair & Scalp Visual Estimate" : "Skin & Hair Assessment"}`
+                          : isHairMode
+                            ? "Your Hair Results Will Appear Here"
+                            : "Your Results Will Appear Here"}
                     </h2>
                   </div>
 
-                  {activeResult && (
+                  {(activeResult || (!isHairMode && backendReport?.domain === "skin")) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {isHairMode && (
                         <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
@@ -1600,13 +1865,22 @@ export function AiAnalysisDashboard({
                         </span>
                       )}
                       <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
-                        {new Date(activeResult.createdAt).toLocaleDateString()}
+                        {new Date(
+                          (!isHairMode && backendReport?.created_at) ||
+                            activeResult?.createdAt ||
+                            new Date().toISOString()
+                        ).toLocaleDateString()}
                       </span>
                     </div>
                   )}
                 </div>
 
-                {activeResult ? (
+                {!isHairMode && backendReport && backendReport.domain === "skin" ? (
+                  <SkinIntelligenceReport
+                    report={backendReport}
+                    isFounder={isFounder}
+                  />
+                ) : activeResult ? (
                   <div className="flex flex-col gap-7">
                     {/* 1. Overall Assessment */}
                     <div className="flex flex-col gap-2">
@@ -1868,47 +2142,89 @@ export function AiAnalysisDashboard({
             )}
 
             {/* 6. Previous Analysis / History */}
-            {visibleHistory.length > 0 && (
+            {((!isHairMode && backendSkinHistory.length > 0) || visibleHistory.length > 0) && (
               <div className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/55 p-6 sm:p-8 flex flex-col gap-4">
-                <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
-                  {isHairMode
-                    ? "Previous Hair Analysis & Progress History"
-                    : "Previous Analysis History"}
-                </span>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 [perspective:1400px]">
-                  {visibleHistory.map((entry) => (
-                    <Interactive3DCard
-                      key={entry.id}
-                      tone="light"
-                      intensity="standard"
-                      className={`rounded-xl border shadow-[0_14px_32px_-14px_rgba(145,121,88,0.20)] ${
-                        activeResult?.id === entry.id
-                          ? "border-primary bg-[#EDE5D8]/75"
-                          : "border-[#C5A477]/50 bg-surface hover:border-[#C5A477]"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveResult(entry)}
-                        className="relative z-20 w-full text-left cursor-pointer p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2 pb-1">
-                          <span className="font-label text-mono-xs uppercase text-[#7A6448]">
-                            {entry.tier === "advanced"
-                              ? "Advanced AI Analysis"
-                              : "Basic AI Analysis"}
-                          </span>
-                          <span className="font-label text-mono-xs text-on-surface-variant">
-                            {new Date(entry.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                        <p className="font-body text-body-md text-on-surface line-clamp-2">
-                          {entry.summary}
-                        </p>
-                      </button>
-                    </Interactive3DCard>
-                  ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+                    {isHairMode
+                      ? "Previous Hair Analysis & Progress History"
+                      : "Previous Skin Analysis History & Progress"}
+                  </span>
+                  {loadingBackendDetail && (
+                    <span className="font-body text-xs text-on-surface-variant">
+                      Loading report...
+                    </span>
+                  )}
                 </div>
+
+                {!isHairMode && backendSkinHistory.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {backendSkinHistory.map((row) => {
+                      const isCurrent = backendReport?.analysis_id === row.analysis_record_id;
+                      return (
+                        <button
+                          key={row.id}
+                          type="button"
+                          onClick={() => void handleLoadHistoricalSkinReport(row.analysis_record_id)}
+                          className={`rounded-xl border p-4 text-left cursor-pointer transition-colors ${
+                            isCurrent
+                              ? "border-primary bg-[#EDE5D8]/75"
+                              : "border-[#C5A477]/50 bg-surface hover:border-[#C5A477]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                              {row.title}
+                            </span>
+                            <span className="font-label text-mono-xs text-on-surface-variant">
+                              {new Date(row.created_at).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <p className="font-body text-body-md text-on-surface line-clamp-2">
+                            {row.summary}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {visibleHistory.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 [perspective:1400px]">
+                    {visibleHistory.map((entry) => (
+                      <Interactive3DCard
+                        key={entry.id}
+                        tone="light"
+                        intensity="standard"
+                        className={`rounded-xl border shadow-[0_14px_32px_-14px_rgba(145,121,88,0.20)] ${
+                          activeResult?.id === entry.id
+                            ? "border-primary bg-[#EDE5D8]/75"
+                            : "border-[#C5A477]/50 bg-surface hover:border-[#C5A477]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveResult(entry)}
+                          className="relative z-20 w-full text-left cursor-pointer p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                              {entry.tier === "advanced"
+                                ? "Advanced AI Analysis"
+                                : "Basic AI Analysis"}
+                            </span>
+                            <span className="font-label text-mono-xs text-on-surface-variant">
+                              {new Date(entry.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <p className="font-body text-body-md text-on-surface line-clamp-2">
+                            {entry.summary}
+                          </p>
+                        </button>
+                      </Interactive3DCard>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

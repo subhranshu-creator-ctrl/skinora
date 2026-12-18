@@ -10,15 +10,102 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+<<<<<<< HEAD
 import httpx
+=======
+import jwt
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 from fastapi import Depends, HTTPException, Request, status
 
 from app.core.config import settings
 
 SESSION_COOKIE_NAME = "skinbeauty_session"
+FOUNDER_EMAIL = "jenakanhucharan20@gmail.com"
+
+
+def is_founder_email(email: str | None) -> bool:
+    if not isinstance(email, str):
+        return False
+    return email.strip().lower() == FOUNDER_EMAIL
 
 # Simple sliding-window in-memory rate limiter per client key
 _rate_window: dict[str, deque[float]] = defaultdict(deque)
+_jwks_client_cache: dict[str, jwt.PyJWKClient] = {}
+
+
+def _get_jwks_client(supabase_url: str) -> jwt.PyJWKClient:
+    jwks_url = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    client = _jwks_client_cache.get(jwks_url)
+    if client is None:
+        client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+        _jwks_client_cache[jwks_url] = client
+    return client
+
+
+def verify_supabase_jwt(
+    token: str,
+    *,
+    supabase_url: str | None = None,
+    jwt_secret: str | None = None,
+    jwks_client_override: jwt.PyJWKClient | None = None,
+) -> dict | None:
+    """
+    Cryptographically verifies a Supabase Auth access token JWT.
+    Supports:
+    - Asymmetric ES256 / RS256 / EdDSA tokens via Supabase JWKS endpoint
+    - Symmetric HS256 tokens when SUPABASE_JWT_SECRET is configured
+    Strictly rejects unsigned ('none') or expired tokens.
+    """
+    if not token or token.count(".") != 2:
+        return None
+
+    try:
+        header = jwt.get_unverified_header(token)
+    except Exception:
+        return None
+
+    alg = (header.get("alg") or "").upper()
+    if not alg or alg == "NONE":
+        return None
+
+    resolved_url = (supabase_url or settings.resolved_supabase_url()).rstrip("/")
+    expected_issuer = f"{resolved_url}/auth/v1"
+    secret = (jwt_secret if jwt_secret is not None else settings.supabase_jwt_secret).strip()
+
+    try:
+        if alg == "HS256":
+            if not secret:
+                return None
+            claims = jwt.decode(
+                token,
+                secret,
+                algorithms=["HS256"],
+                audience="authenticated",
+                issuer=expected_issuer,
+                leeway=15,
+                options={"require": ["exp", "sub"]},
+            )
+        elif alg in {"ES256", "RS256", "EDDSA"}:
+            jwks_client = jwks_client_override or _get_jwks_client(resolved_url)
+            signing_key = jwks_client.get_signing_key_from_jwt(token)
+            claims = jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=[alg],
+                audience="authenticated",
+                issuer=expected_issuer,
+                leeway=15,
+                options={"require": ["exp", "sub"]},
+            )
+        else:
+            return None
+    except Exception:
+        return None
+
+    sub = claims.get("sub")
+    if not isinstance(sub, str) or not sub.strip():
+        return None
+    return claims
 
 
 @dataclass(frozen=True)
@@ -55,7 +142,7 @@ def _b64url_decode(data: str) -> bytes:
 
 
 def verify_session_token(token: str | None) -> str | None:
-    """Verifies the Next.js HMAC-SHA256 `skinbeauty_session` cookie token."""
+    """Verifies legacy Next.js HMAC-SHA256 `skinbeauty_session` cookie token (dev fallback)."""
     if not token or "." not in token:
         return None
     parts = token.split(".")
@@ -156,6 +243,7 @@ def enforce_rate_limit(request: Request, key_suffix: str = "") -> None:
     q.append(now)
 
 
+<<<<<<< HEAD
 def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
     """
     Extracts and verifies either:
@@ -181,6 +269,36 @@ def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
         "x-skinbeauty-session"
     )
     uid = verify_session_token(cookie_or_header)
+=======
+def extract_session_user_id(request: Request) -> str:
+    """
+    Strictly verifies authentication:
+    1. Prefers Supabase JWT bearer token (`Authorization: Bearer <jwt>` or `x-supabase-access-token`).
+    2. Falls back to signed HMAC `skinbeauty_session` cookie only when no Bearer JWT is sent.
+    Never trusts arbitrary unsigned tokens or client-supplied user IDs.
+    """
+    auth_header = request.headers.get("authorization", "")
+    bearer_token = (
+        auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+    )
+    supa_header_token = request.headers.get("x-supabase-access-token", "").strip()
+    jwt_candidate = bearer_token or supa_header_token
+
+    if jwt_candidate:
+        claims = verify_supabase_jwt(jwt_candidate)
+        if not claims:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Supabase authentication token.",
+            )
+        request.state.auth_claims = claims
+        return str(claims["sub"])
+
+    legacy_token = request.headers.get("x-skinbeauty-session") or request.cookies.get(
+        SESSION_COOKIE_NAME
+    )
+    uid = verify_session_token(legacy_token)
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     if not uid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

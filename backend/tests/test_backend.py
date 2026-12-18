@@ -235,6 +235,7 @@ def test_6_hair_analysis_modes_density_rule_and_recommendations():
     hair_bytes = hair_path.read_bytes()
     face_bytes = face_path.read_bytes()
 
+<<<<<<< HEAD
     token_hair = _make_session_cookie("user-hair-beta")
     headers = {"x-skinbeauty-session": token_hair}
 
@@ -247,6 +248,10 @@ def test_6_hair_analysis_modes_density_rule_and_recommendations():
     )
     assert res_face_on_hair.status_code == 422
     assert res_face_on_hair.json()["detail"]["quality_metrics"]["hair_region_visible"] is False
+=======
+    token_a = _make_session_cookie("user-hair-tester")
+    headers = {"x-skinbeauty-session": token_a}
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
     # General hair mode MUST block hair density estimation
     res_gen = client.post(
@@ -335,6 +340,7 @@ def test_7_training_dataset_validation_and_metrics():
         assert "prohibited" in str(err).lower()
 
 
+<<<<<<< HEAD
 def test_8_skin_tones_lighting_delta_e_and_confidence_gating():
     from app.schemas.api import ModuleAnalysisOutput
     from app.services.postprocessing_service import apply_confidence_gate
@@ -504,3 +510,402 @@ def test_9_founder_email_supabase_verification_and_credit_bypass(monkeypatch):
     )
     assert n4_adv_blocked.status_code == 403
     assert n4_adv_blocked.json()["detail"]["code"] == "QUOTA_EXHAUSTED"
+=======
+def test_8_supabase_jwt_authentication_and_rejection():
+    import jwt as pyjwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    # Generate ephemeral RSA keypair to verify PyJWKClient / asymmetric JWT path
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+    issuer = "https://kjweccrnrldmhbemnbjc.supabase.co/auth/v1"
+    now = int(time.time())
+
+    # Valid RS256 Supabase-shaped JWT
+    valid_rs256 = pyjwt.encode(
+        {
+            "sub": "11111111-1111-4111-8111-111111111111",
+            "email": "verified@example.com",
+            "aud": "authenticated",
+            "iss": issuer,
+            "iat": now,
+            "exp": now + 3600,
+        },
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "test-kid-1"},
+    )
+
+    class _FakeSigningKey:
+        def __init__(self, key):
+            self.key = key
+
+    class _FakeJWKClient:
+        def get_signing_key_from_jwt(self, _token: str):
+            return _FakeSigningKey(public_key)
+
+    from app.core.security import verify_supabase_jwt
+
+    claims = verify_supabase_jwt(
+        valid_rs256,
+        supabase_url="https://kjweccrnrldmhbemnbjc.supabase.co",
+        jwks_client_override=_FakeJWKClient(),  # type: ignore[arg-type]
+    )
+    assert claims is not None
+    assert claims["sub"] == "11111111-1111-4111-8111-111111111111"
+
+    # Reject expired token
+    expired_rs256 = pyjwt.encode(
+        {
+            "sub": "11111111-1111-4111-8111-111111111111",
+            "aud": "authenticated",
+            "iss": issuer,
+            "exp": now - 60,
+        },
+        private_key,
+        algorithm="RS256",
+    )
+    assert (
+        verify_supabase_jwt(
+            expired_rs256,
+            supabase_url="https://kjweccrnrldmhbemnbjc.supabase.co",
+            jwks_client_override=_FakeJWKClient(),  # type: ignore[arg-type]
+        )
+        is None
+    )
+
+    # Reject unsigned alg='none' token
+    header_none = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').decode().rstrip("=")
+    payload_none = (
+        base64.urlsafe_b64encode(
+            json.dumps({"sub": "attacker", "aud": "authenticated", "exp": now + 3600}).encode()
+        )
+        .decode()
+        .rstrip("=")
+    )
+    unsigned_token = f"{header_none}.{payload_none}."
+    assert verify_supabase_jwt(unsigned_token) is None
+
+    # End-to-end FastAPI endpoint check with HS256 secret configured
+    os.environ["SUPABASE_URL"] = "https://kjweccrnrldmhbemnbjc.supabase.co"
+    from app.core.config import settings
+
+    old_secret = settings.supabase_jwt_secret
+    settings.supabase_jwt_secret = "super-secret-supabase-jwt-test-key-32bytes"
+    try:
+        valid_hs256 = pyjwt.encode(
+            {
+                "sub": "22222222-2222-4222-8222-222222222222",
+                "email": "user2@example.com",
+                "aud": "authenticated",
+                "iss": issuer,
+                "exp": now + 3600,
+            },
+            settings.supabase_jwt_secret,
+            algorithm="HS256",
+        )
+        ok_res = client.get(
+            "/api/analysis/history",
+            headers={"Authorization": f"Bearer {valid_hs256}"},
+        )
+        assert ok_res.status_code == 200
+
+        bad_res = client.get(
+            "/api/analysis/history",
+            headers={"Authorization": f"Bearer {unsigned_token}"},
+        )
+        assert bad_res.status_code == 401
+
+        tampered = valid_hs256[:-4] + "AAAA"
+        tampered_res = client.get(
+            "/api/analysis/history",
+            headers={"Authorization": f"Bearer {tampered}"},
+        )
+        assert tampered_res.status_code == 401
+    finally:
+        settings.supabase_jwt_secret = old_secret
+
+
+def test_9_founder_unlimited_and_normal_credit_deduction():
+    import jwt as pyjwt
+    from sqlalchemy import select
+    from app.core.config import settings
+    from app.core.database import SessionLocal
+    from app.db.models import UserRecord
+    from app.services.database_service import ensure_and_consume_credit, sync_user_from_nextjs_store
+
+    face_path = PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg"
+    hair_path = PROJECT_ROOT / "public" / "images" / "hair-mapping-3d.jpg"
+    face_bytes = face_path.read_bytes()
+    hair_bytes = hair_path.read_bytes()
+
+    issuer = "https://kjweccrnrldmhbemnbjc.supabase.co/auth/v1"
+    now = int(time.time())
+    old_secret = settings.supabase_jwt_secret
+    settings.supabase_jwt_secret = "super-secret-supabase-jwt-test-key-32bytes"
+
+    try:
+        founder_jwt = pyjwt.encode(
+            {
+                "sub": "99999999-9999-4999-8999-999999999999",
+                "email": "jenakanhucharan20@gmail.com",
+                "user_metadata": {"full_name": "Founder"},
+                "aud": "authenticated",
+                "iss": issuer,
+                "exp": now + 3600,
+            },
+            settings.supabase_jwt_secret,
+            algorithm="HS256",
+        )
+        founder_headers = {"Authorization": f"Bearer {founder_jwt}"}
+
+        # Founder runs 2 Advanced Skin scans + 2 Advanced Hair scans (would exceed 1 credit for normal users!)
+        for _ in range(2):
+            r_skin = client.post(
+                "/api/skin/analyze",
+                headers=founder_headers,
+                files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+                data={"tier": "advanced", "image_consent": "true"},
+            )
+            assert r_skin.status_code == 200
+            client.delete(f"/api/analysis/{r_skin.json()['analysis_id']}", headers=founder_headers)
+
+            r_hair = client.post(
+                "/api/hair/analyze",
+                headers=founder_headers,
+                files={"image": ("hair.jpg", hair_bytes, "image/jpeg")},
+                data={"tier": "advanced", "capture_mode": "scalp_closeup", "image_consent": "true"},
+            )
+            assert r_hair.status_code == 200
+            client.delete(f"/api/analysis/{r_hair.json()['analysis_id']}", headers=founder_headers)
+
+        # Normal user receives 1 Basic credit; deducts cleanly on 1st scan and blocks 2nd scan (403)
+        normal_jwt = pyjwt.encode(
+            {
+                "sub": "33333333-3333-4333-8333-333333333333",
+                "email": "normal.customer@example.com",
+                "user_metadata": {"full_name": "Normal Customer"},
+                "aud": "authenticated",
+                "iss": issuer,
+                "exp": now + 3600,
+            },
+            settings.supabase_jwt_secret,
+            algorithm="HS256",
+        )
+        normal_headers = {"Authorization": f"Bearer {normal_jwt}"}
+
+        r1 = client.post(
+            "/api/skin/analyze",
+            headers=normal_headers,
+            files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+            data={"tier": "basic", "image_consent": "true"},
+        )
+        assert r1.status_code == 200
+        client.delete(f"/api/analysis/{r1.json()['analysis_id']}", headers=normal_headers)
+
+        r2 = client.post(
+            "/api/skin/analyze",
+            headers=normal_headers,
+            files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+            data={"tier": "basic", "image_consent": "true"},
+        )
+        assert r2.status_code == 403
+
+        # Paid subscriber retains purchased benefits and never gets downgraded or founder privileges
+        with SessionLocal() as db:
+            paid = sync_user_from_nextjs_store(
+                db,
+                "44444444-4444-4444-8444-444444444444",
+                claims={"email": "paid.customer@example.com", "user_metadata": {"full_name": "Paid"}},
+            )
+            paid.plan = "premium"
+            paid.basic_credits = 40
+            paid.advanced_credits = 25
+            db.commit()
+
+            paid_reloaded = sync_user_from_nextjs_store(
+                db,
+                "44444444-4444-4444-8444-444444444444",
+                claims={"email": "paid.customer@example.com"},
+            )
+            assert paid_reloaded.plan == "premium"
+            assert paid_reloaded.basic_credits == 40
+            ok, remaining = ensure_and_consume_credit(db, user=paid_reloaded, tier="advanced", deduct=True)
+            assert ok is True
+            assert remaining == 24
+            # Confirm normal user row never gets founder status
+            norm_row = db.scalar(select(UserRecord).where(UserRecord.email == "normal.customer@example.com"))
+            assert norm_row is not None and norm_row.plan == "free"
+    finally:
+        settings.supabase_jwt_secret = old_secret
+
+
+def test_10_phase1_skin_index_dimensions_regions_and_unavailability_gating():
+    face_path = PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg"
+    assert face_path.exists()
+    face_bytes = face_path.read_bytes()
+
+    import cv2
+
+    bgr_orig = cv2.imread(str(face_path))
+    assert bgr_orig is not None
+
+    # 1. Multiple faces check -> must reject cleanly (422)
+    h_f, w_f = bgr_orig.shape[:2]
+    side_by_side = np.hstack([bgr_orig, bgr_orig])
+    multi_bytes = _make_jpeg_bytes(cv2.cvtColor(side_by_side, cv2.COLOR_BGR2RGB))
+
+    token_u = _make_session_cookie("user-phase1-checks")
+    headers = {"x-skinbeauty-session": token_u}
+
+    res_multi = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("multi.jpg", multi_bytes, "image/jpeg")},
+        data={"tier": "basic", "image_consent": "true"},
+    )
+    assert res_multi.status_code == 422
+    assert "multiple faces" in res_multi.json()["detail"]["quality_metrics"]["failure_reasons"][0].lower()
+
+    # 2. Warm white-balance cast -> passes quality gate, MUST withhold redness_appearance honestly
+    warm_bgr = bgr_orig.copy().astype(np.float32)
+    warm_bgr[:, :, 2] = np.clip(warm_bgr[:, :, 2] * 1.45, 0, 255)
+    warm_bgr[:, :, 0] = np.clip(warm_bgr[:, :, 0] * 0.45, 0, 255)
+    warm_bytes = _make_jpeg_bytes(cv2.cvtColor(warm_bgr.astype(np.uint8), cv2.COLOR_BGR2RGB))
+    res_warm = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("warm.jpg", warm_bytes, "image/jpeg")},
+        data={"tier": "basic", "image_consent": "true"},
+    )
+    assert res_warm.status_code == 200
+    warm_body = res_warm.json()
+    dims_by_id = {d["dimension_id"]: d for d in warm_body["dimension_scores"]}
+    red_dim = dims_by_id["redness_appearance"]
+    assert red_dim["available"] is False
+    assert red_dim["score"] is None
+    assert "white-balance" in (red_dim["unavailable_reason"] or "").lower()
+    client.delete(f"/api/analysis/{warm_body['analysis_id']}", headers=headers)
+
+    # 3. Darker skin-tone simulation keeps skin-tone-invariant scoring fair & avoids false collapse
+    lab_dark = cv2.cvtColor(bgr_orig, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab_dark[:, :, 0] = np.clip(lab_dark[:, :, 0] * 0.62, 32, 255)
+    bgr_dark_tone = cv2.cvtColor(lab_dark.astype(np.uint8), cv2.COLOR_LAB2BGR)
+    dark_tone_bytes = _make_jpeg_bytes(cv2.cvtColor(bgr_dark_tone, cv2.COLOR_BGR2RGB))
+    res_dark_tone = client.post(
+        "/api/skin/analyze",
+        headers={"x-skinbeauty-session": _make_session_cookie("user-phase1-darktone")},
+        files={"image": ("darktone.jpg", dark_tone_bytes, "image/jpeg")},
+        data={"tier": "advanced", "image_consent": "true"},
+    )
+    assert res_dark_tone.status_code == 200
+    dt_body = res_dark_tone.json()
+    assert dt_body["skin_index"]["available"] is True
+    assert dt_body["skin_index"]["score"] >= 50.0
+    assert dt_body["skin_index"]["scoring_version"] == "skin-index-v1.0.0"
+    client.delete(f"/api/analysis/{dt_body['analysis_id']}", headers={"x-skinbeauty-session": _make_session_cookie("user-phase1-darktone")})
+
+    # 4. Full Phase 1 structured outputs + sensitivity safety gating
+    profile_payload = json.dumps(
+        {
+            "skin_type": "Combination",
+            "sensitivity": "High / Reactive",
+            "primary_goal": "Redness & barrier balance",
+            "current_routine": "Minimal",
+            "ingredient_sensitivities": ["Salicylic Acid / BHAs", "Retinoids", "Vitamin C"],
+            "product_reactions": "Stinging from exfoliating acids",
+        }
+    )
+    res_adv = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+        data={
+            "tier": "advanced",
+            "skin_type": "Combination",
+            "skin_profile_json": profile_payload,
+            "image_consent": "true",
+        },
+    )
+    assert res_adv.status_code == 200
+    adv = res_adv.json()
+    assert adv["skin_index"]["available"] is True
+    assert 0 <= adv["skin_index"]["score"] <= 100
+    assert len(adv["dimension_scores"]) == 8
+    assert len(adv["region_assessments"]) == 8
+    region_ids = {r["region_id"] for r in adv["region_assessments"]}
+    assert region_ids == {
+        "forehead",
+        "nose",
+        "left_cheek",
+        "right_cheek",
+        "chin",
+        "left_under_eye",
+        "right_under_eye",
+        "jawline",
+    }
+    assert len(adv["ingredient_guidance"]) == 8
+    ing_by_id = {i["ingredient_id"]: i for i in adv["ingredient_guidance"]}
+    assert ing_by_id["salicylic_acid"]["avoid_due_to_sensitivity"] is True
+    assert ing_by_id["retinoids"]["avoid_due_to_sensitivity"] is True
+    assert ing_by_id["niacinamide"]["avoid_due_to_sensitivity"] is False
+    assert len(adv["recommendations"]["morning_steps"]) == 4
+    assert len(adv["recommendations"]["evening_steps"]) == 4
+    assert len(adv["plan_30_days"]) == 4
+    client.delete(f"/api/analysis/{adv['analysis_id']}", headers=headers)
+
+
+def test_11_basic_vs_advanced_tier_and_progress_comparison_and_pdf():
+    face_path = PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg"
+    face_bytes = face_path.read_bytes()
+
+    token_p = _make_session_cookie("user-phase1-progress")
+    token_other = _make_session_cookie("user-phase1-other")
+    headers = {"x-skinbeauty-session": token_p}
+
+    # First scan: Basic tier
+    r1 = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("scan1.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "basic", "image_consent": "true"},
+    )
+    assert r1.status_code == 200
+    b1 = r1.json()
+    assert len(b1["structured_concerns"]) <= 3
+    assert b1["plan_30_days"] == []
+    assert b1["progress_comparison"] is None
+
+    # Basic user cannot export PDF (403)
+    pdf_basic = client.get(f"/api/analysis/{b1['analysis_id']}/pdf", headers=headers)
+    assert pdf_basic.status_code == 403
+
+    # Second scan: Advanced tier -> unlocks comparison + 30-day plan + PDF
+    r2 = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("scan2.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "advanced", "image_consent": "true"},
+    )
+    assert r2.status_code == 200
+    b2 = r2.json()
+    assert b2["progress_comparison"] is not None
+    assert b2["progress_comparison"]["previous_analysis_id"] == b1["analysis_id"]
+    assert len(b2["plan_30_days"]) == 4
+
+    # PDF generation succeeds for owner
+    pdf_ok = client.get(f"/api/analysis/{b2['analysis_id']}/pdf", headers=headers)
+    assert pdf_ok.status_code == 200
+    assert "application/pdf" in pdf_ok.headers["content-type"]
+    assert pdf_ok.content.startswith(b"%PDF-")
+
+    # Another user gets 404 on PDF
+    pdf_other = client.get(
+        f"/api/analysis/{b2['analysis_id']}/pdf",
+        headers={"x-skinbeauty-session": token_other},
+    )
+    assert pdf_other.status_code == 404
+
+    client.delete(f"/api/analysis/{b1['analysis_id']}", headers=headers)
+    client.delete(f"/api/analysis/{b2['analysis_id']}", headers=headers)
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8

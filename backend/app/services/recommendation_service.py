@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+<<<<<<< HEAD
 import os
 from typing import Any
 
@@ -7,6 +8,16 @@ import httpx
 
 from app.schemas.api import RecommendationRequest, RoutinePlan
 
+=======
+from app.schemas.api import (
+    RecommendationRequest,
+    RoutinePlan,
+    RoutineStepDetail,
+    SkinConcernDetail,
+    SkinProfileContext,
+    ThirtyDayPhase,
+)
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
 COSMETIC_DISCLAIMER = (
     "Rule-based personal-care guidance derived strictly from validated capture metrics "
@@ -212,10 +223,275 @@ def explain_validated_results_with_llm(
         return None
 
 
+def _has_sensitivity(profile: SkinProfileContext | None, *keywords: str) -> bool:
+    if not profile:
+        return False
+    haystack = " ".join(
+        [*profile.ingredient_sensitivities, profile.product_reactions or ""]
+    ).lower()
+    return any(k in haystack for k in keywords)
+
+
+def build_skin_routines_and_30_day_plan(
+    *,
+    skin_type: str | None,
+    concerns: list[SkinConcernDetail],
+    profile: SkinProfileContext | None,
+) -> tuple[RoutinePlan, list[ThirtyDayPhase]]:
+    """
+    Beginner-friendly AM/PM structured routines + active conflict avoidance + 30-day progressive plan.
+    Never stacks multiple strong actives simultaneously; respects reported ingredient sensitivities.
+    """
+    skin_lower = (skin_type or "Balanced").strip().lower()
+    sensitivity_high = bool(profile and "high" in (profile.sensitivity or "").lower()) or "sensitive" in skin_lower
+    concern_text = " ".join(c.concern_name.lower() for c in concerns)
+
+    avoid_vit_c = _has_sensitivity(profile, "vitamin c", "ascorbic")
+    avoid_niacinamide = _has_sensitivity(profile, "niacinamide", "b3")
+    avoid_salicylic = _has_sensitivity(profile, "salicylic", "bha", "aha", "exfoliant")
+    avoid_azelaic = _has_sensitivity(profile, "azelaic")
+    avoid_retinoid = _has_sensitivity(profile, "retinoid", "retinol", "retinal")
+
+    # MORNING ROUTINE (4 core steps: Cleanse -> Optional Serum -> Moisturize -> Sunscreen)
+    am_steps: list[RoutineStepDetail] = [
+        RoutineStepDetail(
+            step_number=1,
+            step_name="Gentle Cleansing",
+            category="Cleanse",
+            what_it_does="Removes overnight surface oil without stripping your natural barrier lipids.",
+            why_recommended="Balanced cleansing prevents reactive dryness in dry zones and excess bounce-back shine.",
+            how_to_use="Massage a gentle, fragrance-free non-foaming or mild gel cleanser with lukewarm water for 20-30 seconds, then rinse and pat dry.",
+            precautions="Avoid hot water and harsh physical scrubs or alcohol-heavy washes.",
+        )
+    ]
+
+    # Pick ONE safe AM serum/treatment aligned to top priority without irritating reactive skin
+    if not sensitivity_high and not avoid_vit_c and ("pigment" in concern_text or "spot" in concern_text):
+        am_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Gentle Antioxidant Serum (Vitamin C Derivative or Niacinamide)",
+            category="Treatment / Serum",
+            what_it_does="Supports daytime radiance and helps soften dullness & uneven tone appearance.",
+            why_recommended="Targeted tone support paired with UV protection addresses visible tone irregularity safely.",
+            how_to_use="Apply 2-3 drops onto clean, dry skin before moisturizer every other morning at first.",
+            precautions="Do not layer on top of exfoliating acids in the morning; pause if stinging occurs.",
+        )
+    elif not avoid_niacinamide and ("pore" in concern_text or "oily" in skin_lower or "redness" in concern_text):
+        am_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Soothing Hydration & Balance Serum (Niacinamide 2-5% + Panthenol)",
+            category="Treatment / Serum",
+            what_it_does="Helps calm visible redness, lightly balance T-zone oil, and hold surface moisture.",
+            why_recommended="Single-step gentle support suited to sensitive, combination, and redness-prone profiles.",
+            how_to_use="Pat 2-3 drops gently across slightly damp skin before applying moisturizer.",
+            precautions="Stick to low/moderate percentages (<=5%) if reactive; skip any fragranced formulas.",
+        )
+    else:
+        am_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Hydrating Humectant Serum (Hyaluronic Acid + Panthenol)",
+            category="Treatment / Serum",
+            what_it_does="Binds surface water cleanly to soften tight, dehydrated, or fine textural cues.",
+            why_recommended="Beginner-safe hydration boost without active irritation risk.",
+            how_to_use="Press lightly onto damp skin immediately after cleansing.",
+            precautions="Always lock in immediately with moisturizer so moisture does not evaporate.",
+        )
+    am_steps.append(am_treatment)
+
+    moist_desc = (
+        "Lightweight gel-cream with humectants"
+        if "oily" in skin_lower
+        else "Ceramide-rich barrier moisturizer"
+    )
+    am_steps.append(
+        RoutineStepDetail(
+            step_number=3,
+            step_name=f"Daily Moisturizer ({moist_desc})",
+            category="Moisturizer",
+            what_it_does="Seals hydration inside the stratum corneum and protects barrier flexibility.",
+            why_recommended=f"Matched to your {skin_type or 'Balanced'} profile so skin stays comfortable without heaviness.",
+            how_to_use="Smooth an almond-sized layer evenly over face, jawline, and neck.",
+            precautions="Use lighter amounts along the nose if prone to midday T-zone shine.",
+        )
+    )
+    am_steps.append(
+        RoutineStepDetail(
+            step_number=4,
+            step_name="Broad-Spectrum Sunscreen (SPF 30-50+)",
+            category="Broad-Spectrum Sunscreen",
+            what_it_does="Shields against UVA/UVB exposure that darkens spots, deepens redness, and dulls texture.",
+            why_recommended="Essential daily step to preserve existing tone clarity and safely support any active care.",
+            how_to_use="Apply generously across face, under-eyes (gently), hairline border, and neck 15 minutes before daylight exposure.",
+            precautions="Reapply every 2-3 hours when outdoors; choose fragrance-free mineral/hybrid filters if sensitive.",
+        )
+    )
+
+    # EVENING ROUTINE (Never stack multiple strong actives together!)
+    pm_steps: list[RoutineStepDetail] = [
+        RoutineStepDetail(
+            step_number=1,
+            step_name="Evening Cleanse",
+            category="Gentle Cleansing",
+            what_it_does="Lifts away sunscreen, dust, and accumulated sebum gently before overnight recovery.",
+            why_recommended="Clean skin absorbs moisturizer evenly without waking up to clogged T-zone pores.",
+            how_to_use="Cleanse gently for 30-45 seconds (use micellar water or a light oil cleanser first if wearing water-resistant SPF).",
+            precautions="Never double-cleanse with harsh stripping soaps; skin should feel comfortable, not tight.",
+        )
+    ]
+
+    # Select AT MOST ONE gentle PM active (never stack BHA + Retinoid together!)
+    if not sensitivity_high and not avoid_salicylic and ("blemish" in concern_text or "pore" in concern_text):
+        pm_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Single Targeted Evening Care (Salicylic Acid 0.5-2% — 2 Nights/Week Only)",
+            category="Treatment",
+            what_it_does="Gently clears pore congestion along oil-prone zones like the forehead, nose, and chin.",
+            why_recommended="Prioritizes blemish/pore clarity without pairing conflicting acids or retinoids on the same night.",
+            how_to_use="Apply a thin layer on dry skin only 2 non-consecutive evenings per week; skip on all other nights.",
+            precautions="Never use alongside Retinoids or AHAs on the same evening; stop immediately if peeling develops.",
+        )
+    elif not avoid_azelaic and ("redness" in concern_text or "pigment" in concern_text or "spot" in concern_text):
+        pm_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Evening Calming & Tone Serum (Azelaic Acid 5-10% — Alternate Nights)",
+            category="Treatment",
+            what_it_does="Supports calm redness reduction and gradual tonal smoothing overnight.",
+            why_recommended="Gentle option respecting sensitive and tone-uneven goals without aggressive peeling.",
+            how_to_use="Apply a pea-sized layer over moisturizer 2-3 nights per week after patch-testing.",
+            precautions="Avoid applying right on wet skin or close to delicate lash lines.",
+        )
+    elif not sensitivity_high and not avoid_retinoid and "texture" in concern_text:
+        pm_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Mild Renewal Serum (Low-Strength Retinol 0.1-0.2% — 1-2 Nights/Week)",
+            category="Treatment",
+            what_it_does="Supports gradual nocturnal texture refinement over 6-12 weeks.",
+            why_recommended="Single beginner retinoid cadence buffered by moisturizer to protect the skin barrier.",
+            how_to_use="Wait 15 minutes after cleansing, apply moisturizer first, then a pea-sized amount avoiding eye corners.",
+            precautions="Do not mix with AHA/BHA exfoliants. Avoid during pregnancy. Always wear SPF 30+ the next morning.",
+        )
+    else:
+        pm_treatment = RoutineStepDetail(
+            step_number=2,
+            step_name="Barrier Soothing Serum (Panthenol + Ceramide Hydration)",
+            category="Treatment",
+            what_it_does="Calms overnight skin stress and cushions reactive or dehydrated cheeks.",
+            why_recommended="Zero-conflict soothing layer ideal for sensitive barriers or current recovery.",
+            how_to_use="Press evenly into cheeks, forehead, and jawline before moisturizer.",
+            precautions="Safe for nightly use; introduce any stronger future actives only one at a time.",
+        )
+    pm_steps.append(pm_treatment)
+
+    pm_steps.append(
+        RoutineStepDetail(
+            step_number=3,
+            step_name="Nourishing Night Moisturizer (Ceramides + Glycerin)",
+            category="Moisturizer",
+            what_it_does="Replenishes barrier lipids overnight when transepidermal water loss naturally peaks.",
+            why_recommended="Reinforces skin resilience and supports calmer morning texture.",
+            how_to_use="Warm a small amount between fingertips and press gently over entire face and jawline.",
+            precautions="Avoid fragranced essential oils if your profile notes product reactions.",
+        )
+    )
+    pm_steps.append(
+        RoutineStepDetail(
+            step_number=4,
+            step_name="Optional Additional Care: Under-Eye Cushion & Recovery Nights",
+            category="Optional Additional Care",
+            what_it_does="Protects thinner under-eye tissue and gives the barrier rest nights without actives.",
+            why_recommended="Alternating active nights with pure moisturizer-only rest nights prevents irritation.",
+            how_to_use="On recovery nights, stop after Step 3 moisturizer and pat an extra drop gently along the orbital bone.",
+            precautions="Keep strong treatments away from eyelid skin and corners of the mouth/nose.",
+        )
+    )
+
+    type_specific: list[str] = []
+    if "oily" in skin_lower:
+        type_specific.append("Oily skin focus: favor lightweight, non-comedogenic gel-cream hydration.")
+    elif "dry" in skin_lower:
+        type_specific.append("Dry skin focus: layer ceramide and glycerin-rich barrier hydration morning and night.")
+    elif sensitivity_high:
+        type_specific.append("Sensitive skin focus: keep formulas fragrance-free and patch-test any new product for 48 hours.")
+    elif "combination" in skin_lower:
+        type_specific.append("Combination focus: keep lighter layers on the nose/forehead T-zone and richer barrier care on cheeks.")
+    else:
+        type_specific.append("Balanced focus: consistent gentle cleansing, hydration, and daily SPF form your strongest foundation.")
+
+    concern_specific = [
+        f"{c.concern_name} ({c.location}): {c.recommended_care}"
+        for c in concerns[:3]
+    ]
+    if not concern_specific:
+        concern_specific.append("Maintain gentle cleansing, hydration, and daily broad-spectrum UV protection.")
+
+    routine = RoutinePlan(
+        morning_routine=[f"{s.step_name}: {s.how_to_use}" for s in am_steps],
+        evening_routine=[f"{s.step_name}: {s.how_to_use}" for s in pm_steps],
+        weekly_routine=[
+            "Keep 3-4 pure barrier-recovery nights per week with zero exfoliants or retinoids.",
+            "Capture check-in photos every 2-4 weeks in consistent front-lit daylight for fair comparison.",
+        ],
+        type_specific=type_specific,
+        concern_specific=concern_specific,
+        morning_steps=am_steps,
+        evening_steps=pm_steps,
+        disclaimer=COSMETIC_DISCLAIMER,
+    )
+
+    plan_30 = [
+        ThirtyDayPhase(
+            week_range="Days 1-7 · Foundation",
+            title="Barrier Reset & Baseline Routine",
+            focus="Stabilize hydration with cleanser, moisturizer, and morning SPF 30+ only.",
+            actions=[
+                "Follow AM Gentle Cleansing, Moisturizer, and Broad-Spectrum Sunscreen daily.",
+                "Patch-test any single treatment serum behind the jawline before full-face use.",
+            ],
+            watch_for="Ensure skin feels calm with zero tightness or stinging after cleansing.",
+        ),
+        ThirtyDayPhase(
+            week_range="Days 8-14 · Gentle Introduction",
+            title="Introduce One Targeted Step",
+            focus="Add your chosen AM soothing/antioxidant serum or 1-2x weekly PM treatment cleanly.",
+            actions=[
+                "Keep active cadence conservative (never combine exfoliants and retinoids).",
+                "Prioritize pure moisturizer recovery nights on non-treatment evenings.",
+            ],
+            watch_for="Watch cheek and mouth corners for subtle dryness; pause treatment if redness spikes.",
+        ),
+        ThirtyDayPhase(
+            week_range="Days 15-21 · Consistency Check",
+            title="Steady Rhythm & Barrier Support",
+            focus="Maintain repeatable morning/evening habits rather than adding extra products.",
+            actions=[
+                "Keep broad-spectrum sunscreen coverage consistent along exposed forehead, cheeks, and nose.",
+                "Avoid picking any focal blemishes to minimize post-blemish tonal lingering.",
+            ],
+            watch_for="Note daytime oil comfort vs cheek hydration stability.",
+        ),
+        ThirtyDayPhase(
+            week_range="Days 22-30 · Progress Review",
+            title="Daylight Rescan & Comparison",
+            focus="Capture a follow-up scan in matching front daylight to evaluate visual trends.",
+            actions=[
+                "Cleanse gently, remove glasses/filters, and photograph in the same daylight spot as Day 1.",
+                "Compare Skin Index and visible region clarity before adjusting any routine step.",
+            ],
+            watch_for="Seek dermatologist guidance for persistent discomfort or unresponsive lesions.",
+        ),
+    ]
+
+    return routine, plan_30
+
+
 def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
     """
     Phase 9 Python rule-driven recommendation engine.
+<<<<<<< HEAD
     Matches ingredients & SKINBEAUTY product catalogue items strictly from validated inputs.
+=======
+    Preserves Hair Analysis routine output identically while serving structured Skin routines.
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     """
     concerns_lower = " ".join(c.lower() for c in req.detected_concerns)
 
@@ -273,6 +549,7 @@ def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
 
     skin_type = (req.skin_type or "Balanced").strip()
     skin_lower = skin_type.lower()
+<<<<<<< HEAD
 
     morning = [
         "Cleanse gently with lukewarm water or a pH-balanced mild cleanser.",
@@ -324,4 +601,21 @@ def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
         matched_ingredients=matched_ingredients,
         matched_products=matched_products,
         disclaimer=COSMETIC_DISCLAIMER,
+=======
+    routine, _ = build_skin_routines_and_30_day_plan(
+        skin_type=skin_type,
+        concerns=[],
+        profile=SkinProfileContext(skin_type=skin_type, primary_goal=req.primary_goal),
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     )
+    if "redness" in concerns_lower or "erythema" in concerns_lower:
+        routine.concern_specific = [
+            "Elevated visible redness signal: prioritize calm, soothing care (panthenol, centella, niacinamide) and daily SPF."
+        ]
+    elif "rough" in concerns_lower or "texture" in concerns_lower:
+        routine.concern_specific = [
+            "Elevated surface texture variance: avoid harsh physical scrubs; maintain steady hydration."
+        ]
+    elif "oily" in skin_lower:
+        pass
+    return routine

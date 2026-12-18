@@ -6,10 +6,20 @@ import cv2
 import numpy as np
 
 from app.registry.model_registry import get_model_entry
-from app.schemas.api import ModuleAnalysisOutput
+from app.schemas.api import (
+    AnalysisTier,
+    ModuleAnalysisOutput,
+    SkinProfileContext,
+)
 from app.services.image_processing import PreprocessedImage
 from app.services.inference_service import inference_service
+<<<<<<< HEAD
 from app.services.postprocessing_service import summarize_module_postprocessing
+=======
+from app.services.ingredient_service import build_ingredient_intelligence
+from app.services.recommendation_service import build_skin_routines_and_30_day_plan
+from app.services.skin_scoring_service import compute_skin_index_and_assessment
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
 
 def _crop_region(bgr: np.ndarray, region: dict[str, int] | None) -> np.ndarray:
@@ -170,7 +180,7 @@ def analyze_redness_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
 def analyze_pores_module(pre: PreprocessedImage) -> ModuleAnalysisOutput:
     entry = get_model_entry("opencv_cnn_pores")
     regions = pre.face_regions.get("regions") or {}
-    nose_patch = _crop_region(pre.bgr, regions.get("nose_t_zone"))
+    nose_patch = _crop_region(pre.bgr, regions.get("nose") or regions.get("nose_t_zone"))
     tensor = _prepare_chw(nose_patch, 224)
     ready, out, note = inference_service.run_onnx_if_ready("opencv_cnn_pores", tensor)
 
@@ -334,6 +344,8 @@ def run_skin_analysis_pipeline(
     pre: PreprocessedImage,
     *,
     user_skin_type: str | None = None,
+    tier: AnalysisTier = "basic",
+    profile: SkinProfileContext | None = None,
 ) -> dict[str, Any]:
     raw_modules = [
         analyze_face_parsing_module(pre),
@@ -352,30 +364,80 @@ def run_skin_analysis_pipeline(
     post = summarize_module_postprocessing(raw_modules)
     modules = post["modules"]
 
-    detected_concerns: list[str] = []
-    # Only flag deterministic CV signals when strongly observed and white-balanced
-    red_mod = next((m for m in modules if m.module_id == "redness"), None)
-    if (
-        red_mod
-        and float(red_mod.measurable_signals.get("cheek_cielab_a_star", 0.0)) > 19.5
-        and pre.quality.white_balance_status == "balanced"
-    ):
-        detected_concerns.append("Elevated facial redness signal (CIELAB a* telemetry)")
+    # Phase 1 Deterministic Skin Index + 8-Region Facial Analysis + Structured Concerns
+    phase1 = compute_skin_index_and_assessment(pre, profile=profile)
+    skin_index = phase1["skin_index"]
+    all_dimensions = phase1["dimension_scores"]
+    all_regions = phase1["region_assessments"]
+    all_concerns = phase1["structured_concerns"]
 
-    tex_mod = next((m for m in modules if m.module_id == "skin_texture"), None)
-    if tex_mod and float(tex_mod.measurable_signals.get("cheek_high_freq_laplacian_var", 0.0)) > 260.0:
-        detected_concerns.append("Elevated surface texture contrast (OpenCV Laplacian telemetry)")
+    # Tier shaping (Objective 8): Basic = top 3 concerns, basic routine & ingredient guidance;
+    # Advanced / Premium / Founder = complete 8-region map, all detailed concerns, AM/PM steps, full ingredients, 30-day plan & PDF
+    is_advanced = tier == "advanced"
+    visible_concerns = all_concerns if is_advanced else all_concerns[:3]
 
+<<<<<<< HEAD
     mean_de00 = float(pre.cielab_metrics.get("mean_inter_zone_delta_e_00", 0.0))
     if mean_de00 >= 6.5 and pre.quality.lighting_status == "even":
         detected_concerns.append("Visible inter-zone tone variation (CIELAB Delta-E telemetry)")
 
     if pre.quality.lighting_status == "uneven":
+=======
+    routine, plan_30 = build_skin_routines_and_30_day_plan(
+        skin_type=user_skin_type or (profile.skin_type if profile else None),
+        concerns=visible_concerns,
+        profile=profile,
+    )
+    all_ingredients = build_ingredient_intelligence(
+        concerns=visible_concerns,
+        profile=profile,
+    )
+
+    if is_advanced:
+        shaped_ingredients = all_ingredients
+        shaped_plan_30 = plan_30
+        shaped_regions = all_regions
+        available_features = [
+            "Complete Skin Index & Weighting",
+            "8 Detailed Dimension Scores",
+            "8-Region Interactive Facial Mapping",
+            "All Detailed Concerns (9-Field Insights)",
+            "Structured AM & PM Skincare Routine",
+            "Complete Ingredient Intelligence (8 Actives)",
+            "30-Day Progressive Skincare Plan",
+            "Historical Scan Progress Comparison",
+            "Downloadable PDF Report",
+        ]
+    else:
+        # Basic exposes core ingredient highlights, concise AM/PM steps, top 3 concerns, basic regional overview
+        shaped_ingredients = all_ingredients[:4]
+        shaped_plan_30 = []
+        shaped_regions = [
+            r.model_copy(
+                update={
+                    "evidence": "Detailed telemetry and localized clinical metrics unlock in Advanced Analysis."
+                }
+            )
+            for r in all_regions
+        ]
+        available_features = [
+            "Overall Skin Index",
+            "8 Basic Skin Dimensions",
+            "Top 3 Visible Concerns",
+            "Basic Facial Observations",
+            "Basic AM & PM Routine",
+            "Basic Ingredient Guidance",
+        ]
+
+    detected_concerns: list[str] = [c.concern_name for c in visible_concerns]
+    if not detected_concerns and pre.quality.lighting_status == "uneven":
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
         detected_concerns.append("Uneven capture lighting noted (affects tone consistency)")
 
     ready_count = post["trained_neural_modules_executed"]
     cv_count = post["cv_telemetry_modules_executed"]
 
+<<<<<<< HEAD
     summary = (
         f"Image quality passed ({pre.width}x{pre.height}, blur {pre.quality.blur_score:.1f}, "
         f"BRISQUE {pre.quality.brisque_score}, lighting {pre.quality.lighting_status}). "
@@ -383,7 +445,40 @@ def run_skin_analysis_pipeline(
         f"({pre.cielab_metrics['ita_tone_band']}) and inter-zone Delta-E00 {mean_de00:.2f}. "
         f"{ready_count} trained neural module(s) executed; {cv_count} deterministic CV telemetry module(s) active; "
         f"untrained clinical modules await domain dataset training."
+=======
+    skin_idx_text = (
+        f"Skin Index {skin_index.score}/100 ({skin_index.available_dimensions}/{skin_index.total_dimensions} dimensions verified, confidence {int(skin_index.confidence * 100)}%)."
+        if skin_index.available and skin_index.score is not None
+        else f"Skin Index withheld ({skin_index.available_dimensions}/{skin_index.total_dimensions} reliable dimensions measured)."
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     )
+
+    summary = (
+        f"Quality validation passed ({pre.width}x{pre.height}, blur {pre.quality.blur_score:.1f}, "
+        f"lighting {pre.quality.lighting_status}, shadow {pre.quality.shadow_status}). "
+        f"{skin_idx_text} CIELAB tone measured ITA {pre.cielab_metrics['ita_angle_deg']}° ({pre.cielab_metrics['ita_tone_band']})."
+    )
+
+    profile_vs_observed = {
+        "user_reported": {
+            "skin_type": (user_skin_type or (profile.skin_type if profile else None) or "Not provided"),
+            "sensitivity": (profile.sensitivity if profile else None) or "Not provided",
+            "primary_goal": (profile.primary_goal if profile else None) or "Not provided",
+            "current_routine": (profile.current_routine if profile else None) or "Not provided",
+            "current_products": (profile.current_products if profile else None) or "None listed",
+            "ingredient_sensitivities": (profile.ingredient_sensitivities if profile else []),
+            "product_reactions": (profile.product_reactions if profile else None) or "None reported",
+        },
+        "ai_observed": {
+            "scoring_version": phase1["scoring_version"],
+            "ita_tone_band": pre.cielab_metrics.get("ita_tone_band"),
+            "ita_angle_deg": pre.cielab_metrics.get("ita_angle_deg"),
+            "skin_index": skin_index.score,
+            "top_concerns": [c.concern_name for c in visible_concerns[:3]],
+            "visible_region_count": sum(1 for r in all_regions if r.visible),
+            "total_regions": len(all_regions),
+        },
+    }
 
     return {
         "module_outputs": modules,
@@ -393,10 +488,26 @@ def run_skin_analysis_pipeline(
             "face_detected": pre.face_regions.get("detected", False),
             "landmark_method": pre.quality.landmark_method,
             "white_balance_status": pre.quality.white_balance_status,
+<<<<<<< HEAD
             "mean_inter_zone_delta_e_00": mean_de00,
+=======
+            "shadow_status": pre.quality.shadow_status,
+            "beauty_filter_detected": pre.quality.beauty_filter_detected,
+            "scoring_version": phase1["scoring_version"],
+            "overall_confidence": skin_index.confidence,
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
             "trained_neural_modules_executed": ready_count,
             "cv_telemetry_modules_executed": cv_count,
             "total_modules": len(modules),
         },
         "summary": summary,
+        "skin_index": skin_index,
+        "dimension_scores": all_dimensions,
+        "region_assessments": shaped_regions,
+        "structured_concerns": visible_concerns,
+        "ingredient_guidance": shaped_ingredients,
+        "plan_30_days": shaped_plan_30,
+        "recommendations": routine,
+        "profile_vs_observed": profile_vs_observed,
+        "available_features": available_features,
     }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import check_db_health, get_db
@@ -14,6 +14,8 @@ from app.core.security import (
     validate_image_magic_bytes,
 )
 from app.registry.model_registry import get_registered_models
+import json
+
 from app.schemas.api import (
     AnalysisTier,
     ConsentRequest,
@@ -25,12 +27,19 @@ from app.schemas.api import (
     RecommendationRequest,
     RoutinePlan,
     SkinAnalyzeResponse,
+    SkinProfileContext,
+    SkinProgressComparison,
 )
 from app.services.auth_service import resolve_authorized_context, resolve_authorized_user
 from app.services.database_service import (
+<<<<<<< HEAD
     check_user_credit_or_bypass,
     deduct_user_credit_if_needed,
+=======
+    build_skin_progress_comparison,
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     delete_owned_analysis_and_image,
+    ensure_and_consume_credit,
     get_owned_analysis_detail,
     list_user_history,
     record_user_consent,
@@ -41,6 +50,7 @@ from app.services.database_service import (
 from app.services.hair_service import run_hair_analysis_pipeline
 from app.services.image_processing import validate_and_preprocess_image
 from app.services.inference_service import inference_service
+from app.services.pdf_service import generate_skin_analysis_pdf
 from app.services.recommendation_service import build_recommendations
 from app.services.report_service import generate_domain_routine
 from app.services.skin_service import run_skin_analysis_pipeline
@@ -102,7 +112,9 @@ def save_consent(
     external_user_id: str = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    user = resolve_authorized_user(db, external_user_id)
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
     ip_addr = request.client.host if request.client else None
     consent = record_user_consent(
         db,
@@ -128,7 +140,12 @@ async def analyze_skin(
     retain_image: bool = Form(True),
     image_consent: bool = Form(True),
     skin_type: str | None = Form(None),
+<<<<<<< HEAD
     identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+=======
+    skin_profile_json: str | None = Form(None),
+    external_user_id: str = Depends(require_authenticated_user),
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     db: Session = Depends(get_db),
 ) -> SkinAnalyzeResponse:
     if not image_consent:
@@ -137,7 +154,20 @@ async def analyze_skin(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
+<<<<<<< HEAD
     user, is_founder = resolve_authorized_context(db, identity)
+=======
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
+    allowed, _ = ensure_and_consume_credit(db, user=user, tier=tier, deduct=False)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your {user.plan} plan {tier} analysis credits are exhausted.",
+        )
+
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -195,16 +225,78 @@ async def analyze_skin(
         retain_image=retain_image,
     )
 
-    effective_skin_type = skin_type or user.skin_type
-    pipeline_out = run_skin_analysis_pipeline(
-        pre, user_skin_type=effective_skin_type
+    parsed_profile_raw: dict = {}
+    if skin_profile_json:
+        try:
+            candidate = json.loads(skin_profile_json)
+            if isinstance(candidate, dict):
+                parsed_profile_raw = candidate
+        except Exception:
+            parsed_profile_raw = {}
+
+    effective_skin_type = (
+        skin_type
+        or (parsed_profile_raw.get("skin_type") if isinstance(parsed_profile_raw.get("skin_type"), str) else None)
+        or user.skin_type
     )
-    routine = generate_domain_routine(
-        domain="skin",
+    profile_ctx = SkinProfileContext(
         skin_type=effective_skin_type,
-        primary_goal=user.primary_goal,
-        detected_concerns=pipeline_out["detected_concerns"],
+        sensitivity=parsed_profile_raw.get("sensitivity") if isinstance(parsed_profile_raw.get("sensitivity"), str) else None,
+        primary_goal=(
+            parsed_profile_raw.get("primary_goal")
+            if isinstance(parsed_profile_raw.get("primary_goal"), str)
+            else user.primary_goal
+        ),
+        secondary_goals=(
+            [g for g in parsed_profile_raw.get("secondary_goals", []) if isinstance(g, str)]
+            if isinstance(parsed_profile_raw.get("secondary_goals"), list)
+            else []
+        ),
+        current_routine=parsed_profile_raw.get("current_routine") if isinstance(parsed_profile_raw.get("current_routine"), str) else None,
+        current_products=parsed_profile_raw.get("current_products") if isinstance(parsed_profile_raw.get("current_products"), str) else None,
+        ingredient_sensitivities=(
+            [s for s in parsed_profile_raw.get("ingredient_sensitivities", []) if isinstance(s, str)]
+            if isinstance(parsed_profile_raw.get("ingredient_sensitivities"), list)
+            else []
+        ),
+        product_reactions=parsed_profile_raw.get("product_reactions") if isinstance(parsed_profile_raw.get("product_reactions"), str) else user.concern_notes,
     )
+
+    pipeline_out = run_skin_analysis_pipeline(
+        pre,
+        user_skin_type=effective_skin_type,
+        tier=tier,
+        profile=profile_ctx,
+    )
+    routine = pipeline_out["recommendations"]
+    skin_index_dump = pipeline_out["skin_index"].model_dump()
+    dims_dump = [d.model_dump() for d in pipeline_out["dimension_scores"]]
+    regions_dump = [r.model_dump() for r in pipeline_out["region_assessments"]]
+    concerns_dump = [c.model_dump() for c in pipeline_out["structured_concerns"]]
+    ingredients_dump = [i.model_dump() for i in pipeline_out["ingredient_guidance"]]
+    plan_30_dump = [p.model_dump() for p in pipeline_out["plan_30_days"]]
+
+    progress_comp = build_skin_progress_comparison(
+        db,
+        user_id=user.id,
+        current_skin_index=skin_index_dump,
+        current_dimensions=dims_dump,
+        current_quality=pre.quality.model_dump(),
+    )
+
+    phase1_report = {
+        "skin_index": skin_index_dump,
+        "dimension_scores": dims_dump,
+        "region_assessments": regions_dump,
+        "structured_concerns": concerns_dump,
+        "ingredient_guidance": ingredients_dump,
+        "plan_30_days": plan_30_dump,
+        "profile_vs_observed": pipeline_out["profile_vs_observed"],
+        "available_features": pipeline_out["available_features"],
+        "progress_comparison": progress_comp,
+        "morning_steps": [s.model_dump() for s in routine.morning_steps],
+        "evening_steps": [s.model_dump() for s in routine.evening_steps],
+    }
 
     skin_rec, _, _ = save_skin_analysis_record(
         db,
@@ -219,7 +311,9 @@ async def analyze_skin(
         confidence_summary=pipeline_out["confidence_summary"],
         summary=pipeline_out["summary"],
         routine=routine,
+        phase1_report=phase1_report,
     )
+    ensure_and_consume_credit(db, user=user, tier=tier, deduct=True)
 
     credit_info = deduct_user_credit_if_needed(
         db, user, tier=tier, is_founder=is_founder
@@ -241,6 +335,17 @@ async def analyze_skin(
         confidence_summary=pipeline_out["confidence_summary"],
         summary=pipeline_out["summary"],
         recommendations=routine,
+        skin_index=pipeline_out["skin_index"],
+        dimension_scores=pipeline_out["dimension_scores"],
+        region_assessments=pipeline_out["region_assessments"],
+        structured_concerns=pipeline_out["structured_concerns"],
+        ingredient_guidance=pipeline_out["ingredient_guidance"],
+        plan_30_days=pipeline_out["plan_30_days"],
+        profile_vs_observed=pipeline_out["profile_vs_observed"],
+        progress_comparison=(
+            SkinProgressComparison(**progress_comp) if progress_comp is not None else None
+        ),
+        available_features=pipeline_out["available_features"],
     )
 
 
@@ -262,7 +367,20 @@ async def analyze_hair(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
+<<<<<<< HEAD
     user, is_founder = resolve_authorized_context(db, identity)
+=======
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
+    allowed, _ = ensure_and_consume_credit(db, user=user, tier=tier, deduct=False)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your {user.plan} plan {tier} analysis credits are exhausted.",
+        )
+
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -347,6 +465,7 @@ async def analyze_hair(
         summary=pipeline_out["summary"],
         routine=routine,
     )
+    ensure_and_consume_credit(db, user=user, tier=tier, deduct=True)
 
     credit_info = deduct_user_credit_if_needed(
         db, user, tier=tier, is_founder=is_founder
@@ -374,11 +493,14 @@ async def analyze_hair(
 
 @router.get("/analysis/history", response_model=list[HistoryItem])
 def get_analysis_history(
+    request: Request,
     domain: Literal["skin", "hair"] | None = None,
     external_user_id: str = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ) -> list[HistoryItem]:
-    user = resolve_authorized_user(db, external_user_id)
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
     rows = list_user_history(db, user.id)
     if domain is not None:
         rows = [r for r in rows if r.domain == domain]
@@ -400,10 +522,13 @@ def get_analysis_history(
 @router.get("/analysis/{analysis_id}")
 def get_analysis_detail(
     analysis_id: str,
+    request: Request,
     external_user_id: str = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    user = resolve_authorized_user(db, external_user_id)
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
     detail = get_owned_analysis_detail(db, user_id=user.id, analysis_id=analysis_id)
     if detail is None:
         raise HTTPException(
@@ -413,13 +538,54 @@ def get_analysis_detail(
     return detail
 
 
+@router.get("/analysis/{analysis_id}/pdf")
+def download_analysis_pdf(
+    analysis_id: str,
+    request: Request,
+    external_user_id: str = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
+    detail = get_owned_analysis_detail(db, user_id=user.id, analysis_id=analysis_id)
+    if detail is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Analysis record not found or access denied.",
+        )
+    if detail.get("domain") != "skin":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Detailed PDF export is currently available for Skin Analysis reports.",
+        )
+    if detail.get("tier") != "advanced" and user.plan != "founder":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Downloadable PDF reports are included with Advanced AI Analysis.",
+        )
+
+    pdf_bytes = generate_skin_analysis_pdf(detail, user.full_name or user.email)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="skinbeauty-skin-report-{analysis_id[:8]}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.delete("/analysis/{analysis_id}")
 def delete_analysis(
     analysis_id: str,
+    request: Request,
     external_user_id: str = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    user = resolve_authorized_user(db, external_user_id)
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
     deleted = delete_owned_analysis_and_image(
         db, user_id=user.id, analysis_id=analysis_id
     )
@@ -434,10 +600,13 @@ def delete_analysis(
 @router.post("/recommendations", response_model=RoutinePlan)
 def compute_recommendations(
     payload: RecommendationRequest,
+    request: Request,
     external_user_id: str = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ) -> RoutinePlan:
-    user = resolve_authorized_user(db, external_user_id)
+    user = resolve_authorized_user(
+        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    )
     if payload.analysis_id:
         detail = get_owned_analysis_detail(
             db, user_id=user.id, analysis_id=payload.analysis_id

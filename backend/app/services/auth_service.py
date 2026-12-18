@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -9,6 +11,7 @@ from app.services.database_service import sync_user_from_nextjs_store
 
 
 def resolve_authorized_user(
+<<<<<<< HEAD
     db: Session,
     external_user_id: str,
     *,
@@ -44,3 +47,8 @@ def resolve_authorized_context(
         candidate_email, email_verified=identity.email_verified
     )
     return user, is_founder
+=======
+    db: Session, external_user_id: str, claims: dict[str, Any] | None = None
+) -> UserRecord:
+    return sync_user_from_nextjs_store(db, external_user_id, claims=claims)
+>>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8

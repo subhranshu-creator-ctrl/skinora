@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth";
+import { getVerifiedAccessToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export function getFastApiBaseUrl(): string {
   return (process.env.FASTAPI_BACKEND_URL || "http://127.0.0.1:8000").replace(
@@ -10,13 +11,24 @@ export function getFastApiBaseUrl(): string {
 }
 
 export async function getForwardedAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  const accessToken = await getVerifiedAccessToken();
+  if (accessToken) {
+    if (getSupabaseConfig().configured) {
+      headers.authorization = `Bearer ${accessToken}`;
+      headers["x-supabase-access-token"] = accessToken;
+    } else {
+      headers["x-skinbeauty-session"] = accessToken;
+    }
+  }
+
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return {};
-  return {
-    "x-skinbeauty-session": token,
-    cookie: `${SESSION_COOKIE_NAME}=${token}`,
-  };
+  const legacyToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (legacyToken) {
+    headers["x-skinbeauty-session"] = legacyToken;
+    headers.cookie = `${SESSION_COOKIE_NAME}=${legacyToken}`;
+  }
+  return headers;
 }
 
 export async function proxyJsonToFastApi(
