@@ -766,11 +766,7 @@ export function AiAnalysisDashboard({
     const isFounder = Boolean(user.isFounder);
     const tierCredits =
       analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
-<<<<<<< HEAD
-    if (!user.isFounder && tierCredits <= 0) {
-=======
     if (!isFounder && tierCredits <= 0) {
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
       setAnalysisError(
         `Your ${user.plan === "free" ? "Free plan" : `${user.plan} plan`} ${analysisTier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credit is exhausted. Please upgrade on Pricing.`
       );
@@ -917,12 +913,6 @@ export function AiAnalysisDashboard({
   };
 
   const isFounder = Boolean(user.isFounder);
-<<<<<<< HEAD
-  const selectedTierCredits =
-    analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
-  const allQuotaExhausted =
-    !isFounder && user.basicCredits <= 0 && user.advancedCredits <= 0;
-=======
   const selectedTierCredits = isFounder
     ? Number.MAX_SAFE_INTEGER
     : analysisTier === "advanced"
@@ -939,7 +929,6 @@ export function AiAnalysisDashboard({
         : user.plan === "premium"
           ? "Premium Plan"
           : "Free Plan";
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
   const activeModeMeta =
     AI_ANALYSIS_MODES.find((m) => m.id === analysisTier) ??
     AI_ANALYSIS_MODES[0];
@@ -1061,13 +1050,8 @@ export function AiAnalysisDashboard({
                     </div>
                     <span className="font-label text-mono-xs text-on-surface-variant">
                       {isFounder
-<<<<<<< HEAD
-                        ? "Founder Access · Unlimited Basic & Advanced"
-                        : `Free Plan · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
-=======
                         ? "Unlimited Basic & Premium Skin + Hair Analysis"
                         : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
                     </span>
                   </div>
                   <button
@@ -1318,11 +1302,7 @@ export function AiAnalysisDashboard({
               </Interactive3DCard>
             )}
 
-<<<<<<< HEAD
-            {/* Quota Exhausted Upgrade Banner */}
-=======
             {/* Quota Exhausted Upgrade Banner (Never shown for Founder Access) */}
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
             {!isFounder && (selectedTierCredits <= 0 || allQuotaExhausted) && (
               <div
                 role="status"

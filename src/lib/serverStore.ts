@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
-import { isFounderEmail } from "@/lib/founder";
+import { isFounderEmail as isConfiguredFounderEmail } from "@/lib/founder";
 
 export type SubscriptionPlanId =
   | "free"
@@ -41,14 +41,9 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
-<<<<<<< HEAD
-  plan: "free" | "founder";
-  isFounder: boolean;
-  unlimitedAccess: boolean;
-=======
   plan: SubscriptionPlanId;
   isFounder: boolean;
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+  unlimitedAccess: boolean;
   basicCredits: number;
   advancedCredits: number;
   concerns: UserConcerns | null;
@@ -116,29 +111,22 @@ export function isFounderEmail(
   email: string | null | undefined,
   emailVerified = false
 ): boolean {
+  if (!email) return false;
+  if (isConfiguredFounderEmail(email)) return true;
   const configured = process.env.FOUNDER_EMAIL?.trim().toLowerCase();
-  if (!configured || !emailVerified || !email) return false;
+  if (!configured || !emailVerified) return false;
   return email.trim().toLowerCase() === configured;
 }
 
 export function toPublicUser(user: StoredUser): PublicUser {
-<<<<<<< HEAD
   const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
-=======
-  const isFounder = isFounderEmail(user.email);
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-<<<<<<< HEAD
     plan: founder ? "founder" : user.plan,
     isFounder: founder,
     unlimitedAccess: founder,
-=======
-    plan: isFounder ? "founder" : user.plan,
-    isFounder,
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     basicCredits: user.basicCredits,
     advancedCredits: user.advancedCredits,
     concerns: user.concerns,
@@ -301,21 +289,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
     }
 
-<<<<<<< HEAD
-    const founderAccess = isFounderEmail(user.email, Boolean(user.emailVerified));
-    if (!founderAccess) {
-      const remaining =
-        input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
-      if (remaining <= 0) {
-        return {
-          ok: false,
-          code: "QUOTA_EXHAUSTED",
-          user: toPublicUser(user),
-        };
-      }
-
-=======
-    const founder = isFounderEmail(user.email);
+    const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
     const remaining =
       input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
     if (!founder && remaining <= 0) {
@@ -327,7 +301,6 @@ export async function consumeCreditAndRecordAnalysis(input: {
     }
 
     if (!founder) {
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
       if (input.tier === "advanced") {
         user.advancedCredits -= 1;
       } else {
