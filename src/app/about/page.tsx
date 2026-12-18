@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { AboutPageClient } from "@/components/AboutPageClient";
 
 export const metadata: Metadata = {
-  title: "About Skinbeauty4u — Meet Our Founders",
+  title: "About Skinbeauty4u — SKINBEAUTY",
   description:
-    "Learn about Skinbeauty4u founders Kanhu Charan and Subhranshu Sekhar Panda, our skincare vision, and how we handle your data.",
+    "Skinbeauty4u makes personalised skincare guidance more accessible, convenient, and understandable for everyone.",
 };
 
 export default function AboutPage() {

@@ -206,7 +206,7 @@ export function AuthPageClient({
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       <LandingNavbar />
 
-      <main className="flex-1 w-full flex items-center justify-center px-6 md:px-10 py-16 lg:py-24 [perspective:1400px]">
+      <main className="flex-1 w-full flex items-center justify-center px-6 md:px-10 py-10 sm:py-14 lg:py-16 [perspective:1400px]">
         <Interactive3DCard
           tone="light"
           intensity="subtle"
@@ -231,7 +231,7 @@ export function AuthPageClient({
           {verificationSentTo ? (
             <div
               role="status"
-              className="rounded-xl border border-[#C5A477] bg-[#EDE5D8]/75 p-5 flex flex-col gap-3"
+              className="relative z-20 rounded-xl border border-[#C5A477] bg-[#EDE5D8]/75 p-5 flex flex-col gap-3"
             >
               <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
                 Verify Your Email
@@ -267,7 +267,7 @@ export function AuthPageClient({
             <form
               noValidate
               onSubmit={handleSubmit}
-              className="flex flex-col gap-5"
+              className="relative z-20 flex flex-col gap-5"
             >
               {isSignUp && (
                 <div className="flex flex-col gap-2">
@@ -404,17 +404,17 @@ export function AuthPageClient({
             </form>
           )}
 
-          <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative z-20 pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
             <span className="font-body text-body-md text-on-surface-variant">
               {isSignUp
                 ? "Already have an account?"
-                : "New to SKINBEAUTY?"}
+                : "Don't have an account?"}
             </span>
             <Link
               href={switchHref}
-              className="font-body text-label-md font-medium text-[#7A6448] hover:text-on-surface underline underline-offset-4 transition-colors"
+              className="relative z-20 inline-flex items-center py-1.5 px-2.5 -mr-2.5 rounded-md font-body text-label-md font-medium text-[#7A6448] hover:text-on-surface underline underline-offset-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              {isSignUp ? "Sign In" : "Create Free Account"}
+              {isSignUp ? "Sign in" : "Sign up"}
             </Link>
           </div>
         </Interactive3DCard>

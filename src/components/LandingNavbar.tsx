@@ -24,8 +24,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Consult", href: "/#consult", sectionId: "consult" },
 ];
 
-const ABOUT_NAV_ITEM: NavItem = { label: "About Us", href: "/about" };
-
 export function LandingNavbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -33,11 +31,7 @@ export function LandingNavbar() {
 
   const [scrolled, setScrolled] = useState(false);
   const [activeHref, setActiveHref] = useState<string>(
-    pathname === "/about"
-      ? "/about"
-      : pathname.startsWith("/ai-analysis")
-        ? "/#skin"
-        : "/#home"
+    pathname.startsWith("/ai-analysis") ? "/#skin" : "/#home"
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -92,9 +86,7 @@ export function LandingNavbar() {
       setScrolled(window.scrollY > 24);
 
       if (!isHome) {
-        if (pathname === "/about") {
-          setActiveHref("/about");
-        } else if (pathname.startsWith("/ai-analysis")) {
+        if (pathname.startsWith("/ai-analysis")) {
           setActiveHref("/#skin");
         } else {
           setActiveHref("");
@@ -233,7 +225,7 @@ export function LandingNavbar() {
           : "bg-surface/95 border-b border-outline-variant/35"
       }`}
     >
-      <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-8 xl:px-10 2xl:px-16 py-3.5 lg:py-4 flex items-center justify-between gap-4 lg:gap-6">
+      <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 xl:px-16 py-3.5 lg:py-4 flex items-center justify-between gap-4 lg:gap-8">
         {/* LEFT: SKINBEAUTY Emblem, Wordmark & Tagline */}
         <Link
           href="/#home"
@@ -261,10 +253,10 @@ export function LandingNavbar() {
         </Link>
 
         {/* RIGHT: Desktop Navigation + Auth Actions */}
-        <div className="hidden lg:flex items-center gap-4 xl:gap-6 2xl:gap-9">
+        <div className="hidden lg:flex items-center gap-6 xl:gap-10">
           <nav
             aria-label="Primary Navigation"
-            className="flex items-center gap-4 xl:gap-5 2xl:gap-7"
+            className="flex items-center gap-5 xl:gap-8"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeHref === item.href;
@@ -299,18 +291,6 @@ export function LandingNavbar() {
             >
               Contact Us
             </button>
-            <Link
-              href={ABOUT_NAV_ITEM.href}
-              onClick={(e) => handleNavClick(ABOUT_NAV_ITEM, e)}
-              aria-current={activeHref === "/about" ? "page" : undefined}
-              className={`relative inline-flex items-center py-1 whitespace-nowrap font-tagline text-[12.5px] tracking-[0.06em] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary after:content-[''] after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-full after:bg-[#B89566] after:origin-left after:transition-transform after:duration-200 after:ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                activeHref === "/about"
-                  ? "font-medium text-on-surface after:scale-x-100"
-                  : "font-normal text-on-surface/80 hover:text-[#7E6342] after:scale-x-0 hover:after:scale-x-100 focus-visible:after:scale-x-100"
-              }`}
-            >
-              {ABOUT_NAV_ITEM.label}
-            </Link>
           </nav>
 
           <div className="flex items-center gap-3 xl:gap-4 pl-2 border-l border-[#C5A47A]/35">
@@ -425,24 +405,6 @@ export function LandingNavbar() {
             >
               <span>Contact Us</span>
             </button>
-            <Link
-              href={ABOUT_NAV_ITEM.href}
-              onClick={(e) => handleNavClick(ABOUT_NAV_ITEM, e)}
-              aria-current={activeHref === "/about" ? "page" : undefined}
-              className={`flex items-center justify-between py-2.5 px-2 rounded-md font-tagline text-[14px] tracking-[0.05em] transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                activeHref === "/about"
-                  ? "font-medium text-on-surface bg-surface/70"
-                  : "text-on-surface/85 hover:text-[#7E6342] hover:bg-surface/40"
-              }`}
-            >
-              <span>{ABOUT_NAV_ITEM.label}</span>
-              {activeHref === "/about" && (
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-[#B89566]"
-                />
-              )}
-            </Link>
             <div className="pt-4 mt-2 border-t border-[#C5A47A]/35 flex flex-col gap-2.5">
               {authenticated && userDisplay && (
                 <span className="px-2 font-tagline text-[12px] text-[#7A6448] truncate">
