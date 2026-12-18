@@ -7,6 +7,7 @@ import {
   SUPPORT_SUCCESS_MESSAGE,
   type SupportQueryCategory,
 } from "@/lib/support/constants";
+import { sendEnquiryViaEmailJs } from "@/lib/support/emailjs";
 
 interface SupportEnquiryFormProps {
   onSuccessDone?: () => void;
@@ -21,6 +22,7 @@ export function SupportEnquiryForm({
 }: SupportEnquiryFormProps) {
   const uid = useId();
   const submittingRef = useRef(false);
+  const lastSubmittedSignatureRef = useRef<string | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [category, setCategory] = useState<SupportQueryCategory>(
@@ -66,35 +68,36 @@ export function SupportEnquiryForm({
 
     if (!isValid) return;
 
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedMessage = message.trim();
+    const signature = `${trimmedEmail}|${category}|${trimmedMessage.toLowerCase()}`;
+    if (lastSubmittedSignatureRef.current === signature) {
+      setSubmitError(
+        "This enquiry has already been submitted. Please update your message before sending again."
+      );
+      return;
+    }
+
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/support", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          category,
-          message: message.trim(),
-          website,
-          formStartedAt,
-        }),
+      const result = await sendEnquiryViaEmailJs({
+        name,
+        email,
+        category,
+        message,
+        website,
+        formStartedAt,
       });
 
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        message?: string;
-      };
-
-      if (!response.ok) {
+      if (!result.ok) {
         throw new Error(
-          data.error ||
-            "Unable to send your enquiry right now. Please try again."
+          "Unable to send your enquiry right now. Please try again."
         );
       }
 
-      setSubmittedMsg(data.message || SUPPORT_SUCCESS_MESSAGE);
+      lastSubmittedSignatureRef.current = signature;
+      setSubmittedMsg(result.message || SUPPORT_SUCCESS_MESSAGE);
       setName("");
       setEmail("");
       setCategory(SUPPORT_QUERY_CATEGORIES[0]);

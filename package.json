@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@emailjs/browser": "^5.0.3",
     "@google/genai": "^3.7.0",
     "@supabase/server": "^1.10.0",
     "@supabase/ssr": "^0.12.7",

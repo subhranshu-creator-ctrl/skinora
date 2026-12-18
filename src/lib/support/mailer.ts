@@ -17,10 +17,13 @@ export class SupportMailerError extends Error {
 }
 
 export interface SupportEnquiryPayload {
+  enquiryId?: string;
+  userId?: string | null;
   name: string;
   email: string;
   category: SupportQueryCategory;
   message: string;
+  submittedAt?: string;
 }
 
 const CONSUMER_EMAIL_DOMAINS = new Set([
@@ -50,6 +53,14 @@ function extractEmailAddress(fromHeader: string): string {
   return (angleMatch ? angleMatch[1] : fromHeader).trim().toLowerCase();
 }
 
+function getAdminRecipient(): string {
+  return (
+    process.env.SUPPORT_ADMIN_EMAIL?.trim() ||
+    process.env.ADMIN_EMAIL?.trim() ||
+    SUPPORT_EMAIL
+  );
+}
+
 function getVerifiedSenderAddress(): string {
   const configuredFrom =
     process.env.RESEND_FROM_EMAIL?.trim() ||
@@ -59,7 +70,7 @@ function getVerifiedSenderAddress(): string {
   if (!configuredFrom) {
     console.error("[support/mailer] Missing RESEND_FROM_EMAIL / SUPPORT_FROM_EMAIL");
     throw new SupportMailerError(
-      "Unable to send your enquiry right now. Please try again shortly.",
+      "Unable to send your enquiry by email right now. Please try again in a moment.",
       503,
       "EMAIL_SERVICE_UNAVAILABLE"
     );
@@ -69,17 +80,12 @@ function getVerifiedSenderAddress(): string {
   const atIndex = emailPart.lastIndexOf("@");
   const domain = atIndex > 0 ? emailPart.slice(atIndex + 1) : "";
 
-  if (
-    !domain ||
-    !domain.includes(".") ||
-    domain === "resend.dev" ||
-    CONSUMER_EMAIL_DOMAINS.has(domain)
-  ) {
+  if (!domain || !domain.includes(".") || CONSUMER_EMAIL_DOMAINS.has(domain)) {
     console.error(
-      "[support/mailer] Sender address must use a verified custom domain in Resend"
+      "[support/mailer] Sender address must use a verified Resend domain"
     );
     throw new SupportMailerError(
-      "Unable to send your enquiry right now. Please try again shortly.",
+      "Unable to send your enquiry by email right now. Please try again in a moment.",
       503,
       "INVALID_SENDER_DOMAIN"
     );
@@ -88,28 +94,71 @@ function getVerifiedSenderAddress(): string {
   return configuredFrom;
 }
 
-function buildEmailContent(payload: SupportEnquiryPayload) {
-  const subject = `[SKINBEAUTY Support · ${payload.category}] Query from ${payload.name}`;
-  const text = [
+function formatSubmissionTimestamp(isoTimestamp?: string): string {
+  const date = isoTimestamp ? new Date(isoTimestamp) : new Date();
+  const validDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  return `${validDate.toISOString().replace("T", " ").slice(0, 19)} UTC`;
+}
+
+function buildAdminEmailContent(payload: SupportEnquiryPayload) {
+  const timestamp = formatSubmissionTimestamp(payload.submittedAt);
+  const subject = `[SKINBEAUTY Support · ${payload.category}] Enquiry from ${payload.name}`;
+  const textLines = [
     "SKINBEAUTY Support Enquiry",
     "--------------------------",
-    `Name: ${payload.name}`,
-    `Reply-To Email: ${payload.email}`,
-    `Category: ${payload.category}`,
+    `Submitted At: ${timestamp}`,
+    ...(payload.enquiryId ? [`Enquiry ID: ${payload.enquiryId}`] : []),
+    `Account Type: ${payload.userId ? "Authenticated User" : "Guest"}`,
+    `Sender Name: ${payload.name}`,
+    `Sender Email (Reply-To): ${payload.email}`,
+    `Query Category: ${payload.category}`,
     "",
     "Message:",
     payload.message,
-  ].join("\n");
+  ];
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #292B25; background: #F5F3ED; padding: 24px;">
       <div style="max-width: 560px; margin: 0 auto; background: #FEFCF6; border: 1px solid #D6C3B3; border-radius: 8px; padding: 24px;">
         <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY SUPPORT ENQUIRY</p>
         <h2 style="margin: 0 0 16px; font-size: 22px; font-weight: 500;">${escapeHtml(payload.category)}</h2>
+        <p style="margin: 4px 0;"><strong>Submitted:</strong> ${escapeHtml(timestamp)}</p>
+        ${payload.enquiryId ? `<p style="margin: 4px 0;"><strong>Enquiry ID:</strong> ${escapeHtml(payload.enquiryId)}</p>` : ""}
         <p style="margin: 4px 0;"><strong>Name:</strong> ${escapeHtml(payload.name)}</p>
-        <p style="margin: 4px 0;"><strong>Customer Reply-To:</strong> ${escapeHtml(payload.email)}</p>
+        <p style="margin: 4px 0;"><strong>Reply-To Email:</strong> ${escapeHtml(payload.email)}</p>
+        <p style="margin: 4px 0;"><strong>Account Type:</strong> ${payload.userId ? "Authenticated User" : "Guest"}</p>
         <hr style="border: 0; border-top: 1px solid #E8E5DA; margin: 16px 0;" />
         <p style="white-space: pre-wrap; line-height: 1.6; margin: 0;">${escapeHtml(payload.message)}</p>
+      </div>
+    </div>
+  `;
+
+  return { subject, text: textLines.join("\n"), html };
+}
+
+function buildAcknowledgementEmailContent(payload: SupportEnquiryPayload) {
+  const timestamp = formatSubmissionTimestamp(payload.submittedAt);
+  const subject = `We received your SKINBEAUTY enquiry (${payload.category})`;
+  const text = [
+    `Hello ${payload.name},`,
+    "",
+    "Thank you for contacting SKINBEAUTY. Your enquiry has been received by our support team.",
+    "",
+    `Category: ${payload.category}`,
+    `Submitted At: ${timestamp}`,
+    "",
+    "We will review your message and get back to you soon.",
+    "",
+    "— SKINBEAUTY Support",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #292B25; background: #F5F3ED; padding: 24px;">
+      <div style="max-width: 560px; margin: 0 auto; background: #FEFCF6; border: 1px solid #D6C3B3; border-radius: 8px; padding: 24px;">
+        <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY SUPPORT</p>
+        <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 500;">Thank you for reaching out</h2>
+        <p style="margin: 0 0 12px; line-height: 1.6;">Hello ${escapeHtml(payload.name)}, your enquiry under <strong>${escapeHtml(payload.category)}</strong> was received on ${escapeHtml(timestamp)}.</p>
+        <p style="margin: 0; line-height: 1.6;">Our support team will get back to you soon.</p>
       </div>
     </div>
   `;
@@ -124,20 +173,21 @@ export async function sendSupportEnquiry(
   if (!resendKey) {
     console.error("[support/mailer] Missing RESEND_API_KEY");
     throw new SupportMailerError(
-      "Unable to send your enquiry right now. Please try again shortly.",
+      "Unable to send your enquiry by email right now. Please try again in a moment.",
       503,
       "EMAIL_SERVICE_UNAVAILABLE"
     );
   }
 
   const fromAddress = getVerifiedSenderAddress();
-  const { subject, text, html } = buildEmailContent(payload);
+  const adminRecipient = getAdminRecipient();
+  const { subject, text, html } = buildAdminEmailContent(payload);
   const resend = new Resend(resendKey);
 
   try {
     const { data, error } = await resend.emails.send({
       from: fromAddress,
-      to: [SUPPORT_EMAIL],
+      to: [adminRecipient],
       replyTo: payload.email,
       subject,
       text,
@@ -150,10 +200,25 @@ export async function sendSupportEnquiry(
         error?.name || "UNKNOWN_ERROR"
       );
       throw new SupportMailerError(
-        "Unable to deliver your enquiry right now. Please try again shortly.",
+        "Unable to deliver your enquiry right now. Please try again in a moment.",
         502,
         "EMAIL_DELIVERY_FAILED"
       );
+    }
+
+    if (process.env.RESEND_SEND_ACKNOWLEDGEMENT?.trim().toLowerCase() === "true") {
+      try {
+        const ack = buildAcknowledgementEmailContent(payload);
+        await resend.emails.send({
+          from: fromAddress,
+          to: [payload.email],
+          subject: ack.subject,
+          text: ack.text,
+          html: ack.html,
+        });
+      } catch {
+        // Optional user acknowledgement failure must not block confirmed admin delivery
+      }
     }
 
     return { provider: "resend", id: data.id };
@@ -162,9 +227,9 @@ export async function sendSupportEnquiry(
       throw err;
     }
 
-    console.error("[support/mailer] Unexpected Resend error");
+    console.error("[support/mailer] Unexpected Resend network or SDK failure");
     throw new SupportMailerError(
-      "Unable to deliver your enquiry right now. Please try again shortly.",
+      "Unable to deliver your enquiry right now. Please check your connection and try again.",
       502,
       "EMAIL_DELIVERY_FAILED"
     );
