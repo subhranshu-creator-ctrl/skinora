@@ -21,21 +21,28 @@ function sanitizeNext(raw: string | string[] | undefined): string {
 async function SignInGate({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
   const params = await searchParams;
   const nextPath = sanitizeNext(params.next);
+  const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
   const user = await getSessionUser();
   if (user) {
     redirect(nextPath);
   }
-  return <AuthPageClient mode="signin" nextPath={nextPath} />;
+  return (
+    <AuthPageClient
+      mode="signin"
+      nextPath={nextPath}
+      initialError={typeof rawError === "string" ? rawError : ""}
+    />
+  );
 }
 
 export default function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
   return (
     <Suspense

@@ -68,7 +68,7 @@ async function runGeminiVisionAnalysis(params: {
   ].join("\n");
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -226,7 +226,7 @@ export async function POST(request: Request) {
         ? sessionUser.advancedCredits
         : sessionUser.basicCredits;
 
-    if (remainingCredits <= 0) {
+    if (!sessionUser.isFounder && remainingCredits <= 0) {
       return NextResponse.json(
         {
           error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted. Upgrade your plan on Pricing to continue.`,

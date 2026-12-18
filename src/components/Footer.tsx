@@ -75,10 +75,10 @@ export function Footer({ onOpenDialog }: FooterProps) {
                 Subscription Plans
               </Link>
               <Link
-                href="/#home"
+                href="/about"
                 className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
-                About
+                About Us
               </Link>
             </nav>
           </div>

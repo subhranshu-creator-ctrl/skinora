@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowForwardIcon, CloseIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
@@ -17,6 +17,25 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
+  const [isFounderUser, setIsFounderUser] = useState(false);
+
+  useEffect(() => {
+    if (dialog?.type !== "plan") return;
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { authenticated?: boolean; user?: { isFounder?: boolean } } | null) => {
+        if (active) {
+          setIsFounderUser(Boolean(payload?.authenticated && payload?.user?.isFounder));
+        }
+      })
+      .catch(() => {
+        if (active) setIsFounderUser(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dialog]);
   const handleClose = useCallback(() => {
     onClose();
   }, [onClose]);
@@ -132,10 +151,16 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               </p>
             </div>
 
-            <p className="font-body text-body-md text-on-surface text-pretty">
-              Subscription launching soon. Payment processing is not available
-              yet—no charge or enrollment has been made.
-            </p>
+            {isFounderUser ? (
+              <div className="rounded-lg border border-[#C5A47A] bg-[#F7F1E6] px-4 py-3 text-body-md text-[#5C4932]">
+                <span className="font-semibold">Founder Access Active</span> — All Basic &amp; Premium Skin and Hair features are unlocked free for testing with no subscription payment or credit deduction.
+              </div>
+            ) : (
+              <p className="font-body text-body-md text-on-surface text-pretty">
+                Subscription launching soon. Payment processing is not available
+                yet—no charge or enrollment has been made.
+              </p>
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="font-label text-mono-xs uppercase text-on-surface-variant">
@@ -158,11 +183,11 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
             <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
               <Link
-                href="/ai-analysis"
+                href={isFounderUser ? "/ai-analysis/dashboard" : "/ai-analysis"}
                 onClick={handleClose}
                 className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <span>Explore AI Analysis</span>
+                <span>{isFounderUser ? "Open Founder Dashboard" : "Explore AI Analysis"}</span>
                 <ArrowForwardIcon className="h-4 w-4" />
               </Link>
               <button

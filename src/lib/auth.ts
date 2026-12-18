@@ -3,10 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import {
+  ensureSupabaseUserRecord,
   findUserById,
   toPublicUser,
   type PublicUser,
 } from "@/lib/serverStore";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
 
 export const SESSION_COOKIE_NAME = "skinbeauty_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -124,6 +127,36 @@ export function getSessionCookieOptions(requestUrl?: string) {
 }
 
 export async function getSessionUser(): Promise<PublicUser | null> {
+  const { configured } = getSupabaseConfig();
+
+  if (configured) {
+    const supabase = await createClient();
+    if (!supabase) return null;
+
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      return null;
+    }
+
+    const metaName =
+      typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : typeof user.user_metadata?.name === "string"
+          ? user.user_metadata.name
+          : user.email?.split("@")[0] ?? "Member";
+
+    return ensureSupabaseUserRecord({
+      id: user.id,
+      email: user.email ?? "",
+      name: metaName,
+    });
+  }
+
+  // Fallback when Supabase environment variables are not configured yet
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const userId = verifySessionToken(token);
@@ -133,4 +166,23 @@ export async function getSessionUser(): Promise<PublicUser | null> {
   if (!stored) return null;
 
   return toPublicUser(stored);
+}
+
+export async function getVerifiedAccessToken(): Promise<string | null> {
+  const { configured } = getSupabaseConfig();
+  if (configured) {
+    const supabase = await createClient();
+    if (!supabase) return null;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return session?.access_token ?? null;
+  }
+
+  const cookieStore = await cookies();
+  return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
 }

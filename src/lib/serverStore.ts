@@ -2,12 +2,26 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import { isFounderEmail } from "@/lib/founder";
+
+export type SubscriptionPlanId =
+  | "free"
+  | "starter"
+  | "progress"
+  | "premium"
+  | "founder";
 
 export interface UserConcerns {
   primaryGoal: string;
   skinType: string;
   hairType: string;
   notes: string;
+  sensitivity?: string;
+  secondaryGoals?: string[];
+  currentRoutine?: string;
+  currentProducts?: string;
+  ingredientSensitivities?: string[];
+  productReactions?: string;
 }
 
 export interface StoredUser {
@@ -15,7 +29,7 @@ export interface StoredUser {
   name: string;
   email: string;
   passwordHash: string;
-  plan: "free";
+  plan: SubscriptionPlanId;
   basicCredits: number;
   advancedCredits: number;
   concerns: UserConcerns | null;
@@ -26,7 +40,8 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
-  plan: "free";
+  plan: SubscriptionPlanId;
+  isFounder: boolean;
   basicCredits: number;
   advancedCredits: number;
   concerns: UserConcerns | null;
@@ -91,11 +106,13 @@ async function writeStore(store: StoreShape): Promise<void> {
 }
 
 export function toPublicUser(user: StoredUser): PublicUser {
+  const isFounder = isFounderEmail(user.email);
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    plan: user.plan,
+    plan: isFounder ? "founder" : user.plan,
+    isFounder,
     basicCredits: user.basicCredits,
     advancedCredits: user.advancedCredits,
     concerns: user.concerns,
@@ -157,6 +174,70 @@ export async function createFreePlanUser(input: {
   });
 }
 
+export async function ensureSupabaseUserRecord(input: {
+  id: string;
+  email: string;
+  name: string;
+}): Promise<PublicUser> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const displayName = input.name.trim() || normalizedEmail.split("@")[0] || "Member";
+
+    const byId = store.users.find((u) => u.id === input.id);
+    if (byId) {
+      let dirty = false;
+      if (normalizedEmail && byId.email !== normalizedEmail) {
+        byId.email = normalizedEmail;
+        dirty = true;
+      }
+      if (displayName && byId.name !== displayName) {
+        byId.name = displayName;
+        dirty = true;
+      }
+      if (dirty) {
+        await writeStore(store);
+      }
+      return toPublicUser(byId);
+    }
+
+    // Link existing account by email without creating duplicates or re-allocating free credits
+    const byEmail = normalizedEmail
+      ? store.users.find((u) => u.email.toLowerCase() === normalizedEmail)
+      : undefined;
+    if (byEmail) {
+      const oldId = byEmail.id;
+      byEmail.id = input.id;
+      if (displayName && !byEmail.name) {
+        byEmail.name = displayName;
+      }
+      for (const analysis of store.analyses) {
+        if (analysis.userId === oldId) {
+          analysis.userId = input.id;
+        }
+      }
+      await writeStore(store);
+      return toPublicUser(byEmail);
+    }
+
+    const founder = isFounderEmail(normalizedEmail);
+    const user: StoredUser = {
+      id: input.id,
+      name: displayName,
+      email: normalizedEmail,
+      passwordHash: "supabase-managed",
+      plan: founder ? "founder" : "free",
+      basicCredits: founder ? 999999 : 1,
+      advancedCredits: founder ? 999999 : 1,
+      concerns: null,
+      createdAt: new Date().toISOString(),
+    };
+    store.users.push(user);
+    await writeStore(store);
+    return toPublicUser(user);
+  });
+}
+
 export async function saveUserConcerns(
   userId: string,
   concerns: UserConcerns
@@ -194,9 +275,10 @@ export async function consumeCreditAndRecordAnalysis(input: {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
     }
 
+    const founder = isFounderEmail(user.email);
     const remaining =
       input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
-    if (remaining <= 0) {
+    if (!founder && remaining <= 0) {
       return {
         ok: false,
         code: "QUOTA_EXHAUSTED",
@@ -204,10 +286,12 @@ export async function consumeCreditAndRecordAnalysis(input: {
       };
     }
 
-    if (input.tier === "advanced") {
-      user.advancedCredits -= 1;
-    } else {
-      user.basicCredits -= 1;
+    if (!founder) {
+      if (input.tier === "advanced") {
+        user.advancedCredits -= 1;
+      } else {
+        user.basicCredits -= 1;
+      }
     }
 
     const analysis: StoredAnalysis = {

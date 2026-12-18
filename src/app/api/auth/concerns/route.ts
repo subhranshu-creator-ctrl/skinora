@@ -17,6 +17,12 @@ export async function PATCH(request: Request) {
       skinType?: unknown;
       hairType?: unknown;
       notes?: unknown;
+      sensitivity?: unknown;
+      secondaryGoals?: unknown;
+      currentRoutine?: unknown;
+      currentProducts?: unknown;
+      ingredientSensitivities?: unknown;
+      productReactions?: unknown;
     };
 
     const primaryGoal =
@@ -26,6 +32,24 @@ export async function PATCH(request: Request) {
     const hairType =
       typeof body.hairType === "string" ? body.hairType.trim() : "";
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+    const sensitivity =
+      typeof body.sensitivity === "string" ? body.sensitivity.trim().slice(0, 60) : undefined;
+    const currentRoutine =
+      typeof body.currentRoutine === "string" ? body.currentRoutine.trim().slice(0, 80) : undefined;
+    const currentProducts =
+      typeof body.currentProducts === "string" ? body.currentProducts.trim().slice(0, 400) : undefined;
+    const productReactions =
+      typeof body.productReactions === "string" ? body.productReactions.trim().slice(0, 400) : undefined;
+    const secondaryGoals = Array.isArray(body.secondaryGoals)
+      ? body.secondaryGoals
+          .filter((g): g is string => typeof g === "string" && g.trim().length > 0)
+          .slice(0, 6)
+      : undefined;
+    const ingredientSensitivities = Array.isArray(body.ingredientSensitivities)
+      ? body.ingredientSensitivities
+          .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+          .slice(0, 10)
+      : undefined;
 
     if (!primaryGoal) {
       return NextResponse.json(
@@ -39,6 +63,12 @@ export async function PATCH(request: Request) {
       skinType: skinType.slice(0, 80),
       hairType: hairType.slice(0, 80),
       notes: notes.slice(0, 600),
+      sensitivity,
+      secondaryGoals,
+      currentRoutine,
+      currentProducts,
+      ingredientSensitivities,
+      productReactions,
     });
 
     if (!updated) {
