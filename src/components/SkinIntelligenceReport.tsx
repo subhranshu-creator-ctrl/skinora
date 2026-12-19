@@ -1214,7 +1214,12 @@ export function SkinIntelligenceReport({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
               Scan Comparison vs Previous Scan (
-              {new Date(comparison.previous_created_at).toLocaleDateString()})
+              {new Date(comparison.previous_created_at).toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              })})
             </span>
             <span
               className={`rounded-full px-3 py-0.5 font-label text-[10.5px] uppercase ${

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { getSessionUser } from "@/lib/auth";
 import { listAnalysesForUser } from "@/lib/serverStore";
@@ -16,6 +17,7 @@ async function DashboardGate({
 }: {
   searchParams: Promise<{ focus?: string | string[] }>;
 }) {
+  await connection();
   const params = await searchParams;
   const rawFocus = Array.isArray(params.focus) ? params.focus[0] : params.focus;
   const initialFocus = rawFocus === "hair" ? "hair" : "skin";

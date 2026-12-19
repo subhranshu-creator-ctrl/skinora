@@ -168,8 +168,13 @@ const CHAT_RESPONSE_SCHEMA: Schema = {
 };
 
 function parseStructuredJson<T>(rawText: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
   try {
-    return JSON.parse(rawText) as T;
+    return JSON.parse(cleaned) as T;
   } catch {
     throw new AiServiceError(
       "AI returned an unexpected response format. Please retry.",

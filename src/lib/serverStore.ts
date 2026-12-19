@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import {
@@ -73,6 +74,7 @@ export interface PublicUser {
 
 export interface StoredAnalysis {
   id: string;
+  requestId?: string;
   userId: string;
   analysisType?: "skin" | "hair";
   status?: "pending" | "completed" | "failed";
@@ -113,16 +115,43 @@ interface StoreShape {
   transactions: StoredCreditTransaction[];
 }
 
-function getDataDir(): string {
-  return path.join(process.cwd(), ".data");
+const FALLBACK_DATA_DIR = path.join(os.tmpdir(), "skinbeauty-data");
+const resolvedDirByCwd = new Map<string, string>();
+
+async function getStoreDir(): Promise<string> {
+  const cwd = process.cwd();
+  const cached = resolvedDirByCwd.get(cwd);
+  if (cached) {
+    return cached;
+  }
+  const primaryDir = path.join(cwd, ".data");
+  try {
+    await fs.mkdir(primaryDir, { recursive: true });
+    // Probe writability only if running on potentially read-only serverless FS
+    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      const probe = path.join(primaryDir, `.probe-${crypto.randomUUID()}`);
+      await fs.writeFile(probe, "", "utf8");
+      await fs.unlink(probe);
+    }
+    resolvedDirByCwd.set(cwd, primaryDir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+      await fs.mkdir(FALLBACK_DATA_DIR, { recursive: true });
+      resolvedDirByCwd.set(cwd, FALLBACK_DATA_DIR);
+    } else {
+      throw error;
+    }
+  }
+  return resolvedDirByCwd.get(cwd)!;
 }
 
-function getPrivateImageDir(): string {
-  return path.join(getDataDir(), "private_images");
+async function getPrivateImageDir(): Promise<string> {
+  return path.join(await getStoreDir(), "private_images");
 }
 
-function getStorePath(): string {
-  return path.join(getDataDir(), "skinbeauty-store.json");
+async function getStorePath(): Promise<string> {
+  return path.join(await getStoreDir(), "skinbeauty-store.json");
 }
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -137,8 +166,9 @@ function withStoreLock<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 async function readStore(): Promise<StoreShape> {
+  const storePath = await getStorePath();
   try {
-    const raw = await fs.readFile(getStorePath(), "utf8");
+    const raw = await fs.readFile(storePath, "utf8");
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
     return {
       users: Array.isArray(parsed.users) ? parsed.users : [],
@@ -154,9 +184,8 @@ async function readStore(): Promise<StoreShape> {
 }
 
 async function writeStore(store: StoreShape): Promise<void> {
-  const dataDir = getDataDir();
-  const storePath = getStorePath();
-  await fs.mkdir(dataDir, { recursive: true });
+  const storePath = await getStorePath();
+  await fs.mkdir(path.dirname(storePath), { recursive: true });
   const tempPath = `${storePath}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tempPath, JSON.stringify(store, null, 2), "utf8");
   await fs.rename(tempPath, storePath);
@@ -341,7 +370,7 @@ export async function deleteAnalysisForUser(
   }
 
   if (removed && storageKeyToRemove) {
-    const privateImageDir = getPrivateImageDir();
+    const privateImageDir = await getPrivateImageDir();
     const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
     const resolvedTarget = path.resolve(privateImageDir, storageKeyToRemove);
     if (resolvedTarget.startsWith(safeUserDir + path.sep)) {
@@ -526,7 +555,7 @@ export async function storePrivateAnalysisImage(params: {
   const safeUserDir = path.basename(params.userId);
   const safeFile = `${path.basename(params.analysisId)}${ext}`;
   const storageKey = `${safeUserDir}/${safeFile}`;
-  const userDirPath = path.join(getPrivateImageDir(), safeUserDir);
+  const userDirPath = path.join(await getPrivateImageDir(), safeUserDir);
   await fs.mkdir(userDirPath, { recursive: true });
   await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
   return { storageKey, mimeType: params.mimeType || "image/jpeg" };
@@ -539,7 +568,7 @@ export async function loadOwnedAnalysisImageBytes(
   if (analysis.userId !== userId || analysis.imageRetained === false || !analysis.imageStorageKey) {
     return null;
   }
-  const privateImageDir = getPrivateImageDir();
+  const privateImageDir = await getPrivateImageDir();
   const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
   const resolvedTarget = path.resolve(privateImageDir, analysis.imageStorageKey);
   if (!resolvedTarget.startsWith(safeUserDir + path.sep)) {
@@ -556,6 +585,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
   idempotencyKey?: string;
   analysisId?: string;
   userId: string;
+  requestId?: string;
   emailVerified?: boolean;
   isPrivileged?: boolean;
   tier: AnalysisTierId;
@@ -577,7 +607,9 @@ export async function consumeCreditAndRecordAnalysis(input: {
 > {
   const resolvedAnalysisId = input.analysisId || crypto.randomUUID();
   const resolvedIdempotencyKey = (
-    input.idempotencyKey || resolvedAnalysisId
+    input.idempotencyKey ||
+    input.requestId ||
+    resolvedAnalysisId
   ).trim();
 
   if (getSupabaseConfig().configured) {
@@ -632,6 +664,20 @@ export async function consumeCreditAndRecordAnalysis(input: {
       }
     }
 
+    if (input.requestId) {
+      const existingByRequestId = store.analyses.find(
+        (a) => a.userId === user.id && a.requestId === input.requestId
+      );
+      if (existingByRequestId) {
+        return {
+          ok: true,
+          idempotentReplay: true,
+          user: toPublicUser(user),
+          analysis: existingByRequestId,
+        };
+      }
+    }
+
     const userAnalysisCount = store.analyses.filter(
       (a) => a.userId === user.id
     ).length;
@@ -665,6 +711,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
 
     const analysis: StoredAnalysis = {
       id: resolvedAnalysisId,
+      ...(input.requestId ? { requestId: input.requestId } : {}),
       userId: user.id,
       analysisType,
       status: "completed",

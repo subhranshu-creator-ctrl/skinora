@@ -141,3 +141,59 @@ export async function runBrowserQualityCheck(
     warnings,
   };
 }
+
+const MAX_UPLOAD_DIMENSION = 1600;
+const TARGET_UPLOAD_BYTES = 1_800_000;
+
+/**
+ * Downscales & compresses oversized images in the browser so uploads stay well
+ * below serverless body limits (e.g. 4.5 MB on Vercel) while keeping valid
+ * moderately-sized JPG/PNG/WebP images unchanged.
+ */
+export async function prepareImageForUpload(file: File): Promise<File> {
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+    return file;
+  }
+
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    const { width, height } = bitmap;
+    const maxSide = Math.max(width, height);
+    const needsResize = maxSide > MAX_UPLOAD_DIMENSION;
+    const needsCompress = file.size > TARGET_UPLOAD_BYTES;
+
+    if (!needsResize && !needsCompress) {
+      return file;
+    }
+
+    const scale = needsResize ? MAX_UPLOAD_DIMENSION / maxSide : 1;
+    const targetW = Math.max(1, Math.round(width * scale));
+    const targetH = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return file;
+    }
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.88)
+    );
+    if (!blob || blob.size === 0 || (blob.size >= file.size && !needsResize)) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "skin-photo";
+    return new File([blob], `${baseName}.jpg`, {
+      type: "image/jpeg",
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  } finally {
+    bitmap?.close();
+  }
+}

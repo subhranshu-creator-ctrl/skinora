@@ -29,6 +29,7 @@ import {
   type AnalysisTierId,
 } from "@/data/alba";
 import {
+  prepareImageForUpload,
   runBrowserQualityCheck,
   type BrowserQualityCheck,
 } from "@/lib/browserVision";
@@ -328,6 +329,18 @@ function ArrowBackIcon({ className = "h-4 w-4" }: { className?: string }) {
       <path d="M11 6l-6 6 6 6" />
     </svg>
   );
+}
+
+function formatDisplayDate(iso?: string): string {
+  if (!iso) return "Recent";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Recent";
+  return d.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export function AiAnalysisDashboard({
@@ -966,9 +979,15 @@ export function AiAnalysisDashboard({
     setStatus("scanning");
     const submissionIdempotencyKey = crypto.randomUUID();
     try {
+      const uploadFile = await prepareImageForUpload(selectedFile);
+      const attemptRequestId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
       // 1. Attempt FastAPI CV + Model Registry backend first
       const fastApiForm = new FormData();
-      fastApiForm.append("image", selectedFile);
+      fastApiForm.append("image", uploadFile);
       fastApiForm.append("tier", analysisTier);
       fastApiForm.append("retain_image", String(retainImage));
       fastApiForm.append("image_consent", String(imageConsent));
@@ -1008,15 +1027,23 @@ export function AiAnalysisDashboard({
         body: fastApiForm,
       });
 
-      if (cvRes.status === 422 || cvRes.status === 400) {
-        const errBody = (await cvRes.json()) as {
+      if (cvRes.status === 422 || cvRes.status === 400 || cvRes.status === 403) {
+        const cvText = await cvRes.text();
+        let errBody: {
+          error?: string;
           detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
-        };
+        } = {};
+        try {
+          errBody = cvText ? (JSON.parse(cvText) as typeof errBody) : {};
+        } catch {
+          errBody = {};
+        }
         const msg =
           typeof errBody.detail === "string"
             ? errBody.detail
             : errBody.detail?.quality_metrics?.failure_reasons?.[0] ||
               errBody.detail?.error ||
+              errBody.error ||
               "Image did not pass backend quality validation.";
         setAnalysisError(msg);
         setStatus("ready");
@@ -1031,7 +1058,7 @@ export function AiAnalysisDashboard({
 
       // 2. Run existing Next.js /api/analysis pipeline if configured (preserves credits & StoredAnalysis history)
       const formData = new FormData();
-      formData.append("image", selectedFile);
+      formData.append("image", uploadFile);
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
       formData.append("retain_image", String(retainImage));
@@ -1053,6 +1080,7 @@ export function AiAnalysisDashboard({
           current_products: currentProducts,
         })
       );
+      formData.append("requestId", attemptRequestId);
 
       const res = await fetch("/api/analysis", {
         method: "POST",
@@ -1063,12 +1091,23 @@ export function AiAnalysisDashboard({
         body: formData,
       });
 
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         error?: string;
         analysis?: StoredAnalysis;
         user?: PublicUser;
         quota?: { basicCredits: number; advancedCredits: number };
-      };
+      } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        data = {
+          error:
+            res.status === 413
+              ? "The uploaded image is too large for the server. Please upload a photo under 4 MB. No credit was deducted."
+              : "The analysis service returned an unexpected response. No credit was deducted.",
+        };
+      }
 
       if (res.status === 401) {
         router.push(
@@ -2234,11 +2273,9 @@ export function AiAnalysisDashboard({
                           </span>
                         )}
                         <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
-                          {new Date(
-                            matchedBackend?.created_at ||
-                              activeResult?.createdAt ||
-                              new Date().toISOString()
-                          ).toLocaleDateString()}
+                          {formatDisplayDate(
+                            matchedBackend?.created_at || activeResult?.createdAt
+                          )}
                         </span>
                       </div>
                     );
@@ -2614,7 +2651,7 @@ export function AiAnalysisDashboard({
                               {row.title}
                             </span>
                             <span className="font-label text-mono-xs text-on-surface-variant">
-                              {new Date(row.created_at).toLocaleDateString()}
+                              {formatDisplayDate(row.created_at)}
                             </span>
                           </div>
                           <p className="font-body text-body-md text-on-surface line-clamp-2">
@@ -2655,7 +2692,7 @@ export function AiAnalysisDashboard({
                                 : "Basic AI Analysis"}
                             </span>
                             <span className="font-label text-mono-xs text-on-surface-variant">
-                              {new Date(entry.createdAt).toLocaleDateString()}
+                              {formatDisplayDate(entry.createdAt)}
                             </span>
                           </div>
                           <p className="font-body text-body-md text-on-surface line-clamp-2">
