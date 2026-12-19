@@ -29,7 +29,9 @@ export interface SupportRequestPayload {
 }
 
 export interface SupportDeps {
-  sendEmail?: (payload: SupportEnquiryPayload) => Promise<{ provider: "resend"; id: string }>;
+  sendEmail?: (
+    payload: SupportEnquiryPayload
+  ) => Promise<{ provider: "resend" | "smtp"; id: string }>;
   saveEnquiry?: (input: ContactEnquiryRecordInput) => Promise<ContactEnquirySaved>;
   updateStatus?: (
     id: string,

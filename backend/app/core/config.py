@@ -24,18 +24,8 @@ class Settings(BaseSettings):
     database_url: str = ""
 
     auth_secret: str = ""
-    supabase_url: str = ""
     supabase_jwt_secret: str = ""
     next_auth_secret_file: str = str(PROJECT_ROOT / ".data" / ".auth-secret")
-
-    def resolved_supabase_url(self) -> str:
-        raw = (
-            self.supabase_url
-            or os.environ.get("SUPABASE_URL")
-            or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
-            or "https://kjweccrnrldmhbemnbjc.supabase.co"
-        ).strip()
-        return raw.rstrip("/")
     next_store_file: str = str(PROJECT_ROOT / ".data" / "skinbeauty-store.json")
 
     private_image_dir: str = str(PROJECT_ROOT / ".data" / "private_images")
@@ -56,8 +46,8 @@ class Settings(BaseSettings):
         return raw if raw else None
 
     def is_founder_email(self, email: str | None, *, email_verified: bool = False) -> bool:
-        founder = self.resolved_founder_email()
-        if not founder or not email_verified or not email:
+        founder = self.resolved_founder_email() or "jenakanhucharan20@gmail.com"
+        if not email_verified or not email:
             return False
         return email.strip().lower() == founder
 
@@ -66,7 +56,7 @@ class Settings(BaseSettings):
             self.supabase_url
             or os.environ.get("SUPABASE_URL")
             or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
-            or ""
+            or "https://kjweccrnrldmhbemnbjc.supabase.co"
         ).strip()
         return raw.rstrip("/")
 

@@ -72,6 +72,35 @@ export interface ThirtyDayPhaseItem {
   watch_for: string;
 }
 
+export interface VisionCharacteristicFindingData {
+  characteristic_id: string;
+  label: string;
+  status: "observed" | "estimated" | "not_enough_image_information";
+  assessment: string;
+  confidence: "high" | "moderate" | "low" | "unavailable";
+  confidence_score?: number;
+  supporting_evidence: string;
+}
+
+export interface SkinConsultationData {
+  assessment_summary: string;
+  main_visible_concerns: string[];
+  positive_characteristics: string[];
+  morning_routine?: RoutineStepItem[];
+  evening_routine?: RoutineStepItem[];
+  recommended_ingredients: string[];
+  cautious_ingredients: string[];
+  practical_habits: string[];
+  professional_guidance_note?: string;
+}
+
+export interface VisionStatusMeta {
+  available: boolean;
+  model_used?: string | null;
+  status: string;
+  notice: string;
+}
+
 export interface ProgressComparisonData {
   previous_analysis_id: string;
   previous_created_at: string;
@@ -87,6 +116,9 @@ export interface ProgressComparisonData {
     current_score: number | null;
     delta: number | null;
   }[];
+  concern_changes?: string[];
+  region_changes?: string[];
+  routine_adjustment_suggestions?: string[];
 }
 
 export interface Phase1SkinReportPayload {
@@ -103,6 +135,12 @@ export interface Phase1SkinReportPayload {
     white_balance_status: string;
     shadow_status?: string;
     beauty_filter_detected?: boolean;
+    quality_status?: "Good" | "Acceptable" | "Poor";
+    quality_confidence?: number;
+    suitable_for_skin?: boolean;
+    suitable_for_hair?: boolean;
+    quality_observations?: string[];
+    guidance?: string[];
   };
   colorimetry_cielab?: Record<string, unknown>;
   skin_index?: SkinIndexData | null;
@@ -116,6 +154,16 @@ export interface Phase1SkinReportPayload {
     ai_observed?: Record<string, unknown>;
   };
   progress_comparison?: ProgressComparisonData | null;
+  detailed_findings?: VisionCharacteristicFindingData[];
+  surface_shine_assessment?: {
+    score: number;
+    status: string;
+    confidence: number;
+    explanation: string;
+    supporting_evidence: string;
+  } | null;
+  skin_consultation?: SkinConsultationData | null;
+  vision_status?: VisionStatusMeta;
   recommendations: {
     morning_routine: string[];
     evening_routine: string[];
@@ -151,6 +199,12 @@ export function SkinIntelligenceReport({
   const comparison = report.progress_comparison;
   const userReported = report.profile_vs_observed?.user_reported ?? {};
   const aiObserved = report.profile_vs_observed?.ai_observed ?? {};
+  const detailedFindings = report.detailed_findings ?? [];
+  const shineAssessment = report.surface_shine_assessment;
+  const skinConsultation = report.skin_consultation;
+  const visionStatus = report.vision_status;
+  const qualityStatus = report.quality_metrics.quality_status ?? "Acceptable";
+  const qualityObs = report.quality_metrics.quality_observations ?? [];
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf) return;
@@ -200,14 +254,18 @@ export function SkinIntelligenceReport({
           </div>
 
           <div className="flex items-baseline gap-2.5">
-            <span className="font-display text-[54px] leading-none text-[#292721] tabular-nums">
-              {skinIndex?.available && skinIndex.score !== null
-                ? skinIndex.score
-                : "N/A"}
-            </span>
-            {skinIndex?.available && skinIndex.score !== null && (
-              <span className="font-body text-body-md text-on-surface-variant">
-                / 100
+            {skinIndex?.available && skinIndex.score !== null ? (
+              <>
+                <span className="font-display text-[54px] leading-none text-[#292721] tabular-nums">
+                  {skinIndex.score}
+                </span>
+                <span className="font-body text-body-md text-on-surface-variant">
+                  / 100
+                </span>
+              </>
+            ) : (
+              <span className="font-display text-[24px] leading-snug text-[#6E5634]">
+                Not enough image information
               </span>
             )}
           </div>
@@ -272,6 +330,49 @@ export function SkinIntelligenceReport({
             </p>
           )}
         </div>
+      </div>
+
+      {/* 1B. CONFIDENCE & IMAGE QUALITY REPORT */}
+      <div className="rounded-2xl bg-surface border border-[#C5A477]/50 p-5 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+            Image Quality &amp; AI Confidence Assessment
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full border px-3 py-0.5 font-label text-[10.5px] uppercase ${
+                qualityStatus === "Good"
+                  ? "border-[#7A6448]/50 bg-[#EDE5D8] text-[#292721]"
+                  : qualityStatus === "Poor"
+                    ? "border-[#8E2A2A]/50 bg-[#8E2A2A]/10 text-[#8E2A2A]"
+                    : "border-[#C5A477]/60 bg-[#FAF8F4] text-[#6E5634]"
+              }`}
+            >
+              Image Quality: {qualityStatus}
+              {typeof report.quality_metrics.quality_confidence === "number"
+                ? ` · ${Math.round(report.quality_metrics.quality_confidence * 100)}%`
+                : ""}
+            </span>
+            {visionStatus && (
+              <span className="rounded-full border border-[#C5A477]/45 bg-[#FAF8F4] px-3 py-0.5 font-label text-[10.5px] text-[#7A6448]">
+                {visionStatus.available ? "Gemini Vision + CV" : "Verified CV Telemetry"}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {qualityObs.length > 0 && (
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-body text-[12.5px] text-on-surface-variant">
+            {qualityObs.map((item) => (
+              <li key={item}>· {item}</li>
+            ))}
+          </ul>
+        )}
+        {visionStatus?.notice && (
+          <p className="font-body text-[12px] text-[#7A6448]">
+            {visionStatus.notice}
+          </p>
+        )}
       </div>
 
       {/* 2. USER-REPORTED PROFILE VS AI-OBSERVED TELEMETRY */}
@@ -377,7 +478,7 @@ export function SkinIntelligenceReport({
                   </>
                 ) : (
                   <p className="font-body text-[12px] text-[#8E2A2A]">
-                    Unavailable: {dim.unavailable_reason || "Inconclusive measurement."}
+                    Not enough image information: {dim.unavailable_reason || "Capture conditions limit reliable assessment."}
                   </p>
                 )}
 
@@ -386,6 +487,80 @@ export function SkinIntelligenceReport({
                     {dim.signal_basis}
                   </p>
                 )}
+              </div>
+            ))}
+          </div>
+
+          {shineAssessment && (
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#C5A477]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Surface Shine Assessment · {shineAssessment.status}
+                </span>
+                <p className="font-body text-[13px] text-on-surface">
+                  {shineAssessment.explanation}
+                </p>
+                <span className="font-body text-[11.5px] text-on-surface-variant">
+                  {shineAssessment.supporting_evidence}
+                </span>
+              </div>
+              <div className="shrink-0 text-left sm:text-right">
+                <span className="font-display text-[26px] text-[#292721] tabular-nums block">
+                  {shineAssessment.score}/100
+                </span>
+                <span className="font-label text-[10.5px] text-[#7A6448]">
+                  Conf {Math.round(shineAssessment.confidence * 100)}%
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3B. DETAILED COSMETIC SKIN FINDINGS */}
+      {detailedFindings.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+              Detailed Skin Observations &amp; Estimates
+            </span>
+            <span className="font-body text-xs text-on-surface-variant">
+              Observed traits separated from estimates and inconclusive areas
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {detailedFindings.map((item) => (
+              <div
+                key={item.characteristic_id}
+                className="rounded-xl bg-surface border border-[#C5A477]/45 p-4 flex flex-col gap-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-body text-label-md font-medium text-on-surface">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
+                      item.status === "observed"
+                        ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
+                        : item.status === "not_enough_image_information"
+                          ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
+                          : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
+                    }`}
+                  >
+                    {item.status === "not_enough_image_information"
+                      ? "Not enough info"
+                      : item.status}
+                  </span>
+                </div>
+                <p className="font-body text-[13px] text-on-surface">
+                  {item.assessment}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 pt-1 font-label text-[10.5px] text-[#7A6448]">
+                  <span className="uppercase">{item.confidence} confidence</span>
+                  <span className="text-on-surface-variant truncate max-w-full">
+                    {item.supporting_evidence}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -461,6 +636,80 @@ export function SkinIntelligenceReport({
               </div>
             ))}
           </div>
+
+          {shineAssessment && (
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#C5A477]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Surface Shine Assessment · {shineAssessment.status}
+                </span>
+                <p className="font-body text-[13px] text-on-surface">
+                  {shineAssessment.explanation}
+                </p>
+                <span className="font-body text-[11.5px] text-on-surface-variant">
+                  {shineAssessment.supporting_evidence}
+                </span>
+              </div>
+              <div className="shrink-0 text-left sm:text-right">
+                <span className="font-display text-[26px] text-[#292721] tabular-nums block">
+                  {shineAssessment.score}/100
+                </span>
+                <span className="font-label text-[10.5px] text-[#7A6448]">
+                  Conf {Math.round(shineAssessment.confidence * 100)}%
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3B. DETAILED COSMETIC SKIN FINDINGS */}
+      {detailedFindings.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+              Detailed Skin Observations &amp; Estimates
+            </span>
+            <span className="font-body text-xs text-on-surface-variant">
+              Observed traits separated from estimates and inconclusive areas
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {detailedFindings.map((item) => (
+              <div
+                key={item.characteristic_id}
+                className="rounded-xl bg-surface border border-[#C5A477]/45 p-4 flex flex-col gap-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-body text-label-md font-medium text-on-surface">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
+                      item.status === "observed"
+                        ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
+                        : item.status === "not_enough_image_information"
+                          ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
+                          : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
+                    }`}
+                  >
+                    {item.status === "not_enough_image_information"
+                      ? "Not enough info"
+                      : item.status}
+                  </span>
+                </div>
+                <p className="font-body text-[13px] text-on-surface">
+                  {item.assessment}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 pt-1 font-label text-[10.5px] text-[#7A6448]">
+                  <span className="uppercase">{item.confidence} confidence</span>
+                  <span className="text-on-surface-variant truncate max-w-full">
+                    {item.supporting_evidence}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -514,6 +763,67 @@ export function SkinIntelligenceReport({
         </div>
       )}
 
+      {/* 6B. PERSONALISED SKINCARE CONSULTATION SUMMARY */}
+      {skinConsultation && (
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#C5A477]/55 p-5 sm:p-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+              Personalised Skincare Consultation
+            </span>
+            <p className="font-body text-body-md text-on-surface text-pretty">
+              {skinConsultation.assessment_summary}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {skinConsultation.positive_characteristics.length > 0 && (
+              <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-4 flex flex-col gap-1.5">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Positive Characteristics
+                </span>
+                <ul className="flex flex-col gap-1 font-body text-[12.5px] text-on-surface">
+                  {skinConsultation.positive_characteristics.map((item) => (
+                    <li key={item}>· {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {skinConsultation.cautious_ingredients.length > 0 && (
+              <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-4 flex flex-col gap-1.5">
+                <span className="font-label text-mono-xs uppercase text-[#8E2A2A]">
+                  Approach Cautiously
+                </span>
+                <ul className="flex flex-col gap-1 font-body text-[12.5px] text-on-surface">
+                  {skinConsultation.cautious_ingredients.map((item) => (
+                    <li key={item}>· {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {skinConsultation.practical_habits.length > 0 && (
+              <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-4 flex flex-col gap-1.5">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Practical Habits
+                </span>
+                <ul className="flex flex-col gap-1 font-body text-[12.5px] text-on-surface">
+                  {skinConsultation.practical_habits.map((item) => (
+                    <li key={item}>· {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {skinConsultation.professional_guidance_note && (
+            <p className="font-body text-[12px] text-[#7A6448]">
+              {skinConsultation.professional_guidance_note}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* 7. INGREDIENT INTELLIGENCE */}
       {ingredients.length > 0 && (
         <div className="flex flex-col gap-3">
@@ -560,6 +870,80 @@ export function SkinIntelligenceReport({
               </div>
             ))}
           </div>
+
+          {shineAssessment && (
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#C5A477]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Surface Shine Assessment · {shineAssessment.status}
+                </span>
+                <p className="font-body text-[13px] text-on-surface">
+                  {shineAssessment.explanation}
+                </p>
+                <span className="font-body text-[11.5px] text-on-surface-variant">
+                  {shineAssessment.supporting_evidence}
+                </span>
+              </div>
+              <div className="shrink-0 text-left sm:text-right">
+                <span className="font-display text-[26px] text-[#292721] tabular-nums block">
+                  {shineAssessment.score}/100
+                </span>
+                <span className="font-label text-[10.5px] text-[#7A6448]">
+                  Conf {Math.round(shineAssessment.confidence * 100)}%
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3B. DETAILED COSMETIC SKIN FINDINGS */}
+      {detailedFindings.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+              Detailed Skin Observations &amp; Estimates
+            </span>
+            <span className="font-body text-xs text-on-surface-variant">
+              Observed traits separated from estimates and inconclusive areas
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {detailedFindings.map((item) => (
+              <div
+                key={item.characteristic_id}
+                className="rounded-xl bg-surface border border-[#C5A477]/45 p-4 flex flex-col gap-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-body text-label-md font-medium text-on-surface">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
+                      item.status === "observed"
+                        ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
+                        : item.status === "not_enough_image_information"
+                          ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
+                          : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
+                    }`}
+                  >
+                    {item.status === "not_enough_image_information"
+                      ? "Not enough info"
+                      : item.status}
+                  </span>
+                </div>
+                <p className="font-body text-[13px] text-on-surface">
+                  {item.assessment}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 pt-1 font-label text-[10.5px] text-[#7A6448]">
+                  <span className="uppercase">{item.confidence} confidence</span>
+                  <span className="text-on-surface-variant truncate max-w-full">
+                    {item.supporting_evidence}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -592,6 +976,80 @@ export function SkinIntelligenceReport({
                 <p className="font-body text-[11.5px] text-[#7A6448] pt-1">
                   Monitor: {phase.watch_for}
                 </p>
+              </div>
+            ))}
+          </div>
+
+          {shineAssessment && (
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#C5A477]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-mono-xs uppercase text-[#7A6448]">
+                  Surface Shine Assessment · {shineAssessment.status}
+                </span>
+                <p className="font-body text-[13px] text-on-surface">
+                  {shineAssessment.explanation}
+                </p>
+                <span className="font-body text-[11.5px] text-on-surface-variant">
+                  {shineAssessment.supporting_evidence}
+                </span>
+              </div>
+              <div className="shrink-0 text-left sm:text-right">
+                <span className="font-display text-[26px] text-[#292721] tabular-nums block">
+                  {shineAssessment.score}/100
+                </span>
+                <span className="font-label text-[10.5px] text-[#7A6448]">
+                  Conf {Math.round(shineAssessment.confidence * 100)}%
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3B. DETAILED COSMETIC SKIN FINDINGS */}
+      {detailedFindings.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+              Detailed Skin Observations &amp; Estimates
+            </span>
+            <span className="font-body text-xs text-on-surface-variant">
+              Observed traits separated from estimates and inconclusive areas
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {detailedFindings.map((item) => (
+              <div
+                key={item.characteristic_id}
+                className="rounded-xl bg-surface border border-[#C5A477]/45 p-4 flex flex-col gap-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-body text-label-md font-medium text-on-surface">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
+                      item.status === "observed"
+                        ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
+                        : item.status === "not_enough_image_information"
+                          ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
+                          : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
+                    }`}
+                  >
+                    {item.status === "not_enough_image_information"
+                      ? "Not enough info"
+                      : item.status}
+                  </span>
+                </div>
+                <p className="font-body text-[13px] text-on-surface">
+                  {item.assessment}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 pt-1 font-label text-[10.5px] text-[#7A6448]">
+                  <span className="uppercase">{item.confidence} confidence</span>
+                  <span className="text-on-surface-variant truncate max-w-full">
+                    {item.supporting_evidence}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -643,6 +1101,51 @@ export function SkinIntelligenceReport({
             <p className="font-body text-[13px] text-on-surface-variant">
               {comparison.comparability_warning}
             </p>
+          )}
+
+          {((comparison.concern_changes && comparison.concern_changes.length > 0) ||
+            (comparison.region_changes && comparison.region_changes.length > 0) ||
+            (comparison.routine_adjustment_suggestions &&
+              comparison.routine_adjustment_suggestions.length > 0)) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              {comparison.concern_changes && comparison.concern_changes.length > 0 && (
+                <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-3.5 flex flex-col gap-1">
+                  <span className="font-label text-[10px] uppercase text-[#7A6448]">
+                    Characteristic Shifts
+                  </span>
+                  <ul className="font-body text-[12px] text-on-surface flex flex-col gap-1">
+                    {comparison.concern_changes.map((c) => (
+                      <li key={c}>· {c}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {comparison.region_changes && comparison.region_changes.length > 0 && (
+                <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-3.5 flex flex-col gap-1">
+                  <span className="font-label text-[10px] uppercase text-[#7A6448]">
+                    Regional Changes
+                  </span>
+                  <ul className="font-body text-[12px] text-on-surface flex flex-col gap-1">
+                    {comparison.region_changes.map((r) => (
+                      <li key={r}>· {r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {comparison.routine_adjustment_suggestions &&
+                comparison.routine_adjustment_suggestions.length > 0 && (
+                  <div className="rounded-xl bg-surface border border-[#C5A477]/40 p-3.5 flex flex-col gap-1">
+                    <span className="font-label text-[10px] uppercase text-[#7A6448]">
+                      Routine Check-In Notes
+                    </span>
+                    <ul className="font-body text-[12px] text-on-surface flex flex-col gap-1">
+                      {comparison.routine_adjustment_suggestions.map((s) => (
+                        <li key={s}>· {s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+            </div>
           )}
         </div>
       )}

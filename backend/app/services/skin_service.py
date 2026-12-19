@@ -8,18 +8,19 @@ import numpy as np
 from app.registry.model_registry import get_model_entry
 from app.schemas.api import (
     AnalysisTier,
+    GeminiVisionMeta,
     ModuleAnalysisOutput,
+    SkinConsultation,
     SkinProfileContext,
+    VisionCharacteristicFinding,
 )
+from app.services.gemini_vision_service import analyze_skin_with_gemini_vision
 from app.services.image_processing import PreprocessedImage
 from app.services.inference_service import inference_service
-<<<<<<< HEAD
-from app.services.postprocessing_service import summarize_module_postprocessing
-=======
 from app.services.ingredient_service import build_ingredient_intelligence
+from app.services.postprocessing_service import summarize_module_postprocessing
 from app.services.recommendation_service import build_skin_routines_and_30_day_plan
 from app.services.skin_scoring_service import compute_skin_index_and_assessment
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
 
 def _crop_region(bgr: np.ndarray, region: dict[str, int] | None) -> np.ndarray:
@@ -376,33 +377,214 @@ def run_skin_analysis_pipeline(
     is_advanced = tier == "advanced"
     visible_concerns = all_concerns if is_advanced else all_concerns[:3]
 
-<<<<<<< HEAD
     mean_de00 = float(pre.cielab_metrics.get("mean_inter_zone_delta_e_00", 0.0))
-    if mean_de00 >= 6.5 and pre.quality.lighting_status == "even":
-        detected_concerns.append("Visible inter-zone tone variation (CIELAB Delta-E telemetry)")
 
-    if pre.quality.lighting_status == "uneven":
-=======
     routine, plan_30 = build_skin_routines_and_30_day_plan(
         skin_type=user_skin_type or (profile.skin_type if profile else None),
         concerns=visible_concerns,
         profile=profile,
     )
+    from app.services.recommendation_service import _match_ingredients_and_products
+
+    concerns_text = " ".join(
+        [c.concern_name.lower() for c in visible_concerns]
+        + [c.why_identified.lower() for c in visible_concerns]
+    )
+    matched_ing, matched_prod = _match_ingredients_and_products(
+        domain="skin",
+        profile_text=(user_skin_type or (profile.skin_type if profile else None) or "balanced").lower(),
+        concerns_lower=concerns_text,
+    )
+    routine.matched_ingredients = matched_ing
+    routine.matched_products = matched_prod
     all_ingredients = build_ingredient_intelligence(
         concerns=visible_concerns,
         profile=profile,
     )
 
+    gemini_payload, vision_meta = analyze_skin_with_gemini_vision(
+        bgr=pre.bgr,
+        profile=profile,
+        quality_summary=(
+            f"{pre.width}x{pre.height}, quality={pre.quality.quality_status}, "
+            f"blur={pre.quality.blur_status}, lighting={pre.quality.lighting_status}, "
+            f"wb={pre.quality.white_balance_status}, shadow={pre.quality.shadow_status}"
+        ),
+        tier=tier,
+    )
+
+    # Merge Gemini regional findings cleanly into visible regions without overriding unavailable gates
+    gemini_regions = (
+        {r.region_id: r for r in gemini_payload.region_findings}
+        if gemini_payload is not None
+        else {}
+    )
+    merged_regions = []
+    for region in all_regions:
+        g_reg = gemini_regions.get(region.region_id)
+        if region.visible and g_reg is not None and g_reg.basis != "not_enough_image_information":
+            merged_obs = list(dict.fromkeys([*g_reg.observations, *region.observations]))[:4]
+            merged_regions.append(
+                region.model_copy(
+                    update={
+                        "observations": merged_obs,
+                        "evidence": (
+                            f"[{g_reg.basis.replace('_', ' ').title()} · Confidence: {g_reg.confidence}] "
+                            f"{region.evidence}"
+                        ),
+                        "suggested_care": g_reg.suggested_care or region.suggested_care,
+                    }
+                )
+            )
+        else:
+            merged_regions.append(region)
+
+    # Deterministic Surface Shine assessment (T-zone specular highlight ratio vs cheeks)
+    dims_by_id = {d.dimension_id: d for d in all_dimensions}
+    shine_sig = pre.cielab_metrics or {}
+    over_ratio = float(pre.quality.overexposed_ratio or 0.0)
+    clarity_score = dims_by_id.get("surface_clarity")
+    shine_score = round(
+        max(35.0, min(95.0, (clarity_score.score if clarity_score and clarity_score.score is not None else 76.0) - over_ratio * 28.0)),
+        1,
+    )
+    shine_level = (
+        "Balanced matte-natural finish"
+        if shine_score >= 76.0
+        else ("Mild T-zone surface shine" if shine_score >= 60.0 else "Notable specular surface shine")
+    )
+    surface_shine_assessment = {
+        "score": shine_score,
+        "status": shine_level,
+        "confidence": round(min(0.84, float(pre.quality.quality_confidence or 0.72)), 2),
+        "explanation": "Evaluates surface light reflection balance from forehead/nose highlights relative to surrounding facial zones.",
+        "supporting_evidence": f"Highlight clipping ratio {over_ratio * 100:.1f}%, lighting {pre.quality.lighting_status}.",
+        "ita_tone_band": shine_sig.get("ita_tone_band"),
+    }
+
+    # Build structured 9 skin characteristic findings (grounded in CV telemetry + Gemini Vision)
+    gemini_chars = (
+        {c.characteristic_id: c for c in gemini_payload.characteristics}
+        if gemini_payload is not None
+        else {}
+    )
+
+    def _dim_finding(
+        cid: str,
+        label: str,
+        dim_id: str,
+        fallback_obs: str,
+        fallback_status: str = "estimated",
+    ) -> VisionCharacteristicFinding:
+        g_item = gemini_chars.get(cid)
+        dim = dims_by_id.get(dim_id)
+        if dim and not dim.available:
+            return VisionCharacteristicFinding(
+                characteristic_id=cid,
+                label=label,
+                status="not_enough_image_information",
+                assessment=f"Not enough image information: {dim.unavailable_reason or 'capture conditions limit reliable assessment.'}",
+                confidence="unavailable",
+                confidence_score=0.0,
+                supporting_evidence=dim.signal_basis,
+            )
+        if g_item is not None:
+            conf_map = {"high": 0.86, "moderate": 0.68, "low": 0.45, "unavailable": 0.0}
+            return VisionCharacteristicFinding(
+                characteristic_id=cid,
+                label=label,
+                status=g_item.status,
+                assessment=g_item.assessment,
+                confidence=g_item.confidence,
+                confidence_score=conf_map.get(g_item.confidence, 0.65),
+                supporting_evidence=g_item.supporting_evidence,
+            )
+        conf_val = float(dim.confidence) if dim else 0.62
+        conf_lbl = "high" if conf_val >= 0.78 else ("moderate" if conf_val >= 0.55 else "low")
+        return VisionCharacteristicFinding(
+            characteristic_id=cid,
+            label=label,
+            status=fallback_status,  # type: ignore[arg-type]
+            assessment=(
+                f"{dim.status_label} (Score {dim.score}/100). {fallback_obs}"
+                if dim and dim.score is not None
+                else fallback_obs
+            ),
+            confidence=conf_lbl,  # type: ignore[arg-type]
+            confidence_score=round(conf_val, 2),
+            supporting_evidence=dim.signal_basis if dim else "Validated facial telemetry",
+        )
+
+    detailed_findings: list[VisionCharacteristicFinding] = [
+        _dim_finding("skin_tone_unevenness", "Skin Tone & Unevenness", "tone_evenness", f"Measured CIELAB band {pre.cielab_metrics.get('ita_tone_band')} with inter-zone Delta-E {mean_de00:.2f}.", "observed"),
+        _dim_finding("visible_texture", "Visible Texture", "texture_appearance", "Evaluated via normalized local facial luminance texture variance.", "observed"),
+        _dim_finding("surface_shine", "Surface Shine Balance", "surface_clarity", f"{shine_level} ({shine_score}/100).", "observed"),
+        _dim_finding("visible_blemishes", "Visible Blemishes", "visible_blemish_activity", "Estimated from localized focal contrast anomalies (cosmetic visual estimate, not lesion grading).", "estimated"),
+        _dim_finding("redness_indicators", "Redness & Visible Irritation", "redness_appearance", "Assessed via cheek CIELAB a* balance under neutral white balance.", "observed"),
+        _dim_finding("pore_appearance", "Visible Pore Prominence", "pore_appearance", "Evaluated across nose/T-zone resolution when sharp.", "estimated"),
+        _dim_finding("under_eye_appearance", "Under-Eye Appearance", "under_eye_appearance", "Evaluated via peri-orbital luminance contrast vs cheek baseline.", "observed"),
+        _dim_finding("dry_or_oily_zones", "Dry vs Oily Zone Indicators", "dryness_flaking_indicators", "Checked for surface micro-flaking vs T-zone sheen contrast.", "estimated"),
+    ]
+    if "other_characteristics" in gemini_chars:
+        g_other = gemini_chars["other_characteristics"]
+        detailed_findings.append(
+            VisionCharacteristicFinding(
+                characteristic_id="other_characteristics",
+                label=g_other.label or "Additional Cosmetic Observations",
+                status=g_other.status,
+                assessment=g_other.assessment,
+                confidence=g_other.confidence,
+                confidence_score={"high": 0.85, "moderate": 0.68, "low": 0.45, "unavailable": 0.0}.get(g_other.confidence, 0.6),
+                supporting_evidence=g_other.supporting_evidence,
+            )
+        )
+
+    cautious_list: list[str] = list(
+        gemini_payload.cautious_ingredients if gemini_payload else []
+    )
+    if profile and profile.ingredient_sensitivities:
+        cautious_list.insert(
+            0,
+            f"User-noted sensitivities ({', '.join(profile.ingredient_sensitivities)}): avoid or strictly patch-test.",
+        )
+    if not cautious_list:
+        cautious_list = [
+            "Avoid layering multiple strong exfoliating acids (AHA/BHA) and retinoids in the same routine.",
+            "Introduce new actives one at a time with a 48-hour patch test on the inner forearm.",
+        ]
+
+    positives = (
+        gemini_payload.positive_characteristics
+        if gemini_payload and gemini_payload.positive_characteristics
+        else [
+            d.label + f": {d.status_label} ({d.score}/100)"
+            for d in all_dimensions
+            if d.available and d.score is not None and d.score >= 76.0
+        ][:3]
+        or ["Skin photo meets baseline clarity for cosmetic personal-care guidance."]
+    )
+
+    habits = (
+        gemini_payload.practical_habits
+        if gemini_payload and gemini_payload.practical_habits
+        else [
+            "Cleanse with lukewarm water and pat dry with a clean towel without rubbing.",
+            "Apply broad-spectrum SPF 30+ every morning regardless of overcast weather.",
+            "Keep new skincare introductions spaced at least 7-10 days apart.",
+        ]
+    )
+
     if is_advanced:
         shaped_ingredients = all_ingredients
         shaped_plan_30 = plan_30
-        shaped_regions = all_regions
+        shaped_regions = merged_regions
         available_features = [
             "Complete Skin Index & Weighting",
             "8 Detailed Dimension Scores",
-            "8-Region Interactive Facial Mapping",
+            "Interactive 7/8-Zone Facial Mapping",
+            "Gemini Vision + CV Characteristic Findings",
+            "Personalised Skin Consultation (AM/PM/Ingredients/Habits)",
             "All Detailed Concerns (9-Field Insights)",
-            "Structured AM & PM Skincare Routine",
             "Complete Ingredient Intelligence (8 Actives)",
             "30-Day Progressive Skincare Plan",
             "Historical Scan Progress Comparison",
@@ -415,10 +597,10 @@ def run_skin_analysis_pipeline(
         shaped_regions = [
             r.model_copy(
                 update={
-                    "evidence": "Detailed telemetry and localized clinical metrics unlock in Advanced Analysis."
+                    "evidence": "Detailed telemetry and localized visual evidence unlock in Advanced Analysis."
                 }
             )
-            for r in all_regions
+            for r in merged_regions
         ]
         available_features = [
             "Overall Skin Index",
@@ -430,27 +612,22 @@ def run_skin_analysis_pipeline(
         ]
 
     detected_concerns: list[str] = [c.concern_name for c in visible_concerns]
+    if (
+        mean_de00 >= 6.5
+        and pre.quality.lighting_status == "even"
+        and not any("variation" in c.lower() for c in detected_concerns)
+    ):
+        detected_concerns.append("Visible inter-zone tone variation (CIELAB Delta-E telemetry)")
     if not detected_concerns and pre.quality.lighting_status == "uneven":
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
         detected_concerns.append("Uneven capture lighting noted (affects tone consistency)")
 
     ready_count = post["trained_neural_modules_executed"]
     cv_count = post["cv_telemetry_modules_executed"]
 
-<<<<<<< HEAD
-    summary = (
-        f"Image quality passed ({pre.width}x{pre.height}, blur {pre.quality.blur_score:.1f}, "
-        f"BRISQUE {pre.quality.brisque_score}, lighting {pre.quality.lighting_status}). "
-        f"CIELAB telemetry measured ITA {pre.cielab_metrics['ita_angle_deg']}° "
-        f"({pre.cielab_metrics['ita_tone_band']}) and inter-zone Delta-E00 {mean_de00:.2f}. "
-        f"{ready_count} trained neural module(s) executed; {cv_count} deterministic CV telemetry module(s) active; "
-        f"untrained clinical modules await domain dataset training."
-=======
     skin_idx_text = (
         f"Skin Index {skin_index.score}/100 ({skin_index.available_dimensions}/{skin_index.total_dimensions} dimensions verified, confidence {int(skin_index.confidence * 100)}%)."
         if skin_index.available and skin_index.score is not None
         else f"Skin Index withheld ({skin_index.available_dimensions}/{skin_index.total_dimensions} reliable dimensions measured)."
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     )
 
     summary = (
@@ -480,27 +657,51 @@ def run_skin_analysis_pipeline(
         },
     }
 
+    consultation_summary = (
+        gemini_payload.consultation_summary
+        if gemini_payload and gemini_payload.consultation_summary
+        else summary
+    )
+    skin_consultation = SkinConsultation(
+        assessment_summary=consultation_summary,
+        main_visible_concerns=detected_concerns or ["No prominent visual concerns highlighted"],
+        positive_characteristics=positives[:5],
+        morning_routine=routine.morning_steps,
+        evening_routine=routine.evening_steps,
+        recommended_ingredients=[i.name for i in shaped_ingredients if not i.avoid_due_to_sensitivity],
+        cautious_ingredients=cautious_list[:5],
+        practical_habits=habits[:5],
+        professional_guidance_note=(
+            "This assessment provides cosmetic visual insights only and does not diagnose medical conditions. "
+            "If you notice persistent, painful, bleeding, or rapidly worsening skin concerns, please consult a qualified dermatologist."
+        ),
+    )
+
     return {
         "module_outputs": modules,
         "detected_concerns": detected_concerns,
         "confidence_summary": {
             "quality_gate_passed": pre.quality.passed,
+            "quality_status": pre.quality.quality_status,
+            "quality_confidence": pre.quality.quality_confidence,
             "face_detected": pre.face_regions.get("detected", False),
             "landmark_method": pre.quality.landmark_method,
             "white_balance_status": pre.quality.white_balance_status,
-<<<<<<< HEAD
             "mean_inter_zone_delta_e_00": mean_de00,
-=======
             "shadow_status": pre.quality.shadow_status,
             "beauty_filter_detected": pre.quality.beauty_filter_detected,
             "scoring_version": phase1["scoring_version"],
             "overall_confidence": skin_index.confidence,
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
             "trained_neural_modules_executed": ready_count,
             "cv_telemetry_modules_executed": cv_count,
             "total_modules": len(modules),
+            "gemini_vision_active": vision_meta.available,
         },
-        "summary": summary,
+        "summary": (
+            f"{gemini_payload.overall_appearance} ({summary})"
+            if gemini_payload and gemini_payload.overall_appearance
+            else summary
+        ),
         "skin_index": skin_index,
         "dimension_scores": all_dimensions,
         "region_assessments": shaped_regions,
@@ -510,4 +711,8 @@ def run_skin_analysis_pipeline(
         "recommendations": routine,
         "profile_vs_observed": profile_vs_observed,
         "available_features": available_features,
+        "detailed_findings": detailed_findings,
+        "surface_shine_assessment": surface_shine_assessment,
+        "skin_consultation": skin_consultation,
+        "vision_status": vision_meta,
     }

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import is_founder_email
+from app.core.security import has_unlimited_access_email, is_ceo_email, is_founder_email
 from app.db.models import (
     AnalysisHistoryRecord,
     AnalysisImageRecord,
@@ -58,25 +58,58 @@ def seed_model_versions(db: Session) -> None:
     db.commit()
 
 
+FREE_BASIC_ALLOWANCE = 2
+FREE_ADVANCED_ALLOWANCE = 2
+FREE_ALLOWANCE_VERSION = 2
+
+
+def apply_free_allowance_upgrade(user: UserRecord) -> bool:
+    """
+    Idempotently upgrades pre-existing Free Plan users from the legacy 1+1 allowance
+    to 2 Basic + 2 Advanced credits without resetting prior usage or altering paid/unlimited accounts.
+    """
+    current_version = getattr(user, "free_allowance_version", None)
+    if current_version is not None and current_version >= FREE_ALLOWANCE_VERSION:
+        return False
+
+    if not has_unlimited_access_email(user.email) and user.plan == "free":
+        user.basic_credits = min(
+            FREE_BASIC_ALLOWANCE, max(0, int(user.basic_credits)) + 1
+        )
+        user.advanced_credits = min(
+            FREE_ADVANCED_ALLOWANCE, max(0, int(user.advanced_credits)) + 1
+        )
+    user.free_allowance_version = FREE_ALLOWANCE_VERSION
+    return True
+
+
+def migrate_free_plan_credits(db: Session) -> int:
+    """Migrates all existing Free Plan UserRecord rows cleanly to the 2+2 allowance once."""
+    rows = db.scalars(
+        select(UserRecord).where(UserRecord.free_allowance_version < FREE_ALLOWANCE_VERSION)
+    ).all()
+    updated = 0
+    for row in rows:
+        if apply_free_allowance_upgrade(row):
+            updated += 1
+    if updated > 0:
+        db.commit()
+    return updated
+
+
 def sync_user_from_nextjs_store(
     db: Session,
     external_user_id: str,
-<<<<<<< HEAD
+    claims: dict[str, Any] | None = None,
     *,
     email_override: str | None = None,
     email_verified: bool = False,
 ) -> UserRecord:
     """
-    Ensures the authenticated SKINBEAUTY user exists in the PostgreSQL/SQLite `users` table
-    using the exact user identity stored by Next.js `.data/skinbeauty-store.json` or Supabase JWT.
-=======
-    claims: dict[str, Any] | None = None,
-) -> UserRecord:
-    """
-    Ensures the authenticated SKINBEAUTY user exists once in the `users` table.
-    Uses verified Supabase JWT claims + `.data/skinbeauty-store.json` without creating duplicates,
-    preserving existing paid plans/credits, and granting Founder privileges strictly to FOUNDER_EMAIL.
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+    Ensures the authenticated SKINBEAUTY user exists once in the PostgreSQL/SQLite `users` table.
+    Uses verified Supabase claims/identity + `.data/skinbeauty-store.json` without creating
+    duplicates, preserving paid plans/credits, and granting Founder/CEO privileges only to
+    verified matching emails.
     """
     claim_email = ""
     claim_name = ""
@@ -108,47 +141,65 @@ def sync_user_from_nextjs_store(
             pass
 
     email = (
-<<<<<<< HEAD
-        email_override.strip().lower()
-        if email_override
-        else (store_data.get("email") or f"{external_user_id}@local.skinbeauty")
-    )
-    full_name = store_data.get("name") or "SKINBEAUTY Member"
-=======
-        claim_email
+        (email_override.strip().lower() if email_override else "")
+        or claim_email
         or str(store_data.get("email") or "").strip().lower()
         or f"{external_user_id}@local.skinbeauty"
     )
     full_name = claim_name or store_data.get("name") or "SKINBEAUTY Member"
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     concerns = store_data.get("concerns") or {}
-    founder = is_founder_email(email)
-
-    if user is None and email:
-        # Match existing account by verified email so no duplicate user row is created
-        user = db.scalar(select(UserRecord).where(UserRecord.email == email))
-        if user is not None:
-            user.external_user_id = external_user_id
+    verified_identity = bool(email_verified or (isinstance(claims, dict) and claims.get("email_verified") is not False and claims.get("email_confirmed_at") is not False))
+    founder = verified_identity and is_founder_email(email)
+    ceo = verified_identity and is_ceo_email(email)
+    unlimited = founder or ceo
 
     if user is None:
-<<<<<<< HEAD
-        existing_by_email = db.scalar(
-            select(UserRecord).where(UserRecord.email == email)
-        )
-        if existing_by_email is not None:
-            if email_verified:
-                existing_by_email.external_user_id = external_user_id
-                db.commit()
-                db.refresh(existing_by_email)
-                return existing_by_email
-            # Never let an unverified account collide with or hijack an existing user's email
-            email = f"{external_user_id}@unverified.skinbeauty"
+        if email:
+            existing_by_email = db.scalar(
+                select(UserRecord).where(UserRecord.email == email)
+            )
+            if existing_by_email is not None:
+                if verified_identity:
+                    existing_by_email.external_user_id = external_user_id
+                    apply_free_allowance_upgrade(existing_by_email)
+                    if founder and existing_by_email.plan != "founder":
+                        existing_by_email.plan = "founder"
+                        existing_by_email.basic_credits = 999999
+                        existing_by_email.advanced_credits = 999999
+                    elif ceo and existing_by_email.plan != "premium":
+                        existing_by_email.plan = "premium"
+                        existing_by_email.basic_credits = 999999
+                        existing_by_email.advanced_credits = 999999
+                    db.commit()
+                    db.refresh(existing_by_email)
+                    return existing_by_email
+                # Never let an unverified account collide with or hijack an existing user's email
+                email = f"{external_user_id}@unverified.skinbeauty"
+                founder = False
+                ceo = False
+                unlimited = False
 
-=======
-        resolved_plan = "founder" if founder else (store_data.get("plan") or "free")
-        default_basic = 999999 if founder else int(store_data.get("basicCredits", 1))
-        default_adv = 999999 if founder else int(store_data.get("advancedCredits", 1))
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+        resolved_plan = (
+            "founder"
+            if founder
+            else ("premium" if ceo else (store_data.get("plan") or "free"))
+        )
+        store_version = int(store_data.get("freeAllowanceVersion", 1))
+        if unlimited:
+            default_basic = 999999
+            default_adv = 999999
+        elif store_data and resolved_plan == "free" and store_version < FREE_ALLOWANCE_VERSION:
+            default_basic = min(
+                FREE_BASIC_ALLOWANCE,
+                max(0, int(store_data.get("basicCredits", 1))) + 1,
+            )
+            default_adv = min(
+                FREE_ADVANCED_ALLOWANCE,
+                max(0, int(store_data.get("advancedCredits", 1))) + 1,
+            )
+        else:
+            default_basic = int(store_data.get("basicCredits", FREE_BASIC_ALLOWANCE))
+            default_adv = int(store_data.get("advancedCredits", FREE_ADVANCED_ALLOWANCE))
         user = UserRecord(
             external_user_id=external_user_id,
             email=email,
@@ -156,6 +207,7 @@ def sync_user_from_nextjs_store(
             plan=resolved_plan,
             basic_credits=default_basic,
             advanced_credits=default_adv,
+            free_allowance_version=FREE_ALLOWANCE_VERSION,
             skin_type=concerns.get("skinType"),
             hair_type=concerns.get("hairType"),
             primary_goal=concerns.get("primaryGoal"),
@@ -165,59 +217,62 @@ def sync_user_from_nextjs_store(
         db.commit()
         db.refresh(user)
     else:
-<<<<<<< HEAD
-        if store_data or email_override:
-            if email != user.email:
-                conflict = db.scalar(
-                    select(UserRecord).where(
-                        UserRecord.email == email,
-                        UserRecord.id != user.id,
-                    )
-                )
-                if conflict is None:
-                    user.email = email
-            if store_data:
-                user.full_name = full_name
-=======
-        dirty = False
+        dirty = apply_free_allowance_upgrade(user)
         if email and user.email != email:
-            user.email = email
-            dirty = True
+            conflict = db.scalar(
+                select(UserRecord).where(
+                    UserRecord.email == email,
+                    UserRecord.id != user.id,
+                )
+            )
+            if conflict is None:
+                user.email = email
+                dirty = True
         if full_name and user.full_name != full_name:
             user.full_name = full_name
             dirty = True
-        if founder and user.plan != "founder":
+        if founder and (
+            user.plan != "founder"
+            or user.basic_credits < 999999
+            or user.advanced_credits < 999999
+        ):
             user.plan = "founder"
             user.basic_credits = 999999
             user.advanced_credits = 999999
             dirty = True
+        elif ceo and (
+            user.plan != "premium"
+            or user.basic_credits < 999999
+            or user.advanced_credits < 999999
+        ):
+            user.plan = "premium"
+            user.basic_credits = 999999
+            user.advanced_credits = 999999
+            dirty = True
         elif store_data:
+            store_version = int(store_data.get("freeAllowanceVersion", 1))
             if store_data.get("plan") and store_data.get("plan") != "free":
                 user.plan = store_data["plan"]
                 dirty = True
-            if "basicCredits" in store_data:
-                user.basic_credits = int(store_data["basicCredits"])
-                dirty = True
-            if "advancedCredits" in store_data:
-                user.advanced_credits = int(store_data["advancedCredits"])
-                dirty = True
+            if store_version >= FREE_ALLOWANCE_VERSION or user.plan != "free":
+                if "basicCredits" in store_data:
+                    user.basic_credits = int(store_data["basicCredits"])
+                    dirty = True
+                if "advancedCredits" in store_data:
+                    user.advanced_credits = int(store_data["advancedCredits"])
+                    dirty = True
             if concerns:
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
                 user.skin_type = concerns.get("skinType") or user.skin_type
                 user.hair_type = concerns.get("hairType") or user.hair_type
                 user.primary_goal = concerns.get("primaryGoal") or user.primary_goal
                 user.concern_notes = concerns.get("notes") or user.concern_notes
-<<<<<<< HEAD
-=======
                 dirty = True
         if dirty:
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
             db.commit()
             db.refresh(user)
     return user
 
 
-<<<<<<< HEAD
 def check_user_credit_or_bypass(
     user: UserRecord,
     *,
@@ -226,7 +281,7 @@ def check_user_credit_or_bypass(
 ) -> tuple[bool, int | None]:
     """
     Checks whether the user can execute the requested analysis tier.
-    Verified founder accounts bypass credit & subscription checks completely.
+    Verified Founder and CEO accounts bypass credit & subscription checks completely.
     Normal accounts follow `basic_credits` and `advanced_credits` quotas.
     """
     if is_founder:
@@ -244,16 +299,18 @@ def deduct_user_credit_if_needed(
 ) -> dict[str, Any]:
     """
     Deducts 1 tier credit for normal accounts after successful analysis.
-    Never deducts credits for a verified founder account.
+    Never deducts credits for verified Founder or CEO accounts.
     """
     if is_founder:
+        is_ceo = is_ceo_email(user.email)
         return {
-            "founder_access": True,
+            "founder_access": not is_ceo,
+            "ceo_access": is_ceo,
             "unlimited": True,
             "credits_deducted": 0,
             "basic_credits": "unlimited",
             "advanced_credits": "unlimited",
-            "plan": "founder",
+            "plan": "premium" if is_ceo else "founder",
         }
 
     if tier == "advanced":
@@ -264,18 +321,20 @@ def deduct_user_credit_if_needed(
     db.refresh(user)
     return {
         "founder_access": False,
+        "ceo_access": False,
         "unlimited": False,
         "credits_deducted": 1,
         "basic_credits": int(user.basic_credits),
         "advanced_credits": int(user.advanced_credits),
         "plan": user.plan,
     }
-=======
+
+
 def ensure_and_consume_credit(
     db: Session, *, user: UserRecord, tier: str, deduct: bool = False
 ) -> tuple[bool, int]:
-    """Checks credit eligibility; Founder bypasses limits and deductions."""
-    if is_founder_email(user.email):
+    """Checks credit eligibility; Founder and CEO accounts bypass limits and deductions."""
+    if has_unlimited_access_email(user.email):
         return True, 999999
     current = user.advanced_credits if tier == "advanced" else user.basic_credits
     if current <= 0:
@@ -290,7 +349,6 @@ def ensure_and_consume_credit(
         db.commit()
         db.refresh(user)
     return True, current
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
 
 def record_user_consent(
@@ -378,10 +436,12 @@ def build_skin_progress_comparison(
     current_skin_index: dict[str, Any] | None,
     current_dimensions: list[dict[str, Any]],
     current_quality: dict[str, Any],
+    current_concerns: list[str] | None = None,
+    current_regions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """
-    Objective 9: Compares the current scan against the user's most recent previous skin scan.
-    Explicitly flags capture condition mismatches so lighting/blur changes are not mistaken for progress.
+    Objective 9 & Upgrade Section 9: Compares the current scan against the user's most recent previous skin scan.
+    Explicitly flags capture condition mismatches so lighting/blur/angle changes are not mistaken for clinical improvement.
     """
     prev = db.scalar(
         select(SkinAnalysisRecord)
@@ -430,9 +490,9 @@ def build_skin_progress_comparison(
 
     comparable = len(warnings) == 0
     warning_text = (
-        "Capture conditions differed (" + ", ".join(warnings) + "); visual deltas may reflect environment rather than skin change, and cannot attribute results to a single product."
+        "Capture conditions differed (" + ", ".join(warnings) + "); visual deltas may reflect lighting, camera quality, angle, or image conditions rather than skin change, and do not show clinical improvement."
         if warnings
-        else "Capture conditions matched cleanly. Visual trends are informational and do not prove specific product causality."
+        else "Capture conditions matched cleanly. Remember changes in lighting, camera angle, and distance can still affect cosmetic comparisons."
     )
 
     dim_deltas: list[dict[str, Any]] = []
@@ -451,6 +511,46 @@ def build_skin_progress_comparison(
             }
         )
 
+    # Concern changes & regional changes
+    prev_conc_set = set(prev.detected_concerns or [])
+    curr_conc_set = set(current_concerns or [])
+    concern_changes: list[str] = []
+    for c in sorted(curr_conc_set - prev_conc_set):
+        concern_changes.append(f"Newly noted: {c}")
+    for c in sorted(prev_conc_set - curr_conc_set):
+        concern_changes.append(f"No longer prominent in this frame: {c}")
+
+    region_changes: list[str] = []
+    prev_regs = {
+        r.get("region_id"): r
+        for r in (prev_phase1.get("region_assessments") or [])
+        if isinstance(r, dict) and r.get("region_id")
+    }
+    for r in current_regions or []:
+        rid = r.get("region_id")
+        pr = prev_regs.get(rid)
+        if not pr or not r.get("visible") or not pr.get("visible"):
+            continue
+        if r.get("score") is not None and pr.get("score") is not None:
+            diff = round(float(r["score"]) - float(pr["score"]), 1)
+            if abs(diff) >= 4.0:
+                sign = "+" if diff > 0 else ""
+                region_changes.append(f"{r.get('label', rid)}: {sign}{diff} pts vs previous capture")
+
+    routine_suggestions: list[str] = []
+    if not comparable:
+        routine_suggestions.append(
+            "Re-capture in consistent window daylight before modifying active treatments based on visual score shifts."
+        )
+    elif any("shine" in c.lower() or "blemish" in c.lower() for c in (curr_conc_set - prev_conc_set)):
+        routine_suggestions.append(
+            "New T-zone shine/congestion noted: consider lightweight non-comedogenic hydration and gentle BHA 1-2x/week if tolerated."
+        )
+    elif any("dry" in c.lower() or "flak" in c.lower() for c in (curr_conc_set - prev_conc_set)):
+        routine_suggestions.append(
+            "New dryness cues observed: prioritize ceramide moisturizer and pause exfoliating actives temporarily."
+        )
+
     return {
         "previous_analysis_id": prev.id,
         "previous_created_at": prev.created_at.isoformat(),
@@ -460,6 +560,100 @@ def build_skin_progress_comparison(
         "comparable_conditions": comparable,
         "comparability_warning": warning_text,
         "dimension_deltas": dim_deltas,
+        "concern_changes": concern_changes[:5],
+        "region_changes": region_changes[:5],
+        "routine_adjustment_suggestions": routine_suggestions[:3],
+    }
+
+
+def build_hair_progress_comparison(
+    db: Session,
+    *,
+    user_id: str,
+    capture_mode: str,
+    current_overall_score: float | None,
+    current_hair_scores: list[dict[str, Any]],
+    current_quality: dict[str, Any],
+    current_concerns: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Compares compatible previous HairAnalysisRecord rows (matching capture_mode preferred)."""
+    prev = db.scalar(
+        select(HairAnalysisRecord)
+        .where(
+            HairAnalysisRecord.user_id == user_id,
+            HairAnalysisRecord.capture_mode == capture_mode,
+        )
+        .order_by(HairAnalysisRecord.created_at.desc())
+    )
+    if prev is None:
+        return None
+
+    prev_report = (
+        prev.module_outputs.get("hair_report")
+        if isinstance(prev.module_outputs, dict)
+        else None
+    ) or {}
+    prev_overall = prev_report.get("overall_hair_score")
+    delta = (
+        round(float(current_overall_score) - float(prev_overall), 1)
+        if prev_overall is not None and current_overall_score is not None
+        else None
+    )
+
+    prev_q = prev.quality_metrics or {}
+    warnings: list[str] = []
+    if prev_q.get("lighting_status") != current_quality.get("lighting_status"):
+        warnings.append(f"lighting changed ({prev_q.get('lighting_status')} -> {current_quality.get('lighting_status')})")
+    if prev_q.get("blur_status") != current_quality.get("blur_status"):
+        warnings.append(f"sharpness changed ({prev_q.get('blur_status')} -> {current_quality.get('blur_status')})")
+
+    prev_scores_map = {
+        s.get("metric_id"): s
+        for s in (prev_report.get("hair_scores") or [])
+        if isinstance(s, dict) and s.get("metric_id")
+    }
+    dim_deltas: list[dict[str, Any]] = []
+    for s in current_hair_scores:
+        mid = s.get("metric_id")
+        if mid == "overall_hair_appearance":
+            continue
+        ps_item = prev_scores_map.get(mid) or {}
+        ps = ps_item.get("score") if ps_item.get("available") else None
+        cs = s.get("score") if s.get("available") else None
+        dim_deltas.append(
+            {
+                "dimension_id": mid,
+                "label": s.get("label", mid),
+                "previous_score": ps,
+                "current_score": cs,
+                "delta": round(float(cs) - float(ps), 1) if ps is not None and cs is not None else None,
+            }
+        )
+
+    prev_conc = set(prev.detected_concerns or [])
+    curr_conc = set(current_concerns or [])
+    concern_changes = [f"Newly noted: {c}" for c in sorted(curr_conc - prev_conc)][:3] + [
+        f"Resolved vs prior frame: {c}" for c in sorted(prev_conc - curr_conc)
+    ][:3]
+
+    return {
+        "previous_analysis_id": prev.id,
+        "previous_created_at": prev.created_at.isoformat(),
+        "previous_skin_index": prev_overall,
+        "current_skin_index": current_overall_score,
+        "skin_index_delta": delta,
+        "comparable_conditions": len(warnings) == 0,
+        "comparability_warning": (
+            f"Compatible {capture_mode.replace('_', ' ')} capture; note lighting, hair parting, styling products, and distance can affect cosmetic appearance comparisons."
+            if not warnings
+            else f"Capture conditions differed ({', '.join(warnings)}); avoid attributing visual differences solely to products."
+        ),
+        "dimension_deltas": dim_deltas,
+        "concern_changes": concern_changes,
+        "region_changes": [],
+        "routine_adjustment_suggestions": [
+            "Keep parting line and daylight direction identical across monthly hair/scalp check-ins."
+        ],
     }
 
 
@@ -544,14 +738,19 @@ def save_hair_analysis_record(
     confidence_summary: dict[str, Any],
     summary: str,
     routine: RoutinePlan,
+    hair_report: dict[str, Any] | None = None,
 ) -> tuple[HairAnalysisRecord, RecommendationRecord, AnalysisHistoryRecord]:
+    stored_modules: dict[str, Any] = {"modules": module_outputs}
+    if hair_report is not None:
+        stored_modules["hair_report"] = hair_report
+
     hair_rec = HairAnalysisRecord(
         user_id=user_id,
         image_id=image_id,
         tier=tier,
         capture_mode=capture_mode,
         quality_metrics=quality_metrics,
-        module_outputs={"modules": module_outputs},
+        module_outputs=stored_modules,
         detected_concerns=detected_concerns,
         confidence_summary=confidence_summary,
         density_allowed=density_allowed,
@@ -645,6 +844,10 @@ def get_owned_analysis_detail(
             "profile_vs_observed": phase1.get("profile_vs_observed", {}),
             "progress_comparison": phase1.get("progress_comparison"),
             "available_features": phase1.get("available_features", []),
+            "detailed_findings": phase1.get("detailed_findings", []),
+            "surface_shine_assessment": phase1.get("surface_shine_assessment"),
+            "skin_consultation": phase1.get("skin_consultation"),
+            "vision_status": phase1.get("vision_status", {}),
             "recommendations": {
                 "morning_routine": rec.morning_routine if rec else [],
                 "evening_routine": rec.evening_routine if rec else [],
@@ -671,6 +874,11 @@ def get_owned_analysis_detail(
                 RecommendationRecord.user_id == user_id,
             )
         )
+        hair_report = (
+            hair.module_outputs.get("hair_report")
+            if isinstance(hair.module_outputs, dict)
+            else None
+        ) or {}
         return {
             "id": hair.id,
             "domain": "hair",
@@ -683,6 +891,13 @@ def get_owned_analysis_detail(
             "detected_concerns": hair.detected_concerns,
             "confidence_summary": hair.confidence_summary,
             "summary": hair.summary,
+            "hair_scores": hair_report.get("hair_scores", []),
+            "overall_hair_score": hair_report.get("overall_hair_score"),
+            "hair_scoring_version": hair_report.get("hair_scoring_version", "hair-index-v1.0.0"),
+            "detailed_findings": hair_report.get("detailed_findings", []),
+            "hair_consultation": hair_report.get("hair_consultation"),
+            "progress_comparison": hair_report.get("progress_comparison"),
+            "vision_status": hair_report.get("vision_status", {}),
             "recommendations": {
                 "morning_routine": rec.morning_routine if rec else [],
                 "evening_routine": rec.evening_routine if rec else [],

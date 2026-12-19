@@ -51,12 +51,15 @@ function buildPersonalizedContext(
       "USER SESSION: Guest visitor (not signed in).",
       "- You have NO access to any personal profile or skin/hair analysis history.",
       "- Provide helpful general beauty, skincare, haircare, and platform guidance.",
-      "- If the guest asks to explain their personal skin or hair analysis results, politely let them know they are browsing as a guest with no stored analysis yet, and invite them to sign in (/signin) or create a free account (/signup) to get 1 Basic & 1 Advanced AI analysis.",
+      "- If the guest asks to explain their personal skin or hair analysis results, politely let them know they are browsing as a guest with no stored analysis yet, and invite them to sign in (/signin) or create a free account (/signup) to get 2 Basic & 2 Advanced AI analyses (4 total).",
     ].join("\n");
   }
 
+  const creditSummary = user.unlimitedAccess
+    ? "Unlimited Basic & Premium Skin + Hair Analysis"
+    : `${user.basicCredits} Basic, ${user.advancedCredits} Advanced`;
   const profileLines = [
-    `USER SESSION: Authenticated user "${user.name}" (Plan: ${user.plan}, Remaining Credits: ${user.basicCredits} Basic, ${user.advancedCredits} Advanced).`,
+    `USER SESSION: Authenticated user "${user.name}" (Plan: ${user.plan}, Remaining Credits: ${creditSummary}).`,
     user.concerns
       ? `Saved Skin & Hair Profile: Primary Goal="${user.concerns.primaryGoal}", Skin Type="${user.concerns.skinType}", Hair/Scalp Type="${user.concerns.hairType}"${user.concerns.notes ? `, Notes="${user.concerns.notes}"` : ""}.`
       : "Saved Skin & Hair Profile: Not filled out yet (user can set this under Profile inside /ai-analysis/dashboard).",
@@ -115,7 +118,7 @@ function buildSystemInstruction(
     "- Explaining the user's real completed AI Skin Analysis or Hair Analysis results when signed in.",
     "- Helping users navigate the website:",
     "  * Skin Analysis & Hair Analysis workspace: /ai-analysis/dashboard (switch between Skin Analysis & Hair Analysis; or homepage /#skin section, plus /ai-analysis guide).",
-    `  * Subscription Tiers (/ #pricing): ${planSummary}. Free plan includes 1 Basic & 1 Advanced AI analysis. Payment checkout is launching soon.`,
+    `  * Subscription Tiers (/ #pricing): ${planSummary}. Free plan includes 2 Basic & 2 Advanced AI analyses (4 total) with separate tracking. Payment checkout is launching soon.`,
     "  * Personal Care Space (/#space), Daily Rituals (/#rituals), Products (/#products — coming soon), Certified Aesthetician Consultancy ₹129 (/#consult).",
     "",
     "STRICT SAFETY & HONESTY RULES:",

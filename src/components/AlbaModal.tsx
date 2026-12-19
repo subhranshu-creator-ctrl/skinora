@@ -18,19 +18,31 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const [isFounderUser, setIsFounderUser] = useState(false);
+  const [isCeoUser, setIsCeoUser] = useState(false);
 
   useEffect(() => {
     if (dialog?.type !== "plan") return;
     let active = true;
     fetch("/api/auth/me", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { authenticated?: boolean; user?: { isFounder?: boolean } } | null) => {
-        if (active) {
-          setIsFounderUser(Boolean(payload?.authenticated && payload?.user?.isFounder));
+      .then(
+        (
+          payload: {
+            authenticated?: boolean;
+            user?: { isFounder?: boolean; isCeo?: boolean };
+          } | null
+        ) => {
+          if (active) {
+            setIsFounderUser(Boolean(payload?.authenticated && payload?.user?.isFounder));
+            setIsCeoUser(Boolean(payload?.authenticated && payload?.user?.isCeo));
+          }
         }
-      })
+      )
       .catch(() => {
-        if (active) setIsFounderUser(false);
+        if (active) {
+          setIsFounderUser(false);
+          setIsCeoUser(false);
+        }
       });
     return () => {
       active = false;
@@ -155,6 +167,10 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               <div className="rounded-lg border border-[#C5A47A] bg-[#F7F1E6] px-4 py-3 text-body-md text-[#5C4932]">
                 <span className="font-semibold">Founder Access Active</span> — All Basic &amp; Premium Skin and Hair features are unlocked free for testing with no subscription payment or credit deduction.
               </div>
+            ) : isCeoUser ? (
+              <div className="rounded-lg border border-[#C5A47A] bg-[#F7F1E6] px-4 py-3 text-body-md text-[#5C4932]">
+                <span className="font-semibold">Premium Membership Active</span> — Unlimited Basic &amp; Premium Skin Analysis, Hair Analysis, Consultancy Reports, and all Premium features are unlocked with no subscription payment or credit deductions.
+              </div>
             ) : (
               <p className="font-body text-body-md text-on-surface text-pretty">
                 Subscription launching soon. Payment processing is not available
@@ -183,11 +199,17 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
             <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
               <Link
-                href={isFounderUser ? "/ai-analysis/dashboard" : "/ai-analysis"}
+                href={isFounderUser || isCeoUser ? "/ai-analysis/dashboard" : "/ai-analysis"}
                 onClick={handleClose}
                 className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <span>{isFounderUser ? "Open Founder Dashboard" : "Explore AI Analysis"}</span>
+                <span>
+                  {isFounderUser
+                    ? "Open Founder Dashboard"
+                    : isCeoUser
+                      ? "Open Premium Dashboard"
+                      : "Explore AI Analysis"}
+                </span>
                 <ArrowForwardIcon className="h-4 w-4" />
               </Link>
               <button

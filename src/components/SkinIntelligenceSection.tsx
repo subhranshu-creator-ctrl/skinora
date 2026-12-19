@@ -173,7 +173,7 @@ export function SkinIntelligenceSection() {
                 Clear, well-lit, unfiltered photos allow more accurate visible analysis.
               </p>
               <p className="font-label text-mono-xs text-[#777267]">
-                Free plan includes 1 Basic &amp; 1 Advanced analysis · Visual assessment only, not a medical diagnosis.
+                Free plan includes 2 Basic &amp; 2 Advanced AI analyses (4 total) · Visual assessment only, not a medical diagnosis.
               </p>
             </ScrollRevealBlock>
           </div>

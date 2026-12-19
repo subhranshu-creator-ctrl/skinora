@@ -10,23 +10,31 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-<<<<<<< HEAD
 import httpx
-=======
 import jwt
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 from fastapi import Depends, HTTPException, Request, status
 
 from app.core.config import settings
 
 SESSION_COOKIE_NAME = "skinbeauty_session"
 FOUNDER_EMAIL = "jenakanhucharan20@gmail.com"
+CEO_EMAIL = "skinbeauty.support@gmail.com"
 
 
 def is_founder_email(email: str | None) -> bool:
     if not isinstance(email, str):
         return False
     return email.strip().lower() == FOUNDER_EMAIL
+
+
+def is_ceo_email(email: str | None) -> bool:
+    if not isinstance(email, str):
+        return False
+    return email.strip().lower() == CEO_EMAIL
+
+
+def has_unlimited_access_email(email: str | None) -> bool:
+    return is_founder_email(email) or is_ceo_email(email)
 
 # Simple sliding-window in-memory rate limiter per client key
 _rate_window: dict[str, deque[float]] = defaultdict(deque)
@@ -243,38 +251,13 @@ def enforce_rate_limit(request: Request, key_suffix: str = "") -> None:
     q.append(now)
 
 
-<<<<<<< HEAD
 def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
     """
-    Extracts and verifies either:
-    1. A Supabase Bearer JWT verified via Supabase Auth `/auth/v1/user` (with `email_verified`), OR
-    2. An HMAC-signed `skinbeauty_session` cookie / `x-skinbeauty-session` token.
-    """
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.lower().startswith("bearer "):
-        bearer_token = auth_header[7:].strip()
-        if bearer_token.count(".") == 2:
-            supa_identity = verify_supabase_access_token(bearer_token)
-            if supa_identity is not None:
-                return supa_identity
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired Supabase session token.",
-            )
-        uid = verify_session_token(bearer_token)
-        if uid:
-            return AuthenticatedIdentity(external_user_id=uid, auth_provider="session_cookie")
-
-    cookie_or_header = request.cookies.get(SESSION_COOKIE_NAME) or request.headers.get(
-        "x-skinbeauty-session"
-    )
-    uid = verify_session_token(cookie_or_header)
-=======
-def extract_session_user_id(request: Request) -> str:
-    """
     Strictly verifies authentication:
-    1. Prefers Supabase JWT bearer token (`Authorization: Bearer <jwt>` or `x-supabase-access-token`).
-    2. Falls back to signed HMAC `skinbeauty_session` cookie only when no Bearer JWT is sent.
+    1. Supabase JWT Bearer token (`Authorization: Bearer <jwt>` or `x-supabase-access-token`),
+       verified either cryptographically via `verify_supabase_jwt` (PyJWT/JWKS) or via
+       Supabase Auth `/auth/v1/user` (`verify_supabase_access_token`).
+    2. HMAC-signed `skinbeauty_session` cookie / `x-skinbeauty-session` token (dev fallback).
     Never trusts arbitrary unsigned tokens or client-supplied user IDs.
     """
     auth_header = request.headers.get("authorization", "")
@@ -285,20 +268,40 @@ def extract_session_user_id(request: Request) -> str:
     jwt_candidate = bearer_token or supa_header_token
 
     if jwt_candidate:
-        claims = verify_supabase_jwt(jwt_candidate)
-        if not claims:
+        if jwt_candidate.count(".") == 2:
+            claims = verify_supabase_jwt(jwt_candidate)
+            if claims is not None:
+                request.state.auth_claims = claims
+                raw_email = claims.get("email")
+                email_str = raw_email.strip().lower() if isinstance(raw_email, str) and raw_email.strip() else None
+                email_verified = bool(
+                    claims.get("email_verified") is not False
+                    and claims.get("email_confirmed_at") is not False
+                )
+                return AuthenticatedIdentity(
+                    external_user_id=str(claims["sub"]),
+                    email=email_str,
+                    email_verified=email_verified,
+                    auth_provider="supabase",
+                )
+
+            supa_identity = verify_supabase_access_token(jwt_candidate)
+            if supa_identity is not None:
+                return supa_identity
+
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired Supabase authentication token.",
             )
-        request.state.auth_claims = claims
-        return str(claims["sub"])
+
+        uid = verify_session_token(jwt_candidate)
+        if uid:
+            return AuthenticatedIdentity(external_user_id=uid, auth_provider="session_cookie")
 
     legacy_token = request.headers.get("x-skinbeauty-session") or request.cookies.get(
         SESSION_COOKIE_NAME
     )
     uid = verify_session_token(legacy_token)
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     if not uid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

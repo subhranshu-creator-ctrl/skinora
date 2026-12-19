@@ -51,6 +51,11 @@ class ImageQualityReport(BaseModel):
     beauty_filter_detected: bool = False
     beauty_filter_confidence: float | None = None
     face_positioning_issue: str | None = None
+    quality_status: Literal["Good", "Acceptable", "Poor"] = "Acceptable"
+    quality_confidence: float = 0.0
+    suitable_for_skin: bool = False
+    suitable_for_hair: bool = False
+    quality_observations: list[str] = Field(default_factory=list)
     failure_reasons: list[str] = Field(default_factory=list)
     guidance: list[str] = Field(default_factory=list)
 
@@ -157,10 +162,16 @@ class SkinProgressComparison(BaseModel):
     comparable_conditions: bool
     comparability_warning: str | None = None
     dimension_deltas: list[ProgressDimensionDelta] = Field(default_factory=list)
+    concern_changes: list[str] = Field(default_factory=list)
+    region_changes: list[str] = Field(default_factory=list)
+    routine_adjustment_suggestions: list[str] = Field(default_factory=list)
 
 
 class SkinProfileContext(BaseModel):
+    age_range: str | None = None
     skin_type: str | None = None
+    hair_type: str | None = None
+    hair_goals: str | None = None
     sensitivity: str | None = None
     primary_goal: str | None = None
     secondary_goals: list[str] = Field(default_factory=list)
@@ -168,6 +179,61 @@ class SkinProfileContext(BaseModel):
     current_products: str | None = None
     ingredient_sensitivities: list[str] = Field(default_factory=list)
     product_reactions: str | None = None
+
+
+class VisionCharacteristicFinding(BaseModel):
+    characteristic_id: str
+    label: str
+    status: Literal["observed", "estimated", "not_enough_image_information"]
+    assessment: str
+    confidence: Literal["high", "moderate", "low", "unavailable"]
+    confidence_score: float | None = None
+    supporting_evidence: str
+
+
+class HairAssessmentScore(BaseModel):
+    metric_id: str
+    label: str
+    score: float | None = None
+    available: bool
+    confidence: float
+    status_label: str
+    explanation: str
+    supporting_observations: str
+    unavailable_reason: str | None = None
+
+
+class SkinConsultation(BaseModel):
+    assessment_summary: str
+    main_visible_concerns: list[str] = Field(default_factory=list)
+    positive_characteristics: list[str] = Field(default_factory=list)
+    morning_routine: list[RoutineStepDetail] = Field(default_factory=list)
+    evening_routine: list[RoutineStepDetail] = Field(default_factory=list)
+    recommended_ingredients: list[str] = Field(default_factory=list)
+    cautious_ingredients: list[str] = Field(default_factory=list)
+    practical_habits: list[str] = Field(default_factory=list)
+    professional_guidance_note: str
+
+
+class HairConsultation(BaseModel):
+    assessment_summary: str
+    main_visible_concerns: list[str] = Field(default_factory=list)
+    positive_characteristics: list[str] = Field(default_factory=list)
+    daily_care_suggestions: list[str] = Field(default_factory=list)
+    washing_guidance: list[str] = Field(default_factory=list)
+    scalp_care_suggestions: list[str] = Field(default_factory=list)
+    recommended_ingredient_categories: list[str] = Field(default_factory=list)
+    cautious_ingredients_or_habits: list[str] = Field(default_factory=list)
+    practical_habits: list[str] = Field(default_factory=list)
+    capture_mode_note: str
+    professional_guidance_note: str
+
+
+class GeminiVisionMeta(BaseModel):
+    available: bool = False
+    model_used: str | None = None
+    status: Literal["success", "unconfigured", "api_error", "malformed_response", "timeout"] = "unconfigured"
+    notice: str = ""
 
 
 class ModuleAnalysisOutput(BaseModel):
@@ -188,14 +254,11 @@ class RoutinePlan(BaseModel):
     weekly_routine: list[str] = Field(default_factory=list)
     type_specific: list[str] = Field(default_factory=list)
     concern_specific: list[str] = Field(default_factory=list)
-<<<<<<< HEAD
     matched_ingredients: list[dict[str, Any]] = Field(default_factory=list)
     matched_products: list[dict[str, Any]] = Field(default_factory=list)
     llm_explanation: str | None = None
-=======
     morning_steps: list[RoutineStepDetail] = Field(default_factory=list)
     evening_steps: list[RoutineStepDetail] = Field(default_factory=list)
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     disclaimer: str
 
 
@@ -256,6 +319,10 @@ class SkinAnalyzeResponse(BaseModel):
     profile_vs_observed: dict[str, Any] = Field(default_factory=dict)
     progress_comparison: SkinProgressComparison | None = None
     available_features: list[str] = Field(default_factory=list)
+    detailed_findings: list[VisionCharacteristicFinding] = Field(default_factory=list)
+    surface_shine_assessment: dict[str, Any] | None = None
+    skin_consultation: SkinConsultation | None = None
+    vision_status: GeminiVisionMeta = Field(default_factory=GeminiVisionMeta)
 
 
 class HairAnalyzeResponse(BaseModel):
@@ -276,6 +343,13 @@ class HairAnalyzeResponse(BaseModel):
     summary: str
     upload_guidelines: dict[str, list[str]]
     recommendations: RoutinePlan
+    hair_scores: list[HairAssessmentScore] = Field(default_factory=list)
+    overall_hair_score: float | None = None
+    hair_scoring_version: str = "hair-index-v1.0.0"
+    detailed_findings: list[VisionCharacteristicFinding] = Field(default_factory=list)
+    hair_consultation: HairConsultation | None = None
+    progress_comparison: SkinProgressComparison | None = None
+    vision_status: GeminiVisionMeta = Field(default_factory=GeminiVisionMeta)
 
 
 class HistoryItem(BaseModel):

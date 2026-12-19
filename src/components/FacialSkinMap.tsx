@@ -13,6 +13,23 @@ export interface FacialRegionData {
   evidence: string;
   suggested_care: string;
   unavailable_reason?: string | null;
+  basis?: "observed" | "estimated" | "not_enough_image_information";
+  detected_concerns?: string[];
+}
+
+function confidenceBandLabel(conf: number): string {
+  if (conf >= 0.78) return "High confidence";
+  if (conf >= 0.55) return "Moderate confidence";
+  if (conf > 0) return "Low confidence";
+  return "Unavailable";
+}
+
+function inferRegionBasis(region: FacialRegionData): "Observed" | "Estimated" | "Not enough image information" {
+  if (!region.visible) return "Not enough image information";
+  if (region.basis === "observed") return "Observed";
+  if (region.basis === "not_enough_image_information") return "Not enough image information";
+  if (region.evidence?.toLowerCase().includes("gemini vision")) return "Observed";
+  return "Estimated";
 }
 
 interface FacialSkinMapProps {
@@ -140,7 +157,9 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
                   fill={color}
                   stroke="#FAF8F4"
                   strokeWidth="1.8"
-                />
+                >
+                  <title>{region.label}</title>
+                </circle>
               </g>
             );
           })}
@@ -159,11 +178,11 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
             <span className="w-2.5 h-2.5 rounded-full bg-[#934D43]" />
             Elevated
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#ACA69C]" />
-            Unavailable
-          </span>
-        </div>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#ACA69C]" />
+              Not enough image info
+            </span>
+          </div>
       </div>
 
       {/* Zone Selector Grid + Detailed Inspector */}
@@ -190,7 +209,7 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
                     isSelected ? "text-[#D8C2A0]" : "text-on-surface-variant"
                   }`}
                 >
-                  {reg.visible && reg.score !== null ? `${reg.score}/100` : "Unavailable"}
+                  {reg.visible && reg.score !== null ? `${reg.score}/100` : "Not enough info"}
                 </span>
               </button>
             );
@@ -209,6 +228,9 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-[#C5A477]/55 bg-surface px-2.5 py-1 font-label text-[10px] uppercase text-[#7A6448]">
+                {inferRegionBasis(active)}
+              </span>
               <span
                 className={`rounded-full border px-3 py-1 font-label text-[10px] uppercase ${badgeTone(
                   active.concern_prominence
@@ -216,11 +238,11 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
               >
                 {active.visible
                   ? `${active.concern_prominence} prominence`
-                  : "Unavailable"}
+                  : "Not enough image info"}
               </span>
               {active.visible && active.score !== null && (
                 <span className="rounded-full bg-[#292721] text-[#F5F1E8] px-3 py-1 font-label text-[10.5px] tabular-nums">
-                  Score {active.score}/100 · Conf {Math.round(active.confidence * 100)}%
+                  Score {active.score}/100 · {confidenceBandLabel(active.confidence)} ({Math.round(active.confidence * 100)}%)
                 </span>
               )}
             </div>
@@ -228,10 +250,23 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
 
           {!active.visible ? (
             <p className="font-body text-body-md text-[#8E2A2A]">
-              Findings withheld: {active.unavailable_reason || "Region is insufficiently visible, blurred, or obscured by shadows."}
+              Not enough image information: {active.unavailable_reason || "Region is insufficiently visible, blurred, or obscured by shadows."}
             </p>
           ) : (
             <>
+              {active.detected_concerns && active.detected_concerns.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {active.detected_concerns.map((concern) => (
+                    <span
+                      key={concern}
+                      className="rounded-full bg-[#EDE5D8]/80 border border-[#C5A477]/50 px-2.5 py-0.5 font-body text-[12px] text-on-surface"
+                    >
+                      {concern}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-col gap-1.5">
                 <span className="font-label text-mono-xs uppercase text-[#7A6448]">
                   Detected Observations

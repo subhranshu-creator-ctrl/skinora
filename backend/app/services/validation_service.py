@@ -103,8 +103,13 @@ def validate_and_preprocess_image(
         )
         guidance.append(f"Upload a clearer photo at least {min_req_w}x{min_req_h} pixels.")
 
-    # 2. Blur detection via Laplacian variance
-    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    # 2. Skin-tone-fair Blur detection via center-subject luminance-normalized Laplacian variance
+    mean_brightness = float(np.mean(gray))
+    center_subject = gray[height // 5 : (4 * height) // 5, width // 5 : (4 * width) // 5]
+    subject_mean = float(np.mean(center_subject)) if center_subject.size > 0 else mean_brightness
+    blur_gain = min(2.2, max(1.0, 150.0 / max(subject_mean, 25.0)))
+    gray_blur_norm = np.clip(gray.astype(np.float64) * blur_gain, 0.0, 255.0)
+    blur_score = float(cv2.Laplacian(gray_blur_norm, cv2.CV_64F).var())
     if blur_score < BLUR_REJECT_THRESHOLD:
         blur_status = "blurry"
         failure_reasons.append(
@@ -125,7 +130,6 @@ def validate_and_preprocess_image(
         guidance.append("Avoid heavy compression, low-detail framing, or motion artifacts.")
 
     # 4. Lighting & Exposure validation (skin-tone inclusive: only reject true underexposure or severe washout)
-    mean_brightness = float(np.mean(gray))
     underexposed_ratio = float(np.mean(gray < 14))
     overexposed_ratio = float(np.mean(gray > 246))
     dynamic_range = float(np.percentile(gray, 95) - np.percentile(gray, 5))
@@ -160,27 +164,82 @@ def validate_and_preprocess_image(
     alignment_status = "not_applicable"
     skin_region_visible: bool | None = None
     hair_region_visible: bool | None = None
+    face_positioning_issue: str | None = None
+    shadow_ratio: float | None = None
+    shadow_status: str = "not_applicable"
+    beauty_filter_detected = False
+    beauty_filter_confidence: float | None = None
+    quality_observations: list[str] = []
+
+    quality_observations.append(f"Resolution measured at {width}x{height} pixels ({mime_type}).")
+    quality_observations.append(f"Sharpness / focus score: {blur_score:.1f} ({blur_status}).")
+    quality_observations.append(f"Lighting condition: {lighting_status.replace('_', ' ')} (mean brightness {mean_brightness:.0f}/255).")
 
     if domain == "skin":
         skin_region_visible = face_detected
         if not face_detected:
             alignment_status = "no_face_detected"
+            face_positioning_issue = "no_face_detected"
             failure_reasons.append(
                 "No clear front-facing face was detected in the photograph."
             )
             guidance.append("Center your uncovered face facing forward without sunglasses or obstructions.")
+        elif len(boxes) > 1:
+            alignment_status = "multiple_faces_detected"
+            face_positioning_issue = "multiple_faces"
+            failure_reasons.append(
+                f"Multiple faces ({len(boxes)}) detected. Please upload a clear photograph showing only one person."
+            )
+            guidance.append("Capture a solo front-facing photograph so facial regions can be mapped accurately.")
         else:
             bx, by, bw, bh = primary_box  # type: ignore[misc]
             center_x = (bx + bw / 2.0) / width
+            center_y = (by + bh / 2.0) / height
             if face_area_ratio < 0.04:
                 alignment_status = "face_too_distant"
+                face_positioning_issue = "too_far"
                 failure_reasons.append("Face is too small or far from the camera.")
                 guidance.append("Move closer so your face fills at least 25-50% of the frame.")
-            elif center_x < 0.2 or center_x > 0.8:
+            elif center_x < 0.2 or center_x > 0.8 or center_y < 0.15 or center_y > 0.85:
                 alignment_status = "off_center"
+                face_positioning_issue = "off_center"
                 guidance.append("Keep your face centered vertically and horizontally.")
             else:
                 alignment_status = "centered"
+
+            # Skin-tone-invariant shadow & lighting asymmetry check inside detected face ROI
+            face_gray = gray[by : min(height, by + bh), bx : min(width, bx + bw)]
+            if face_gray.size > 0:
+                med_face_l = max(24.0, float(np.median(face_gray)))
+                deep_shadow_cutoff = min(38.0, med_face_l * 0.42)
+                dark_shadow = float(np.mean(face_gray < deep_shadow_cutoff))
+                l_quad = float(np.mean(face_gray[:, : max(1, bw // 2)]))
+                r_quad = float(np.mean(face_gray[:, max(1, bw // 2) :]))
+                lr_gap = abs(l_quad - r_quad)
+                shadow_ratio = round(dark_shadow, 4)
+                if dark_shadow > 0.38 or lr_gap > 58.0:
+                    shadow_status = "excessive"
+                    failure_reasons.append(
+                        "Excessive directional shadows across the face obscure surface clarity."
+                    )
+                    guidance.append("Face natural window light directly so both cheeks and under-eyes are evenly lit.")
+                elif dark_shadow > 0.18 or lr_gap > 32.0:
+                    shadow_status = "moderate"
+                    quality_observations.append("Moderate facial shadow asymmetry detected; soft front daylight improves accuracy.")
+                else:
+                    shadow_status = "low"
+
+                # Conservative beauty filter check: very flat micro-texture paired with sharp edge contours
+                face_hf_std = float(
+                    np.std(face_gray.astype(np.float32) - cv2.GaussianBlur(face_gray.astype(np.float32), (5, 5), 0))
+                )
+                if blur_score >= 65.0 and face_hf_std < 1.35:
+                    beauty_filter_detected = True
+                    beauty_filter_confidence = 0.72
+                    quality_observations.append(
+                        "Possible beauty/smoothing filter detected on skin pixels; unfiltered photos improve reliability."
+                    )
+                    guidance.append("Disable camera smoothing or beauty filters before taking your check-in photo.")
     else:
         # Strict Hair vs Skin separation: reject face-only portrait photos from Hair/Scalp pipeline
         std_intensity = float(np.std(gray))
@@ -223,9 +282,35 @@ def validate_and_preprocess_image(
         guidance.append("Noticeable color cast detected; neutral daylight improves color consistency.")
     else:
         wb_status = "balanced"
+    quality_observations.append(f"White balance check: {wb_status.replace('_', ' ')}.")
+
+    passed = len(failure_reasons) == 0
+    if not passed:
+        quality_status: str = "Poor"
+        quality_confidence = 0.25
+    elif (
+        blur_status == "sharp"
+        and lighting_status == "even"
+        and shadow_status in {"low", "not_applicable"}
+        and brisque_status == "good"
+        and not beauty_filter_detected
+        and wb_status == "balanced"
+    ):
+        quality_status = "Good"
+        quality_confidence = 0.90
+    else:
+        quality_status = "Acceptable"
+        quality_confidence = 0.72 if not beauty_filter_detected else 0.58
+
+    suitable_for_skin = bool(
+        passed and (domain == "skin" or (face_detected and len(boxes) == 1 and face_area_ratio >= 0.04))
+    )
+    suitable_for_hair = bool(
+        passed and (domain == "hair" or bool(hair_region_visible))
+    )
 
     quality = ImageQualityReport(
-        passed=len(failure_reasons) == 0,
+        passed=passed,
         format=mime_type,
         width=width,
         height=height,
@@ -246,6 +331,16 @@ def validate_and_preprocess_image(
         landmark_method=landmark_method,
         skin_region_visible=skin_region_visible,
         hair_region_visible=hair_region_visible,
+        shadow_ratio=shadow_ratio,
+        shadow_status=shadow_status,
+        beauty_filter_detected=beauty_filter_detected,
+        beauty_filter_confidence=beauty_filter_confidence,
+        face_positioning_issue=face_positioning_issue,
+        quality_status=quality_status,  # type: ignore[arg-type]
+        quality_confidence=quality_confidence,
+        suitable_for_skin=suitable_for_skin,
+        suitable_for_hair=suitable_for_hair,
+        quality_observations=quality_observations,
         failure_reasons=failure_reasons,
         guidance=guidance,
     )

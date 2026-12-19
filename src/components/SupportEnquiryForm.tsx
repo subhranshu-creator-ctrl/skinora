@@ -301,9 +301,19 @@ export function SupportEnquiryForm({
       {submitError && (
         <div
           role="alert"
-          className="rounded-md border border-[#8E2A2A]/35 bg-surface px-4 py-3"
+          className="rounded-md border border-[#8E2A2A]/35 bg-surface px-4 py-3 flex flex-col gap-1.5"
         >
           <p className="font-body text-body-md text-[#8E2A2A]">{submitError}</p>
+          <p className="font-body text-xs text-on-surface-variant">
+            You can also reach us directly at{" "}
+            <a
+              href="mailto:skinbeauty.support@gmail.com"
+              className="underline underline-offset-4 text-[#7A6448] hover:text-on-surface"
+            >
+              skinbeauty.support@gmail.com
+            </a>
+            .
+          </p>
         </div>
       )}
 

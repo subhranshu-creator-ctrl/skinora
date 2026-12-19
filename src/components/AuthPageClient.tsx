@@ -223,7 +223,7 @@ export function AuthPageClient({
             </h1>
             <p className="font-body text-body-md text-on-surface-variant text-pretty">
               {isSignUp
-                ? "Create your account to unlock 1 Basic AI analysis and 1 Advanced AI analysis on the Free plan."
+                ? "Create your account to unlock 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) on the Free plan."
                 : "Sign in to access your personal AI Analysis dashboard and remaining credits."}
             </p>
           </div>

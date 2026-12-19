@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
@@ -149,6 +150,37 @@ function FloatingPricingCard({
 }
 
 export function PricingSection({ onOpenDialog }: PricingSectionProps) {
+  const [privilegedRole, setPrivilegedRole] = useState<"none" | "founder" | "ceo">("none");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          payload: {
+            authenticated?: boolean;
+            user?: { isFounder?: boolean; isCeo?: boolean };
+          } | null
+        ) => {
+          if (!active) return;
+          if (payload?.authenticated && payload?.user?.isFounder) {
+            setPrivilegedRole("founder");
+          } else if (payload?.authenticated && payload?.user?.isCeo) {
+            setPrivilegedRole("ceo");
+          } else {
+            setPrivilegedRole("none");
+          }
+        }
+      )
+      .catch(() => {
+        if (active) setPrivilegedRole("none");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <section
       id="pricing"
@@ -193,7 +225,11 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
                   className="w-1.5 h-1.5 rounded-full bg-[#C5A477]"
                 />
                 <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#6E5634]">
-                  Payment system is coming soon.
+                  {privilegedRole === "ceo"
+                    ? "Premium Membership Active · Unlimited Access"
+                    : privilegedRole === "founder"
+                      ? "Founder Access Active · Unlimited Testing"
+                      : "Payment system is coming soon."}
                 </span>
               </div>
             </ScrollRevealBlock>

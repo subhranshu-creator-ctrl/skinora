@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -28,11 +28,22 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 
 def init_db() -> None:
     from app.db import models  # noqa: F401
-    from app.services.database_service import seed_model_versions
+    from app.services.database_service import migrate_free_plan_credits, seed_model_versions
 
     Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    if "users" in inspector.get_table_names():
+        user_cols = {col["name"] for col in inspector.get_columns("users")}
+        if "free_allowance_version" not in user_cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN free_allowance_version INTEGER NOT NULL DEFAULT 1"
+                    )
+                )
     with SessionLocal() as db:
         seed_model_versions(db)
+        migrate_free_plan_credits(db)
 
 
 def check_db_health() -> tuple[bool, str]:

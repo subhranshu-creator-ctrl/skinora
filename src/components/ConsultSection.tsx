@@ -120,6 +120,7 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
   const [preparedPayload, setPreparedPayload] =
     useState<ConsultancyRequestPayload | null>(null);
   const [isFounderUser, setIsFounderUser] = useState(false);
+  const [isCeoUser, setIsCeoUser] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -129,18 +130,24 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
         (
           payload: {
             authenticated?: boolean;
-            user?: { isFounder?: boolean };
+            user?: { isFounder?: boolean; isCeo?: boolean };
           } | null
         ) => {
           if (active) {
             setIsFounderUser(
               Boolean(payload?.authenticated && payload?.user?.isFounder)
             );
+            setIsCeoUser(
+              Boolean(payload?.authenticated && payload?.user?.isCeo)
+            );
           }
         }
       )
       .catch(() => {
-        if (active) setIsFounderUser(false);
+        if (active) {
+          setIsFounderUser(false);
+          setIsCeoUser(false);
+        }
       });
     return () => {
       active = false;
@@ -271,17 +278,23 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
                     {isFounderUser
                       ? "Founder Access · Unlimited Consultancy"
-                      : "Consultancy Request Prepared"}
+                      : isCeoUser
+                        ? "Premium Membership · Unlimited Consultancy"
+                        : "Consultancy Request Prepared"}
                   </span>
                   <h3 className="font-display text-headline-md text-on-surface">
                     {isFounderUser
                       ? "Complimentary Founder Consultancy Report Ready"
-                      : "Payment & consultancy dispatch launching soon"}
+                      : isCeoUser
+                        ? "Complimentary Premium Consultancy Report Ready"
+                        : "Payment & consultancy dispatch launching soon"}
                   </h3>
                   <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-[58ch]">
                     {isFounderUser
                       ? "Your request details have been validated under verified Founder Access with unlimited consultancy reports and no payment requirement."
-                      : "Your request details have been validated, however online ₹129 payment processing and WhatsApp/email report dispatch are not live yet. No charge has been made and no report has been generated."}
+                      : isCeoUser
+                        ? "Your request details have been validated under verified Premium Membership with unlimited consultancy reports and no payment requirement."
+                        : "Your request details have been validated, however online ₹129 payment processing and WhatsApp/email report dispatch are not live yet. No charge has been made and no report has been generated."}
                   </p>
                 </div>
 
@@ -339,7 +352,9 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
                   <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
                     {isFounderUser
                       ? "Founder Access · Unlimited (No Fee)"
-                      : "Consultancy Fee: ₹129 · Launching Soon"}
+                      : isCeoUser
+                        ? "Premium Membership · Unlimited (No Fee)"
+                        : "Consultancy Fee: ₹129 · Launching Soon"}
                   </span>
                 </div>
               </div>
@@ -581,7 +596,9 @@ export function ConsultSection({ onPrepareConsultancy }: ConsultSectionProps) {
                     <span>
                       {isFounderUser
                         ? "Get Consultancy Report — Unlimited (Founder)"
-                        : "Get Consultancy Report — ₹129"}
+                        : isCeoUser
+                          ? "Get Consultancy Report — Unlimited (Premium)"
+                          : "Get Consultancy Report — ₹129"}
                     </span>
                     <ArrowForwardIcon className="h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5" />
                   </button>

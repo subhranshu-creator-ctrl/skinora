@@ -2,7 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
-import { isFounderEmail as isConfiguredFounderEmail } from "@/lib/founder";
+import {
+  hasUnlimitedAccessEmail,
+  isCeoEmail,
+  isFounderEmail as isConfiguredFounderEmail,
+} from "@/lib/founder";
 
 export type SubscriptionPlanId =
   | "free"
@@ -24,6 +28,10 @@ export interface UserConcerns {
   productReactions?: string;
 }
 
+export const FREE_BASIC_ALLOWANCE = 2;
+export const FREE_ADVANCED_ALLOWANCE = 2;
+export const FREE_ALLOWANCE_VERSION = 2;
+
 export interface StoredUser {
   id: string;
   name: string;
@@ -33,6 +41,7 @@ export interface StoredUser {
   plan: SubscriptionPlanId;
   basicCredits: number;
   advancedCredits: number;
+  freeAllowanceVersion?: number;
   concerns: UserConcerns | null;
   createdAt: string;
 }
@@ -43,6 +52,7 @@ export interface PublicUser {
   email: string;
   plan: SubscriptionPlanId;
   isFounder: boolean;
+  isCeo: boolean;
   unlimitedAccess: boolean;
   basicCredits: number;
   advancedCredits: number;
@@ -115,37 +125,77 @@ export function isFounderEmail(
 }
 
 export function toPublicUser(user: StoredUser): PublicUser {
-  const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
+  const verified = Boolean(user.emailVerified);
+  const founder = isFounderEmail(user.email, verified);
+  const ceo = isCeoEmail(user.email, verified);
+  const unlimitedAccess = founder || ceo;
   const safePlan: SubscriptionPlanId = founder
     ? "founder"
-    : user.plan === "founder"
-      ? "free"
-      : user.plan;
+    : ceo
+      ? "premium"
+      : user.plan === "founder"
+        ? "free"
+        : user.plan;
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     plan: safePlan,
     isFounder: founder,
-    unlimitedAccess: founder,
-    basicCredits: user.basicCredits,
-    advancedCredits: user.advancedCredits,
+    isCeo: ceo,
+    unlimitedAccess,
+    basicCredits: unlimitedAccess ? 999999 : user.basicCredits,
+    advancedCredits: unlimitedAccess ? 999999 : user.advancedCredits,
     concerns: user.concerns,
     createdAt: user.createdAt,
   };
+}
+
+function applyFreeAllowanceUpgrade(user: StoredUser): boolean {
+  if ((user.freeAllowanceVersion ?? 1) >= FREE_ALLOWANCE_VERSION) {
+    return false;
+  }
+
+  const isPrivileged = hasUnlimitedAccessEmail(user.email, Boolean(user.emailVerified));
+  if (!isPrivileged && user.plan === "free") {
+    // Preserve prior usage history by adding +1 to each independent bucket (from 1->2 total),
+    // so a user who already consumed their previous 1 free credit receives 1 remaining (2 total allowance).
+    user.basicCredits = Math.min(
+      FREE_BASIC_ALLOWANCE,
+      Math.max(0, user.basicCredits) + 1
+    );
+    user.advancedCredits = Math.min(
+      FREE_ADVANCED_ALLOWANCE,
+      Math.max(0, user.advancedCredits) + 1
+    );
+  }
+  user.freeAllowanceVersion = FREE_ALLOWANCE_VERSION;
+  return true;
 }
 
 export async function findUserByEmail(
   email: string
 ): Promise<StoredUser | null> {
   const normalized = email.trim().toLowerCase();
-  const store = await readStore();
-  return store.users.find((u) => u.email === normalized) ?? null;
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.email === normalized) ?? null;
+    if (user && applyFreeAllowanceUpgrade(user)) {
+      await writeStore(store);
+    }
+    return user;
+  });
 }
 
 export async function findUserById(id: string): Promise<StoredUser | null> {
-  const store = await readStore();
-  return store.users.find((u) => u.id === id) ?? null;
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === id) ?? null;
+    if (user && applyFreeAllowanceUpgrade(user)) {
+      await writeStore(store);
+    }
+    return user;
+  });
 }
 
 export async function listAnalysesForUser(
@@ -178,8 +228,9 @@ export async function createFreePlanUser(input: {
       emailVerified: false,
       passwordHash: input.passwordHash,
       plan: "free",
-      basicCredits: 1,
-      advancedCredits: 1,
+      basicCredits: FREE_BASIC_ALLOWANCE,
+      advancedCredits: FREE_ADVANCED_ALLOWANCE,
+      freeAllowanceVersion: FREE_ALLOWANCE_VERSION,
       concerns: input.concerns ?? null,
       createdAt: new Date().toISOString(),
     };
@@ -204,7 +255,7 @@ export async function ensureSupabaseUserRecord(input: {
 
     const byId = store.users.find((u) => u.id === input.id);
     if (byId) {
-      let dirty = false;
+      let dirty = applyFreeAllowanceUpgrade(byId);
       if (normalizedEmail && byId.email !== normalizedEmail) {
         byId.email = normalizedEmail;
         dirty = true;
@@ -239,11 +290,16 @@ export async function ensureSupabaseUserRecord(input: {
       const oldId = byEmail.id;
       byEmail.id = input.id;
       byEmail.emailVerified = verified;
+      applyFreeAllowanceUpgrade(byEmail);
       if (displayName && !byEmail.name) {
         byEmail.name = displayName;
       }
       if (isFounderEmail(byEmail.email, verified) && byEmail.plan !== "founder") {
         byEmail.plan = "founder";
+        byEmail.basicCredits = 999999;
+        byEmail.advancedCredits = 999999;
+      } else if (isCeoEmail(byEmail.email, verified) && byEmail.plan !== "premium") {
+        byEmail.plan = "premium";
         byEmail.basicCredits = 999999;
         byEmail.advancedCredits = 999999;
       }
@@ -257,15 +313,18 @@ export async function ensureSupabaseUserRecord(input: {
     }
 
     const founder = isFounderEmail(normalizedEmail, verified);
+    const ceo = isCeoEmail(normalizedEmail, verified);
+    const unlimited = founder || ceo;
     const user: StoredUser = {
       id: input.id,
       name: displayName,
       email: normalizedEmail,
       emailVerified: verified,
       passwordHash: "supabase-managed",
-      plan: founder ? "founder" : "free",
-      basicCredits: founder ? 999999 : 1,
-      advancedCredits: founder ? 999999 : 1,
+      plan: founder ? "founder" : ceo ? "premium" : "free",
+      basicCredits: unlimited ? 999999 : FREE_BASIC_ALLOWANCE,
+      advancedCredits: unlimited ? 999999 : FREE_ADVANCED_ALLOWANCE,
+      freeAllowanceVersion: FREE_ALLOWANCE_VERSION,
       concerns: null,
       createdAt: new Date().toISOString(),
     };
@@ -312,10 +371,14 @@ export async function consumeCreditAndRecordAnalysis(input: {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
     }
 
-    const founder = isFounderEmail(user.email, Boolean(user.emailVerified));
+    const upgraded = applyFreeAllowanceUpgrade(user);
+    const unlimited = hasUnlimitedAccessEmail(user.email, Boolean(user.emailVerified));
     const remaining =
       input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
-    if (!founder && remaining <= 0) {
+    if (!unlimited && remaining <= 0) {
+      if (upgraded) {
+        await writeStore(store);
+      }
       return {
         ok: false,
         code: "QUOTA_EXHAUSTED",
@@ -323,7 +386,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
       };
     }
 
-    if (!founder) {
+    if (!unlimited) {
       if (input.tier === "advanced") {
         user.advancedCredits -= 1;
       } else {

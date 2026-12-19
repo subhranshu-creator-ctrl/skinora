@@ -137,9 +137,9 @@ export function AiAnalysisLandingClient() {
               </div>
 
               <p className="font-label text-mono-xs text-on-surface-variant/90 pt-1">
-                Free plan includes 1 Basic AI analysis &amp; 1 Advanced AI
-                analysis · Assessment of visible characteristics, not a medical
-                diagnosis.
+                Free plan includes 2 Basic AI Skin Analyses &amp; 2 Advanced AI
+                Skin Analyses (4 total) with separate usage tracking · Assessment
+                of visible characteristics, not a medical diagnosis.
               </p>
             </div>
 
@@ -281,7 +281,7 @@ export function AiAnalysisLandingClient() {
 
             <ScrollRevealText
               as="p"
-              text="Create your account to unlock 1 Basic AI analysis and 1 Advanced AI analysis, tailored care guidance, and clear next steps. Visual readings assess visible characteristics only and do not constitute a medical diagnosis."
+              text="Create your account to unlock 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total AI analyses) with separate usage tracking, tailored care guidance, and clear next steps. Visual readings assess visible characteristics only and do not constitute a medical diagnosis."
               tone="dark-secondary"
               startRatio={0.88}
               endRatio={0.42}

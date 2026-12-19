@@ -1,5 +1,12 @@
 const DEFAULT_FOUNDER_EMAIL = "jenakanhucharan20@gmail.com";
 
+export const FOUNDER_EMAIL = DEFAULT_FOUNDER_EMAIL;
+export const CEO_EMAIL = "skinbeauty.support@gmail.com";
+
+function normalizeEmail(email: string | null | undefined): string {
+  return typeof email === "string" ? email.trim().toLowerCase() : "";
+}
+
 /**
  * Resolves the server-configured founder email from `FOUNDER_EMAIL`.
  * Falls back to the primary founder address when unset so local development
@@ -21,8 +28,31 @@ export function isFounderEmail(
   email: string | null | undefined,
   emailVerified = false
 ): boolean {
-  if (!emailVerified || typeof email !== "string") return false;
-  const normalized = email.trim().toLowerCase();
+  if (!emailVerified) return false;
+  const normalized = normalizeEmail(email);
   if (!normalized) return false;
   return normalized === getConfiguredFounderEmail();
+}
+
+/**
+ * Verifies CEO privileges strictly server-side.
+ * Requires BOTH a verified email identity (`emailVerified === true`) AND
+ * an exact case-insensitive match with the authorized CEO email.
+ */
+export function isCeoEmail(
+  email: string | null | undefined,
+  emailVerified = false
+): boolean {
+  if (!emailVerified) return false;
+  const normalized = normalizeEmail(email);
+  return normalized === CEO_EMAIL;
+}
+
+export function hasUnlimitedAccessEmail(
+  email: string | null | undefined,
+  emailVerified = false
+): boolean {
+  return (
+    isFounderEmail(email, emailVerified) || isCeoEmail(email, emailVerified)
+  );
 }

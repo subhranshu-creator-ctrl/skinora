@@ -235,7 +235,6 @@ def test_6_hair_analysis_modes_density_rule_and_recommendations():
     hair_bytes = hair_path.read_bytes()
     face_bytes = face_path.read_bytes()
 
-<<<<<<< HEAD
     token_hair = _make_session_cookie("user-hair-beta")
     headers = {"x-skinbeauty-session": token_hair}
 
@@ -248,10 +247,6 @@ def test_6_hair_analysis_modes_density_rule_and_recommendations():
     )
     assert res_face_on_hair.status_code == 422
     assert res_face_on_hair.json()["detail"]["quality_metrics"]["hair_region_visible"] is False
-=======
-    token_a = _make_session_cookie("user-hair-tester")
-    headers = {"x-skinbeauty-session": token_a}
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
     # General hair mode MUST block hair density estimation
     res_gen = client.post(
@@ -340,7 +335,6 @@ def test_7_training_dataset_validation_and_metrics():
         assert "prohibited" in str(err).lower()
 
 
-<<<<<<< HEAD
 def test_8_skin_tones_lighting_delta_e_and_confidence_gating():
     from app.schemas.api import ModuleAnalysisOutput
     from app.services.postprocessing_service import apply_confidence_gate
@@ -466,23 +460,24 @@ def test_9_founder_email_supabase_verification_and_credit_bypass(monkeypatch):
     assert ent_unv.json()["email_verified"] is False
     assert ent_unv.json()["subscription_required"] is True
 
-    # 3. Normal verified user receives 1 Basic + 1 Advanced credit and hits 403 QUOTA_EXHAUSTED afterward
+    # 3. Normal verified user receives 2 Basic + 2 Advanced credits and hits 403 QUOTA_EXHAUSTED afterward
     normal_headers = {"Authorization": "Bearer a.b.normal_user"}
     ent_norm = client.get("/api/auth/entitlements", headers=normal_headers)
     assert ent_norm.status_code == 200
     assert ent_norm.json()["is_founder"] is False
-    assert ent_norm.json()["basic_credits"] == 1
-    assert ent_norm.json()["advanced_credits"] == 1
+    assert ent_norm.json()["basic_credits"] == 2
+    assert ent_norm.json()["advanced_credits"] == 2
 
-    n1 = client.post(
-        "/api/skin/analyze",
-        headers=normal_headers,
-        files={"image": ("face.jpg", face_bytes, "image/jpeg")},
-        data={"tier": "basic", "image_consent": "true", "retain_image": "false"},
-    )
-    assert n1.status_code == 200
-    assert n1.json()["founder_access"] is False
-    assert n1.json()["credits_deducted"] == 1
+    for _ in range(2):
+        n_basic = client.post(
+            "/api/skin/analyze",
+            headers=normal_headers,
+            files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+            data={"tier": "basic", "image_consent": "true", "retain_image": "false"},
+        )
+        assert n_basic.status_code == 200
+        assert n_basic.json()["founder_access"] is False
+        assert n_basic.json()["credits_deducted"] == 1
 
     n2_blocked = client.post(
         "/api/hair/analyze",
@@ -493,14 +488,15 @@ def test_9_founder_email_supabase_verification_and_credit_bypass(monkeypatch):
     assert n2_blocked.status_code == 403
     assert n2_blocked.json()["detail"]["code"] == "QUOTA_EXHAUSTED"
 
-    n3_adv = client.post(
-        "/api/hair/analyze",
-        headers=normal_headers,
-        files={"image": ("hair.jpg", hair_bytes, "image/jpeg")},
-        data={"tier": "advanced", "capture_mode": "scalp_closeup", "image_consent": "true", "retain_image": "false"},
-    )
-    assert n3_adv.status_code == 200
-    assert n3_adv.json()["credits_deducted"] == 1
+    for _ in range(2):
+        n3_adv = client.post(
+            "/api/hair/analyze",
+            headers=normal_headers,
+            files={"image": ("hair.jpg", hair_bytes, "image/jpeg")},
+            data={"tier": "advanced", "capture_mode": "scalp_closeup", "image_consent": "true", "retain_image": "false"},
+        )
+        assert n3_adv.status_code == 200
+        assert n3_adv.json()["credits_deducted"] == 1
 
     n4_adv_blocked = client.post(
         "/api/skin/analyze",
@@ -510,8 +506,9 @@ def test_9_founder_email_supabase_verification_and_credit_bypass(monkeypatch):
     )
     assert n4_adv_blocked.status_code == 403
     assert n4_adv_blocked.json()["detail"]["code"] == "QUOTA_EXHAUSTED"
-=======
-def test_8_supabase_jwt_authentication_and_rejection():
+
+
+def test_8b_supabase_jwt_authentication_and_rejection():
     import jwt as pyjwt
     from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -679,7 +676,7 @@ def test_9_founder_unlimited_and_normal_credit_deduction():
             assert r_hair.status_code == 200
             client.delete(f"/api/analysis/{r_hair.json()['analysis_id']}", headers=founder_headers)
 
-        # Normal user receives 1 Basic credit; deducts cleanly on 1st scan and blocks 2nd scan (403)
+        # Normal user receives 2 Basic + 2 Advanced credits (4 total) tracked independently
         normal_jwt = pyjwt.encode(
             {
                 "sub": "33333333-3333-4333-8333-333333333333",
@@ -694,22 +691,76 @@ def test_9_founder_unlimited_and_normal_credit_deduction():
         )
         normal_headers = {"Authorization": f"Bearer {normal_jwt}"}
 
-        r1 = client.post(
-            "/api/skin/analyze",
-            headers=normal_headers,
-            files={"image": ("face.jpg", face_bytes, "image/jpeg")},
-            data={"tier": "basic", "image_consent": "true"},
-        )
-        assert r1.status_code == 200
-        client.delete(f"/api/analysis/{r1.json()['analysis_id']}", headers=normal_headers)
+        # Basic tier: 2 scans succeed, 3rd blocked (403); Advanced credits stay intact at 2
+        for _ in range(2):
+            r_basic = client.post(
+                "/api/skin/analyze",
+                headers=normal_headers,
+                files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+                data={"tier": "basic", "image_consent": "true"},
+            )
+            assert r_basic.status_code == 200
+            client.delete(f"/api/analysis/{r_basic.json()['analysis_id']}", headers=normal_headers)
 
-        r2 = client.post(
+        r_basic_3 = client.post(
             "/api/skin/analyze",
             headers=normal_headers,
             files={"image": ("face.jpg", face_bytes, "image/jpeg")},
             data={"tier": "basic", "image_consent": "true"},
         )
-        assert r2.status_code == 403
+        assert r_basic_3.status_code == 403
+
+        with SessionLocal() as db:
+            norm_mid = db.scalar(select(UserRecord).where(UserRecord.email == "normal.customer@example.com"))
+            assert norm_mid is not None
+            assert norm_mid.basic_credits == 0
+            assert norm_mid.advanced_credits == 2
+
+        # Advanced tier: 2 scans succeed independently even with 0 Basic credits; 3rd blocked (403)
+        for _ in range(2):
+            r_adv = client.post(
+                "/api/skin/analyze",
+                headers=normal_headers,
+                files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+                data={"tier": "advanced", "image_consent": "true"},
+            )
+            assert r_adv.status_code == 200
+            client.delete(f"/api/analysis/{r_adv.json()['analysis_id']}", headers=normal_headers)
+
+        r_adv_3 = client.post(
+            "/api/skin/analyze",
+            headers=normal_headers,
+            files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+            data={"tier": "advanced", "image_consent": "true"},
+        )
+        assert r_adv_3.status_code == 403
+
+        # Existing legacy Free user migration (consumed previous 1 Basic, 0 Advanced -> gets 1 Basic + 2 Advanced)
+        from app.services.database_service import migrate_free_plan_credits
+
+        with SessionLocal() as db:
+            legacy_user = UserRecord(
+                external_user_id="66666666-6666-4666-8666-666666666666",
+                email="legacy.free@example.com",
+                full_name="Legacy Free",
+                plan="free",
+                basic_credits=0,
+                advanced_credits=1,
+                free_allowance_version=1,
+            )
+            db.add(legacy_user)
+            db.commit()
+
+            migrated_count = migrate_free_plan_credits(db)
+            assert migrated_count >= 1
+            migrated_again = migrate_free_plan_credits(db)
+            assert migrated_again == 0
+
+            reloaded_legacy = db.scalar(select(UserRecord).where(UserRecord.email == "legacy.free@example.com"))
+            assert reloaded_legacy is not None
+            assert reloaded_legacy.basic_credits == 1
+            assert reloaded_legacy.advanced_credits == 2
+            assert reloaded_legacy.free_allowance_version == 2
 
         # Paid subscriber retains purchased benefits and never gets downgraded or founder privileges
         with SessionLocal() as db:
@@ -733,9 +784,69 @@ def test_9_founder_unlimited_and_normal_credit_deduction():
             ok, remaining = ensure_and_consume_credit(db, user=paid_reloaded, tier="advanced", deduct=True)
             assert ok is True
             assert remaining == 24
-            # Confirm normal user row never gets founder status
+            # Confirm normal user row never gets founder/premium status
             norm_row = db.scalar(select(UserRecord).where(UserRecord.email == "normal.customer@example.com"))
             assert norm_row is not None and norm_row.plan == "free"
+
+        # CEO account (skinbeauty.support@gmail.com) gets automatic unlimited Premium access across Skin, Hair & PDF
+        ceo_jwt = pyjwt.encode(
+            {
+                "sub": "88888888-8888-4888-8888-888888888888",
+                "email": "skinbeauty.support@gmail.com",
+                "user_metadata": {"full_name": "Skinbeauty CEO"},
+                "aud": "authenticated",
+                "iss": issuer,
+                "exp": now + 3600,
+            },
+            settings.supabase_jwt_secret,
+            algorithm="HS256",
+        )
+        ceo_headers = {"Authorization": f"Bearer {ceo_jwt}"}
+
+        for scan_tier in ("basic", "advanced"):
+            r_ceo_skin = client.post(
+                "/api/skin/analyze",
+                headers=ceo_headers,
+                files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+                data={"tier": scan_tier, "image_consent": "true"},
+            )
+            assert r_ceo_skin.status_code == 200
+            skin_id = r_ceo_skin.json()["analysis_id"]
+
+            r_ceo_pdf = client.get(f"/api/analysis/{skin_id}/pdf", headers=ceo_headers)
+            assert r_ceo_pdf.status_code == 200
+            assert r_ceo_pdf.headers.get("content-type", "").startswith("application/pdf")
+
+            client.delete(f"/api/analysis/{skin_id}", headers=ceo_headers)
+
+            r_ceo_hair = client.post(
+                "/api/hair/analyze",
+                headers=ceo_headers,
+                files={"image": ("hair.jpg", hair_bytes, "image/jpeg")},
+                data={"tier": scan_tier, "capture_mode": "scalp_closeup", "image_consent": "true"},
+            )
+            assert r_ceo_hair.status_code == 200
+            client.delete(f"/api/analysis/{r_ceo_hair.json()['analysis_id']}", headers=ceo_headers)
+
+        with SessionLocal() as db:
+            ceo_row = db.scalar(select(UserRecord).where(UserRecord.email == "skinbeauty.support@gmail.com"))
+            assert ceo_row is not None
+            assert ceo_row.plan == "premium"
+            assert ceo_row.basic_credits == 999999
+            assert ceo_row.advanced_credits == 999999
+
+            # Client-supplied spoofed metadata must never grant CEO/Founder privileges to another email
+            spoof = sync_user_from_nextjs_store(
+                db,
+                "77777777-7777-4777-8777-777777777777",
+                claims={
+                    "email": "attacker@example.com",
+                    "user_metadata": {"full_name": "Attacker", "plan": "premium", "isCeo": True},
+                },
+            )
+            assert spoof.plan == "free"
+            assert spoof.basic_credits == 2
+            assert spoof.advanced_credits == 2
     finally:
         settings.supabase_jwt_secret = old_secret
 
@@ -908,4 +1019,224 @@ def test_11_basic_vs_advanced_tier_and_progress_comparison_and_pdf():
 
     client.delete(f"/api/analysis/{b1['analysis_id']}", headers=headers)
     client.delete(f"/api/analysis/{b2['analysis_id']}", headers=headers)
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+
+
+def test_12_gemini_vision_malformed_and_api_failure_and_hair_scores(monkeypatch):
+    import httpx
+    from app.services import gemini_vision_service as gv
+
+    # 1. Malformed / schema-invalid JSON never crashes or fabricates outputs
+    assert gv.parse_and_validate_skin_response("{invalid json") is None
+    assert gv.parse_and_validate_hair_response("{invalid json") is None
+    assert gv.parse_and_validate_skin_response('{"overall_appearance": 42}') is None
+
+    # 2. HTTP / Timeout handling never leaks key or crashes
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-dummy-test-key-xyz")
+
+    def _timeout_post(*args, **kwargs):
+        raise httpx.ReadTimeout("simulated timeout")
+
+    monkeypatch.setattr(httpx, "post", _timeout_post)
+    sample_bgr = np.full((520, 520, 3), 130, dtype=np.uint8)
+    payload_timeout, meta_timeout = gv.analyze_skin_with_gemini_vision(
+        bgr=sample_bgr, profile=None, quality_summary="Quality=Good", tier="basic"
+    )
+    assert payload_timeout is None
+    assert meta_timeout.available is False
+    assert meta_timeout.status == "timeout"
+    assert "secret-dummy-test-key-xyz" not in meta_timeout.notice
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict):
+            self.status_code = status_code
+            self._body = body
+
+        def json(self):
+            return self._body
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: _FakeResp(503, {"error": "down"}))
+    payload_err, meta_err = gv.analyze_hair_with_gemini_vision(
+        bgr=sample_bgr, capture_mode="general_hair", quality_summary="Quality=Good", hair_type="Wavy", hair_goals=None, tier="basic"
+    )
+    assert payload_err is None
+    assert meta_err.available is False
+    assert meta_err.status == "api_error"
+
+    # 3. Valid mocked Gemini Skin + Hair Vision structured JSON
+    skin_vision_json = {
+        "overall_appearance": "Balanced skin clarity with subtle mid-facial shine.",
+        "positive_characteristics": ["Even cheek tone transitions", "Calm outer jawline"],
+        "main_visible_concerns": ["Mild T-zone surface shine", "Mild under-eye shadowing"],
+        "characteristics": [
+            {
+                "characteristic_id": "surface_shine",
+                "label": "Surface Shine",
+                "status": "observed",
+                "assessment": "Mild sebum sheen along nasal bridge.",
+                "confidence": "high",
+                "supporting_evidence": "Specular highlight along nose and central forehead",
+            }
+        ],
+        "region_findings": [
+            {
+                "region_id": "forehead",
+                "observations": ["Mild central shine"],
+                "detected_concerns": ["Surface shine"],
+                "severity": "mild",
+                "confidence": "high",
+                "basis": "observed",
+                "suggested_care": "Use lightweight niacinamide gel moisturizer.",
+            },
+            {
+                "region_id": "nose",
+                "observations": ["Visible nasal pores with light shine"],
+                "detected_concerns": ["Pore prominence"],
+                "severity": "mild",
+                "confidence": "moderate",
+                "basis": "observed",
+                "suggested_care": "Apply gentle BHA 1-2x weekly on nose.",
+            },
+        ],
+        "cautious_ingredients": ["Avoid layering high-percentage scrubs with retinoids."],
+        "practical_habits": ["Change pillowcases twice weekly.", "Apply broad-spectrum SPF daily."],
+        "consultation_summary": "Cosmetic observation notes mild T-zone shine while cheeks appear balanced.",
+    }
+    hair_vision_json = {
+        "overall_appearance": "Medium-coarse hair lengths showing mild surface frizz.",
+        "positive_characteristics": ["Uniform wave pattern", "Minimal visible breakage at mid-lengths"],
+        "main_visible_concerns": ["Mild outer length dryness"],
+        "characteristics": [
+            {
+                "characteristic_id": "hair_texture",
+                "label": "Hair Texture & Strand Uniformity",
+                "status": "observed",
+                "assessment": "Wavy strands with mild surface halo frizz.",
+                "confidence": "high",
+                "supporting_evidence": "High-contrast strand edges along outer silhouette",
+            },
+            {
+                "characteristic_id": "visible_density",
+                "label": "Visible Hair Density",
+                "status": "not_enough_image_information",
+                "assessment": "Not enough image information from full-length framing.",
+                "confidence": "unavailable",
+                "supporting_evidence": "Non-closeup capture",
+            },
+        ],
+        "daily_care_suggestions": ["Detangle gently from ends upward with wide-tooth comb."],
+        "washing_guidance": ["Focus gentle surfactant cleanser on scalp rather than lengths."],
+        "scalp_care_suggestions": ["Avoid tight high-tension styles at the temples."],
+        "recommended_ingredient_categories": ["Panthenol & glycerin humectants", "Lightweight squalane"],
+        "cautious_ingredients_or_habits": ["Avoid high heat without heat protectant."],
+        "practical_habits": ["Use microfiber towel to reduce friction."],
+        "consultation_summary": "Visible lengths suggest focusing on moisture retention and low-friction detangling.",
+    }
+
+    def _smart_gemini_post(url, json=None, timeout=None):
+        prompt_text = json["contents"][0]["parts"][1]["text"]
+        chosen = hair_vision_json if "hair & scalp consultant" in prompt_text.lower() else skin_vision_json
+        return _FakeResp(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(chosen)}]}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", _smart_gemini_post)
+
+    # Use dedicated test user tokens within Free 2+2 allowance to verify credit integrity too
+    skin_headers = {"x-skinbeauty-session": _make_session_cookie("vision-skin-tester")}
+    hair_headers = {"x-skinbeauty-session": _make_session_cookie("vision-hair-tester")}
+    face_bytes = (PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg").read_bytes()
+
+    skin_res = client.post(
+        "/api/skin/analyze",
+        headers=skin_headers,
+        files={"image": ("vision_skin.jpg", face_bytes, "image/jpeg")},
+        data={
+            "tier": "advanced",
+            "skin_profile_json": '{"age_range":"25-34","skin_type":"Combination","hair_goals":"Reduce frizz"}',
+            "image_consent": "true",
+        },
+    )
+    assert skin_res.status_code == 200
+    sbody = skin_res.json()
+    assert sbody["vision_status"]["available"] is True
+    assert sbody["vision_status"]["status"] == "success"
+    assert sbody["quality_metrics"]["quality_status"] in {"Good", "Acceptable"}
+    assert sbody["surface_shine_assessment"] is not None
+    assert sbody["skin_consultation"] is not None
+    assert len(sbody["detailed_findings"]) >= 7
+    assert any(r["region_id"] == "forehead" and "Mild central shine" in r["observations"] for r in sbody["region_assessments"])
+
+    # Create high-texture crisp synthetic hair/scalp test photo (>= 600x600)
+    rng = np.random.default_rng(7)
+    hair_arr = np.zeros((640, 640, 3), dtype=np.uint8)
+    hair_arr[:, :] = [148, 128, 110]
+    for x in range(10, 630, 8):
+        cv2_color = (58, 45, 36) if x % 16 == 0 else (92, 74, 58)
+        hair_arr[20:620, x : x + 2] = cv2_color
+    noise = rng.integers(-14, 15, size=hair_arr.shape, dtype=np.int16)
+    hair_arr = np.clip(hair_arr.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+    hair_bytes = _make_jpeg_bytes(hair_arr)
+
+    h1_res = client.post(
+        "/api/hair/analyze",
+        headers=hair_headers,
+        files={"image": ("general_hair.jpg", hair_bytes, "image/jpeg")},
+        data={
+            "tier": "advanced",
+            "capture_mode": "general_hair",
+            "hair_type": "Wavy",
+            "hair_goals": "Reduce frizz and support scalp comfort",
+            "image_consent": "true",
+        },
+    )
+    assert h1_res.status_code == 200
+    h1 = h1_res.json()
+    assert h1["vision_status"]["available"] is True
+    assert h1["density_allowed"] is False
+    scores_by_id = {s["metric_id"]: s for s in h1["hair_scores"]}
+    assert scores_by_id["visible_density"]["available"] is False
+    assert scores_by_id["visible_density"]["score"] is None
+    assert "Not enough image information" in scores_by_id["visible_density"]["unavailable_reason"]
+    assert scores_by_id["hair_texture"]["available"] is True
+    assert h1["hair_consultation"] is not None
+    assert len(h1["detailed_findings"]) >= 6
+
+    # Second general_hair scan triggers Hair progress_comparison + stored retrieval check
+    h2_res = client.post(
+        "/api/hair/analyze",
+        headers=hair_headers,
+        files={"image": ("general_hair_2.jpg", hair_bytes, "image/jpeg")},
+        data={"tier": "advanced", "capture_mode": "general_hair", "image_consent": "true"},
+    )
+    assert h2_res.status_code == 200
+    h2 = h2_res.json()
+    assert h2["progress_comparison"] is not None
+    assert h2["progress_comparison"]["previous_analysis_id"] == h1["analysis_id"]
+
+    # Scalp closeup (using Basic credit on same user) unlocks visible_density score
+    h3_res = client.post(
+        "/api/hair/analyze",
+        headers=hair_headers,
+        files={"image": ("scalp_closeup.jpg", hair_bytes, "image/jpeg")},
+        data={"tier": "basic", "capture_mode": "scalp_closeup", "image_consent": "true"},
+    )
+    assert h3_res.status_code == 200
+    h3 = h3_res.json()
+    assert h3["density_allowed"] is True
+    h3_scores = {s["metric_id"]: s for s in h3["hair_scores"]}
+    assert h3_scores["visible_density"]["available"] is True
+    assert h3_scores["visible_density"]["score"] is not None
+
+    # Persisted GET /api/analysis/{id} returns enriched skin + hair fields cleanly
+    det_skin = client.get(f"/api/analysis/{sbody['analysis_id']}", headers=skin_headers)
+    assert det_skin.status_code == 200
+    assert det_skin.json()["skin_consultation"] is not None
+    det_hair = client.get(f"/api/analysis/{h2['analysis_id']}", headers=hair_headers)
+    assert det_hair.status_code == 200
+    assert det_hair.json()["hair_consultation"] is not None
+    assert len(det_hair.json()["hair_scores"]) >= 4
+
+    client.delete(f"/api/analysis/{sbody['analysis_id']}", headers=skin_headers)
+    for aid in (h1["analysis_id"], h2["analysis_id"], h3["analysis_id"]):
+        client.delete(f"/api/analysis/{aid}", headers=hair_headers)

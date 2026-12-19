@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.core.database import check_db_health, get_db
 from app.core.security import (
     AuthenticatedIdentity,
+    has_unlimited_access_email,
     hash_ip,
+    is_ceo_email,
     require_authenticated_identity,
     require_authenticated_user,
     validate_image_magic_bytes,
@@ -32,14 +34,11 @@ from app.schemas.api import (
 )
 from app.services.auth_service import resolve_authorized_context, resolve_authorized_user
 from app.services.database_service import (
-<<<<<<< HEAD
+    build_hair_progress_comparison,
+    build_skin_progress_comparison,
     check_user_credit_or_bypass,
     deduct_user_credit_if_needed,
-=======
-    build_skin_progress_comparison,
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     delete_owned_analysis_and_image,
-    ensure_and_consume_credit,
     get_owned_analysis_detail,
     list_user_history,
     record_user_consent,
@@ -87,21 +86,27 @@ def models_status() -> ModelsStatusResponse:
 
 @router.get("/auth/entitlements")
 def get_auth_entitlements(
+    request: Request,
     identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
     db: Session = Depends(get_db),
 ) -> dict:
-    user, is_founder = resolve_authorized_context(db, identity)
+    user, is_privileged = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    is_ceo = is_privileged and is_ceo_email(user.email)
+    is_founder = is_privileged and not is_ceo
     return {
         "user_id": user.id,
         "external_user_id": user.external_user_id,
         "email_verified": identity.email_verified,
         "auth_provider": identity.auth_provider,
         "is_founder": is_founder,
-        "unlimited_access": is_founder,
-        "subscription_required": not is_founder,
-        "plan": "founder" if is_founder else user.plan,
-        "basic_credits": "unlimited" if is_founder else int(user.basic_credits),
-        "advanced_credits": "unlimited" if is_founder else int(user.advanced_credits),
+        "is_ceo": is_ceo,
+        "unlimited_access": is_privileged,
+        "subscription_required": not is_privileged,
+        "plan": "founder" if is_founder else ("premium" if is_ceo else user.plan),
+        "basic_credits": "unlimited" if is_privileged else int(user.basic_credits),
+        "advanced_credits": "unlimited" if is_privileged else int(user.advanced_credits),
     }
 
 
@@ -140,12 +145,8 @@ async def analyze_skin(
     retain_image: bool = Form(True),
     image_consent: bool = Form(True),
     skin_type: str | None = Form(None),
-<<<<<<< HEAD
-    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
-=======
     skin_profile_json: str | None = Form(None),
-    external_user_id: str = Depends(require_authenticated_user),
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
     db: Session = Depends(get_db),
 ) -> SkinAnalyzeResponse:
     if not image_consent:
@@ -154,20 +155,9 @@ async def analyze_skin(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
-<<<<<<< HEAD
-    user, is_founder = resolve_authorized_context(db, identity)
-=======
-    user = resolve_authorized_user(
-        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    user, is_founder = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
     )
-    allowed, _ = ensure_and_consume_credit(db, user=user, tier=tier, deduct=False)
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Your {user.plan} plan {tier} analysis credits are exhausted.",
-        )
-
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -240,6 +230,7 @@ async def analyze_skin(
         or user.skin_type
     )
     profile_ctx = SkinProfileContext(
+        age_range=parsed_profile_raw.get("age_range") if isinstance(parsed_profile_raw.get("age_range"), str) else None,
         skin_type=effective_skin_type,
         sensitivity=parsed_profile_raw.get("sensitivity") if isinstance(parsed_profile_raw.get("sensitivity"), str) else None,
         primary_goal=(
@@ -252,6 +243,8 @@ async def analyze_skin(
             if isinstance(parsed_profile_raw.get("secondary_goals"), list)
             else []
         ),
+        hair_type=parsed_profile_raw.get("hair_type") if isinstance(parsed_profile_raw.get("hair_type"), str) else None,
+        hair_goals=parsed_profile_raw.get("hair_goals") if isinstance(parsed_profile_raw.get("hair_goals"), str) else None,
         current_routine=parsed_profile_raw.get("current_routine") if isinstance(parsed_profile_raw.get("current_routine"), str) else None,
         current_products=parsed_profile_raw.get("current_products") if isinstance(parsed_profile_raw.get("current_products"), str) else None,
         ingredient_sensitivities=(
@@ -275,6 +268,13 @@ async def analyze_skin(
     concerns_dump = [c.model_dump() for c in pipeline_out["structured_concerns"]]
     ingredients_dump = [i.model_dump() for i in pipeline_out["ingredient_guidance"]]
     plan_30_dump = [p.model_dump() for p in pipeline_out["plan_30_days"]]
+    detailed_findings_dump = [f.model_dump() for f in pipeline_out["detailed_findings"]]
+    skin_consult_dump = (
+        pipeline_out["skin_consultation"].model_dump()
+        if pipeline_out.get("skin_consultation") is not None
+        else None
+    )
+    vision_status_dump = pipeline_out["vision_status"].model_dump()
 
     progress_comp = build_skin_progress_comparison(
         db,
@@ -282,6 +282,8 @@ async def analyze_skin(
         current_skin_index=skin_index_dump,
         current_dimensions=dims_dump,
         current_quality=pre.quality.model_dump(),
+        current_concerns=pipeline_out["detected_concerns"],
+        current_regions=regions_dump,
     )
 
     phase1_report = {
@@ -296,6 +298,10 @@ async def analyze_skin(
         "progress_comparison": progress_comp,
         "morning_steps": [s.model_dump() for s in routine.morning_steps],
         "evening_steps": [s.model_dump() for s in routine.evening_steps],
+        "detailed_findings": detailed_findings_dump,
+        "surface_shine_assessment": pipeline_out["surface_shine_assessment"],
+        "skin_consultation": skin_consult_dump,
+        "vision_status": vision_status_dump,
     }
 
     skin_rec, _, _ = save_skin_analysis_record(
@@ -313,8 +319,6 @@ async def analyze_skin(
         routine=routine,
         phase1_report=phase1_report,
     )
-    ensure_and_consume_credit(db, user=user, tier=tier, deduct=True)
-
     credit_info = deduct_user_credit_if_needed(
         db, user, tier=tier, is_founder=is_founder
     )
@@ -324,7 +328,7 @@ async def analyze_skin(
         image_id=stored_img.id,
         tier=tier,
         created_at=skin_rec.created_at.isoformat(),
-        founder_access=bool(credit_info["founder_access"]),
+        founder_access=bool(is_founder),
         credits_deducted=int(credit_info["credits_deducted"]),
         credits_remaining=credit_info,
         quality_metrics=pre.quality,
@@ -346,6 +350,10 @@ async def analyze_skin(
             SkinProgressComparison(**progress_comp) if progress_comp is not None else None
         ),
         available_features=pipeline_out["available_features"],
+        detailed_findings=pipeline_out["detailed_findings"],
+        surface_shine_assessment=pipeline_out["surface_shine_assessment"],
+        skin_consultation=pipeline_out["skin_consultation"],
+        vision_status=pipeline_out["vision_status"],
     )
 
 
@@ -358,6 +366,7 @@ async def analyze_hair(
     retain_image: bool = Form(True),
     image_consent: bool = Form(True),
     hair_type: str | None = Form(None),
+    hair_goals: str | None = Form(None),
     identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
     db: Session = Depends(get_db),
 ) -> HairAnalyzeResponse:
@@ -367,20 +376,9 @@ async def analyze_hair(
             detail="Explicit image processing consent is required before running AI analysis.",
         )
 
-<<<<<<< HEAD
-    user, is_founder = resolve_authorized_context(db, identity)
-=======
-    user = resolve_authorized_user(
-        db, external_user_id, claims=getattr(request.state, "auth_claims", None)
+    user, is_founder = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
     )
-    allowed, _ = ensure_and_consume_credit(db, user=user, tier=tier, deduct=False)
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Your {user.plan} plan {tier} analysis credits are exhausted.",
-        )
-
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
     raw_bytes = await image.read()
     mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
 
@@ -442,14 +440,46 @@ async def analyze_hair(
 
     effective_hair_type = hair_type or user.hair_type
     pipeline_out = run_hair_analysis_pipeline(
-        pre, capture_mode=capture_mode, user_hair_type=effective_hair_type
+        pre,
+        capture_mode=capture_mode,
+        user_hair_type=effective_hair_type,
+        user_hair_goals=hair_goals or user.primary_goal,
+        tier=tier,
     )
     routine = generate_domain_routine(
         domain="hair",
         hair_type=effective_hair_type,
-        primary_goal=user.primary_goal,
+        primary_goal=hair_goals or user.primary_goal,
         detected_concerns=pipeline_out["detected_concerns"],
     )
+
+    hair_scores_dump = [s.model_dump() for s in pipeline_out["hair_scores"]]
+    hair_findings_dump = [f.model_dump() for f in pipeline_out["detailed_findings"]]
+    hair_consult_dump = (
+        pipeline_out["hair_consultation"].model_dump()
+        if pipeline_out.get("hair_consultation") is not None
+        else None
+    )
+    vision_status_dump = pipeline_out["vision_status"].model_dump()
+
+    hair_progress = build_hair_progress_comparison(
+        db,
+        user_id=user.id,
+        capture_mode=capture_mode,
+        current_overall_score=pipeline_out["overall_hair_score"],
+        current_hair_scores=hair_scores_dump,
+        current_quality=pre.quality.model_dump(),
+        current_concerns=pipeline_out["detected_concerns"],
+    )
+    hair_report = {
+        "hair_scores": hair_scores_dump,
+        "overall_hair_score": pipeline_out["overall_hair_score"],
+        "hair_scoring_version": pipeline_out["hair_scoring_version"],
+        "detailed_findings": hair_findings_dump,
+        "hair_consultation": hair_consult_dump,
+        "vision_status": vision_status_dump,
+        "progress_comparison": hair_progress,
+    }
 
     hair_rec, _, _ = save_hair_analysis_record(
         db,
@@ -464,9 +494,8 @@ async def analyze_hair(
         confidence_summary=pipeline_out["confidence_summary"],
         summary=pipeline_out["summary"],
         routine=routine,
+        hair_report=hair_report,
     )
-    ensure_and_consume_credit(db, user=user, tier=tier, deduct=True)
-
     credit_info = deduct_user_credit_if_needed(
         db, user, tier=tier, is_founder=is_founder
     )
@@ -478,7 +507,7 @@ async def analyze_hair(
         density_allowed=pipeline_out["density_allowed"],
         tier=tier,
         created_at=hair_rec.created_at.isoformat(),
-        founder_access=bool(credit_info["founder_access"]),
+        founder_access=bool(is_founder),
         credits_deducted=int(credit_info["credits_deducted"]),
         credits_remaining=credit_info,
         quality_metrics=pre.quality,
@@ -488,6 +517,15 @@ async def analyze_hair(
         summary=pipeline_out["summary"],
         upload_guidelines=pipeline_out["upload_guidelines"],
         recommendations=routine,
+        hair_scores=pipeline_out["hair_scores"],
+        overall_hair_score=pipeline_out["overall_hair_score"],
+        hair_scoring_version=pipeline_out["hair_scoring_version"],
+        detailed_findings=pipeline_out["detailed_findings"],
+        hair_consultation=pipeline_out["hair_consultation"],
+        progress_comparison=(
+            SkinProgressComparison(**hair_progress) if hair_progress is not None else None
+        ),
+        vision_status=pipeline_out["vision_status"],
     )
 
 
@@ -559,7 +597,11 @@ def download_analysis_pdf(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Detailed PDF export is currently available for Skin Analysis reports.",
         )
-    if detail.get("tier") != "advanced" and user.plan != "founder":
+    if (
+        detail.get("tier") != "advanced"
+        and not has_unlimited_access_email(user.email)
+        and user.plan not in {"founder", "premium"}
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Downloadable PDF reports are included with Advanced AI Analysis.",

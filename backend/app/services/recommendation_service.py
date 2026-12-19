@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-<<<<<<< HEAD
 import os
 from typing import Any
 
 import httpx
 
-from app.schemas.api import RecommendationRequest, RoutinePlan
-
-=======
 from app.schemas.api import (
     RecommendationRequest,
     RoutinePlan,
@@ -17,7 +13,6 @@ from app.schemas.api import (
     SkinProfileContext,
     ThirtyDayPhase,
 )
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
 
 COSMETIC_DISCLAIMER = (
     "Rule-based personal-care guidance derived strictly from validated capture metrics "
@@ -487,11 +482,8 @@ def build_skin_routines_and_30_day_plan(
 def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
     """
     Phase 9 Python rule-driven recommendation engine.
-<<<<<<< HEAD
-    Matches ingredients & SKINBEAUTY product catalogue items strictly from validated inputs.
-=======
-    Preserves Hair Analysis routine output identically while serving structured Skin routines.
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
+    Matches ingredients & SKINBEAUTY product catalogue items strictly from validated inputs
+    while serving structured AM/PM routines.
     """
     concerns_lower = " ".join(c.lower() for c in req.detected_concerns)
 
@@ -549,65 +541,18 @@ def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
 
     skin_type = (req.skin_type or "Balanced").strip()
     skin_lower = skin_type.lower()
-<<<<<<< HEAD
-
-    morning = [
-        "Cleanse gently with lukewarm water or a pH-balanced mild cleanser.",
-        "Apply hydrating humectant serum onto slightly damp skin.",
-        "Finish with broad-spectrum SPF 30+ daily UV protection.",
-    ]
-    evening = [
-        "Remove daily sunscreen and surface buildup gently without abrasive scrubbing.",
-        "Apply a barrier-supporting moisturizer tailored to your skin type.",
-    ]
-    weekly = [
-        "Track consistent front-lit check-ins in even natural daylight once weekly.",
-    ]
-
-    type_specific: list[str] = []
-    if "oily" in skin_lower:
-        type_specific.append("Oily skin focus: favor lightweight, non-comedogenic gel-cream hydration.")
-    elif "dry" in skin_lower:
-        type_specific.append("Dry skin focus: layer ceramide and glycerin-rich barrier hydration morning and night.")
-    elif "sensitive" in skin_lower:
-        type_specific.append("Sensitive skin focus: keep routine fragrance-free and introduce one product at a time.")
-    elif "combination" in skin_lower:
-        type_specific.append("Combination focus: keep lightweight hydration on the T-zone and richer barrier care on cheeks.")
-    else:
-        type_specific.append("Balanced focus: maintain gentle cleansing, daily hydration, and UV protection.")
-
-    concern_specific: list[str] = []
-    if "redness" in concerns_lower or "erythema" in concerns_lower:
-        concern_specific.append("Elevated visible redness signal: prioritize calm, soothing care (panthenol, centella, niacinamide) and daily SPF.")
-    if "rough" in concerns_lower or "texture" in concerns_lower:
-        concern_specific.append("Elevated surface texture variance: avoid harsh physical scrubs; maintain steady hydration.")
-    if "delta-e" in concerns_lower or "tone variation" in concerns_lower:
-        concern_specific.append("Visible inter-zone tone contrast: emphasize consistent broad-spectrum SPF 30+ and barrier-calm niacinamide.")
-    if not concern_specific:
-        concern_specific.append("Trained blemish and pigmentation neural modules will unlock lesion-specific guidance once domain weights are trained.")
-
+    routine, _ = build_skin_routines_and_30_day_plan(
+        skin_type=skin_type,
+        concerns=[],
+        profile=SkinProfileContext(skin_type=skin_type, primary_goal=req.primary_goal),
+    )
     matched_ingredients, matched_products = _match_ingredients_and_products(
         domain="skin",
         profile_text=skin_lower,
         concerns_lower=concerns_lower,
     )
-
-    return RoutinePlan(
-        morning_routine=morning,
-        evening_routine=evening,
-        weekly_routine=weekly,
-        type_specific=type_specific,
-        concern_specific=concern_specific,
-        matched_ingredients=matched_ingredients,
-        matched_products=matched_products,
-        disclaimer=COSMETIC_DISCLAIMER,
-=======
-    routine, _ = build_skin_routines_and_30_day_plan(
-        skin_type=skin_type,
-        concerns=[],
-        profile=SkinProfileContext(skin_type=skin_type, primary_goal=req.primary_goal),
->>>>>>> 3c061b6be4c9614a38369cdfc8ea2d7a8d2147f8
-    )
+    routine.matched_ingredients = matched_ingredients
+    routine.matched_products = matched_products
     if "redness" in concerns_lower or "erythema" in concerns_lower:
         routine.concern_specific = [
             "Elevated visible redness signal: prioritize calm, soothing care (panthenol, centella, niacinamide) and daily SPF."
@@ -616,6 +561,4 @@ def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
         routine.concern_specific = [
             "Elevated surface texture variance: avoid harsh physical scrubs; maintain steady hydration."
         ]
-    elif "oily" in skin_lower:
-        pass
     return routine

@@ -9,6 +9,12 @@ import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import {
+  HairIntelligenceReport,
+  type HairAssessmentScoreItem,
+  type HairConsultationData,
+  type HairIntelligenceReportPayload,
+} from "@/components/HairIntelligenceReport";
+import {
   SkinIntelligenceReport,
   type Phase1SkinReportPayload,
 } from "@/components/SkinIntelligenceReport";
@@ -57,19 +63,15 @@ interface BackendDetailedReport extends Phase1SkinReportPayload {
   domain: "skin" | "hair";
   capture_mode?: HairCaptureModeId;
   density_allowed?: boolean;
+  hair_scores?: HairAssessmentScoreItem[];
+  overall_hair_score?: number | null;
+  hair_scoring_version?: string;
+  hair_consultation?: HairConsultationData | null;
   summary: string;
-  quality_metrics: {
-    width: number;
-    height: number;
-    blur_score: number;
-    blur_status: string;
+  quality_metrics: Phase1SkinReportPayload["quality_metrics"] & {
     brisque_score?: number | null;
     brisque_status?: string;
-    lighting_status: string;
-    white_balance_status: string;
     face_detected?: boolean | null;
-    shadow_status?: string;
-    beauty_filter_detected?: boolean;
   };
   face_regions?: {
     detected?: boolean;
@@ -93,6 +95,14 @@ interface BackendHistoryRow {
 }
 
 const SENSITIVITY_OPTIONS = ["Low", "Moderate", "High / Reactive"] as const;
+const AGE_RANGE_OPTIONS = [
+  "Not specified",
+  "18-24",
+  "25-34",
+  "35-44",
+  "45-54",
+  "55+",
+] as const;
 const ROUTINE_LEVEL_OPTIONS = [
   "None",
   "Minimal (cleanser + moisturizer)",
@@ -369,6 +379,8 @@ export function AiAnalysisDashboard({
   const [productReactions, setProductReactions] = useState(
     initialUser.concerns?.productReactions ?? ""
   );
+  const [ageRange, setAgeRange] = useState<string>("Not specified");
+  const [hairGoals, setHairGoals] = useState("");
   const [concernStatus, setConcernStatus] = useState("");
   const [savingConcerns, setSavingConcerns] = useState(false);
 
@@ -417,17 +429,26 @@ export function AiAnalysisDashboard({
   } | null>(null);
   const [deletingReport, setDeletingReport] = useState(false);
   const [backendSkinHistory, setBackendSkinHistory] = useState<BackendHistoryRow[]>([]);
+  const [backendHairHistory, setBackendHairHistory] = useState<BackendHistoryRow[]>([]);
   const [loadingBackendDetail, setLoadingBackendDetail] = useState(false);
 
   const refreshBackendSkinHistory = useCallback(async () => {
     try {
-      const res = await fetch("/api/analysis/history?domain=skin", {
-        credentials: "same-origin",
-      });
-      if (!res.ok) return;
-      const rows = (await res.json()) as BackendHistoryRow[];
-      if (Array.isArray(rows)) {
-        setBackendSkinHistory(rows);
+      const [skinRes, hairRes] = await Promise.all([
+        fetch("/api/analysis/history?domain=skin", { credentials: "same-origin" }),
+        fetch("/api/analysis/history?domain=hair", { credentials: "same-origin" }),
+      ]);
+      if (skinRes.ok) {
+        const skinRows = (await skinRes.json()) as BackendHistoryRow[];
+        if (Array.isArray(skinRows)) {
+          setBackendSkinHistory(skinRows);
+        }
+      }
+      if (hairRes.ok) {
+        const hairRows = (await hairRes.json()) as BackendHistoryRow[];
+        if (Array.isArray(hairRows)) {
+          setBackendHairHistory(hairRows);
+        }
       }
     } catch {
       // Backend optional offline fallback
@@ -452,6 +473,14 @@ export function AiAnalysisDashboard({
       .then((rows: BackendHistoryRow[] | null) => {
         if (active && Array.isArray(rows)) {
           setBackendSkinHistory(rows);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/analysis/history?domain=hair", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows: BackendHistoryRow[] | null) => {
+        if (active && Array.isArray(rows)) {
+          setBackendHairHistory(rows);
         }
       })
       .catch(() => {});
@@ -763,10 +792,10 @@ export function AiAnalysisDashboard({
       return;
     }
 
-    const isFounder = Boolean(user.isFounder);
+    const hasUnlimited = Boolean(user.unlimitedAccess || user.isFounder || user.isCeo);
     const tierCredits =
       analysisTier === "advanced" ? user.advancedCredits : user.basicCredits;
-    if (!isFounder && tierCredits <= 0) {
+    if (!hasUnlimited && tierCredits <= 0) {
       setAnalysisError(
         `Your ${user.plan === "free" ? "Free plan" : `${user.plan} plan`} ${analysisTier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credit is exhausted. Please upgrade on Pricing.`
       );
@@ -797,15 +826,21 @@ export function AiAnalysisDashboard({
       if (isHairMode) {
         fastApiForm.append("capture_mode", hairCaptureMode);
         fastApiForm.append("hair_type", hairType);
+        if (hairGoals.trim()) {
+          fastApiForm.append("hair_goals", hairGoals.trim());
+        }
       } else {
         fastApiForm.append("skin_type", skinType);
         fastApiForm.append(
           "skin_profile_json",
           JSON.stringify({
+            ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
             skin_type: skinType,
             sensitivity: skinSensitivity,
             primary_goal: primaryGoal,
             secondary_goals: categoryLabels,
+            hair_type: hairType,
+            ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
             current_routine: currentRoutine,
             current_products: currentProducts,
             ingredient_sensitivities: ingredientSensitivities,
@@ -841,9 +876,7 @@ export function AiAnalysisDashboard({
       if (cvRes.ok) {
         loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
         setBackendReport(loadedCvReport);
-        if (!isHairMode) {
-          void refreshBackendSkinHistory();
-        }
+        void refreshBackendSkinHistory();
       } else if (cvRes.status !== 503) {
         setBackendReport(null);
       }
@@ -913,20 +946,22 @@ export function AiAnalysisDashboard({
   };
 
   const isFounder = Boolean(user.isFounder);
-  const selectedTierCredits = isFounder
+  const isCeo = Boolean(user.isCeo);
+  const hasUnlimited = Boolean(user.unlimitedAccess || isFounder || isCeo);
+  const selectedTierCredits = hasUnlimited
     ? Number.MAX_SAFE_INTEGER
     : analysisTier === "advanced"
       ? user.advancedCredits
       : user.basicCredits;
   const allQuotaExhausted =
-    !isFounder && user.basicCredits <= 0 && user.advancedCredits <= 0;
+    !hasUnlimited && user.basicCredits <= 0 && user.advancedCredits <= 0;
   const planLabel = isFounder
     ? "Founder Access"
     : user.plan === "starter"
       ? "Starter Plan"
       : user.plan === "progress"
         ? "Progress Plan"
-        : user.plan === "premium"
+        : user.plan === "premium" || isCeo
           ? "Premium Plan"
           : "Free Plan";
   const activeModeMeta =
@@ -1047,11 +1082,20 @@ export function AiAnalysisDashboard({
                           Founder Access
                         </span>
                       )}
+                      {!isFounder && isCeo && (
+                        <span className="inline-flex items-center rounded-full bg-[#27211C] text-[#D8C2A0] border border-[#C5A477] px-2.5 py-0.5 font-label text-[9.5px] uppercase tracking-[0.12em]">
+                          Premium Membership
+                        </span>
+                      )}
                     </div>
                     <span className="font-label text-mono-xs text-on-surface-variant">
                       {isFounder
                         ? "Unlimited Basic & Premium Skin + Hair Analysis"
-                        : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
+                        : isCeo
+                          ? "Unlimited Premium Skin & Hair Analysis"
+                          : user.plan === "free"
+                            ? `Free Plan · Basic ${user.basicCredits}/2 · Advanced ${user.advancedCredits}/2`
+                            : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
                     </span>
                   </div>
                   <button
@@ -1309,6 +1353,44 @@ export function AiAnalysisDashboard({
 
                   <div className="md:col-span-1 flex flex-col gap-1.5">
                     <label
+                      htmlFor="concern-age-range"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Age Range (Optional)
+                    </label>
+                    <select
+                      id="concern-age-range"
+                      value={ageRange}
+                      onChange={(e) => setAgeRange(e.target.value)}
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    >
+                      {AGE_RANGE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-1 flex flex-col gap-1.5">
+                    <label
+                      htmlFor="concern-hair-goals"
+                      className="font-label text-mono-xs uppercase text-on-surface-variant"
+                    >
+                      Hair-Care Goal (Optional)
+                    </label>
+                    <input
+                      id="concern-hair-goals"
+                      type="text"
+                      value={hairGoals}
+                      onChange={(e) => setHairGoals(e.target.value)}
+                      placeholder="e.g., Reduce frizz, scalp hydration"
+                      className="rounded-lg border border-outline-variant bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-1 flex flex-col gap-1.5">
+                    <label
                       htmlFor="concern-notes"
                       className="font-label text-mono-xs uppercase text-on-surface-variant"
                     >
@@ -1346,8 +1428,8 @@ export function AiAnalysisDashboard({
               </Interactive3DCard>
             )}
 
-            {/* Quota Exhausted Upgrade Banner (Never shown for Founder Access) */}
-            {!isFounder && (selectedTierCredits <= 0 || allQuotaExhausted) && (
+            {/* Quota Exhausted Upgrade Banner (Never shown for Founder or CEO Unlimited Access) */}
+            {!hasUnlimited && (selectedTierCredits <= 0 || allQuotaExhausted) && (
               <div
                 role="status"
                 className="rounded-2xl border border-[#C5A477] bg-[#D8C2A0]/65 text-[#292721] p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"
@@ -1356,12 +1438,12 @@ export function AiAnalysisDashboard({
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#6E5634]">
                     {allQuotaExhausted
                       ? "Free Plan Credits Used"
-                      : `${activeModeMeta.label} Credit Used`}
+                      : `${activeModeMeta.label} Credits Used`}
                   </span>
                   <p className="font-body text-body-md text-[#292721]">
                     {allQuotaExhausted
-                      ? "You have used both free analyses (1 Basic & 1 Advanced). Upgrade your plan for additional monthly scans."
-                      : `Your 1 free ${activeModeMeta.label} credit is used. Switch tiers if you have credits left, or upgrade your plan.`}
+                      ? "You have used all 4 free analyses (2 Basic & 2 Advanced). Upgrade your plan for additional monthly scans."
+                      : `All 2 free ${activeModeMeta.label} credits are used (${user.basicCredits}/2 Basic · ${user.advancedCredits}/2 Advanced remaining). Switch tiers if you have credits left, or upgrade your plan.`}
                   </p>
                 </div>
 
@@ -1615,13 +1697,35 @@ export function AiAnalysisDashboard({
                   intensity="subtle"
                   className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 shadow-[0_20px_48px_-18px_rgba(145,121,88,0.20)] p-6 sm:p-7 flex flex-col gap-6"
                 >
-                  <div className="relative z-20 flex flex-col gap-1">
+                  <div className="relative z-20 flex flex-col gap-2">
                     <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
                       Analysis Options
                     </span>
                     <h2 className="font-display text-headline-md text-on-surface">
                       Select What to Analyse
                     </h2>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-label text-mono-xs text-on-surface-variant">
+                      <span>
+                        Basic analyses remaining:{" "}
+                        <strong className="font-medium text-on-surface">
+                          {hasUnlimited
+                            ? "Unlimited"
+                            : user.plan === "free"
+                              ? `${user.basicCredits}/2`
+                              : user.basicCredits}
+                        </strong>
+                      </span>
+                      <span>
+                        Advanced analyses remaining:{" "}
+                        <strong className="font-medium text-on-surface">
+                          {hasUnlimited
+                            ? "Unlimited"
+                            : user.plan === "free"
+                              ? `${user.advancedCredits}/2`
+                              : user.advancedCredits}
+                        </strong>
+                      </span>
+                    </div>
                   </div>
 
                   {/* Tier Toggle */}
@@ -1649,7 +1753,11 @@ export function AiAnalysisDashboard({
                               {mode.label}
                             </span>
                             <span className="font-label text-mono-xs text-[#6E5634] tabular-nums">
-                              {isFounder ? "Unlimited" : `${credits} left`}
+                              {hasUnlimited
+                                ? "Unlimited"
+                                : user.plan === "free"
+                                  ? `${credits}/2 left`
+                                  : `${credits} left`}
                             </span>
                           </div>
                           <p className="font-body text-[13px] leading-snug text-on-surface-variant">
@@ -1808,7 +1916,7 @@ export function AiAnalysisDashboard({
                       disabled={
                         status === "scanning" ||
                         !selectedFile ||
-                        (!isFounder && selectedTierCredits <= 0)
+                        (!hasUnlimited && selectedTierCredits <= 0)
                       }
                       onClick={() => void handleAnalyseSkin()}
                       className="btn-3d-tactile w-full cursor-pointer inline-flex items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-8 py-4 font-body text-label-md font-medium hover:bg-secondary disabled:opacity-45 disabled:cursor-not-allowed group"
@@ -1816,7 +1924,7 @@ export function AiAnalysisDashboard({
                       <span>
                         {status === "scanning"
                           ? "Analysing Your Photo..."
-                          : !isFounder && selectedTierCredits <= 0
+                          : !hasUnlimited && selectedTierCredits <= 0
                             ? "Free Quota Exhausted — Upgrade Plan"
                             : isHairMode
                               ? "Analyse My Hair"
@@ -1873,15 +1981,19 @@ export function AiAnalysisDashboard({
                     <h2 className="font-display text-headline-md text-on-surface">
                       {!isHairMode && backendReport?.domain === "skin"
                         ? `${backendReport.tier === "advanced" ? "Advanced" : "Basic"} Skin Intelligence Report`
-                        : activeResult
-                          ? `${activeResult.tier === "advanced" ? "Advanced" : "Basic"} ${isHairMode ? "Hair & Scalp Visual Estimate" : "Skin & Hair Assessment"}`
-                          : isHairMode
-                            ? "Your Hair Results Will Appear Here"
-                            : "Your Results Will Appear Here"}
+                        : isHairMode && backendReport?.domain === "hair"
+                          ? `${backendReport.tier === "advanced" ? "Advanced" : "Basic"} Hair & Scalp Intelligence Report`
+                          : activeResult
+                            ? `${activeResult.tier === "advanced" ? "Advanced" : "Basic"} ${isHairMode ? "Hair & Scalp Visual Estimate" : "Skin & Hair Assessment"}`
+                            : isHairMode
+                              ? "Your Hair Results Will Appear Here"
+                              : "Your Results Will Appear Here"}
                     </h2>
                   </div>
 
-                  {(activeResult || (!isHairMode && backendReport?.domain === "skin")) && (
+                  {(activeResult ||
+                    (!isHairMode && backendReport?.domain === "skin") ||
+                    (isHairMode && backendReport?.domain === "hair")) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {isHairMode && (
                         <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
@@ -1890,7 +2002,9 @@ export function AiAnalysisDashboard({
                       )}
                       <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
                         {new Date(
-                          (!isHairMode && backendReport?.created_at) ||
+                          (((!isHairMode && backendReport?.domain === "skin") ||
+                            (isHairMode && backendReport?.domain === "hair")) &&
+                            backendReport?.created_at) ||
                             activeResult?.createdAt ||
                             new Date().toISOString()
                         ).toLocaleDateString()}
@@ -1902,7 +2016,11 @@ export function AiAnalysisDashboard({
                 {!isHairMode && backendReport && backendReport.domain === "skin" ? (
                   <SkinIntelligenceReport
                     report={backendReport}
-                    isFounder={isFounder}
+                    isFounder={hasUnlimited}
+                  />
+                ) : isHairMode && backendReport && backendReport.domain === "hair" ? (
+                  <HairIntelligenceReport
+                    report={backendReport as unknown as HairIntelligenceReportPayload}
                   />
                 ) : activeResult ? (
                   <div className="flex flex-col gap-7">
@@ -2166,7 +2284,9 @@ export function AiAnalysisDashboard({
             )}
 
             {/* 6. Previous Analysis / History */}
-            {((!isHairMode && backendSkinHistory.length > 0) || visibleHistory.length > 0) && (
+            {((!isHairMode && backendSkinHistory.length > 0) ||
+              (isHairMode && backendHairHistory.length > 0) ||
+              visibleHistory.length > 0) && (
               <div className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/55 p-6 sm:p-8 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
@@ -2181,9 +2301,10 @@ export function AiAnalysisDashboard({
                   )}
                 </div>
 
-                {!isHairMode && backendSkinHistory.length > 0 && (
+                {((!isHairMode && backendSkinHistory.length > 0) ||
+                  (isHairMode && backendHairHistory.length > 0)) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {backendSkinHistory.map((row) => {
+                    {(isHairMode ? backendHairHistory : backendSkinHistory).map((row) => {
                       const isCurrent = backendReport?.analysis_id === row.analysis_record_id;
                       return (
                         <button

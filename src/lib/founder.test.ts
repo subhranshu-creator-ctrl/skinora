@@ -109,7 +109,7 @@ test("2. Founder vs regular user access, credit deduction, and role-tampering pr
       assert.equal(advRes.user.isFounder, true);
     }
 
-    // D. Regular verified user remains subject to credit deduction and quota exhaustion
+    // D. Regular verified user receives 2 Basic + 2 Advanced credits (4 total) and deducts independently
     const regularUser = await ensureSupabaseUserRecord({
       id: "regular-supa-1",
       email: "visitor@example.com",
@@ -119,22 +119,22 @@ test("2. Founder vs regular user access, credit deduction, and role-tampering pr
     assert.equal(regularUser.isFounder, false);
     assert.equal(regularUser.unlimitedAccess, false);
     assert.equal(regularUser.plan, "free");
-    assert.equal(regularUser.basicCredits, 1);
-    assert.equal(regularUser.advancedCredits, 1);
+    assert.equal(regularUser.basicCredits, 2);
+    assert.equal(regularUser.advancedCredits, 2);
 
     const regFirst = await consumeCreditAndRecordAnalysis({
       userId: regularUser.id,
       tier: "advanced",
       focus: "facial-skin",
-      summary: "Regular user advanced scan",
+      summary: "Regular user first advanced scan",
       markers: [],
       recommendations: [],
       recommendedProductsNote: "Note",
     });
     assert.equal(regFirst.ok, true);
     if (regFirst.ok) {
-      assert.equal(regFirst.user.advancedCredits, 0);
-      assert.equal(regFirst.user.basicCredits, 1);
+      assert.equal(regFirst.user.advancedCredits, 1);
+      assert.equal(regFirst.user.basicCredits, 2);
     }
 
     const regSecond = await consumeCreditAndRecordAnalysis({
@@ -146,10 +146,36 @@ test("2. Founder vs regular user access, credit deduction, and role-tampering pr
       recommendations: [],
       recommendedProductsNote: "Note",
     });
-    assert.equal(regSecond.ok, false);
-    if (!regSecond.ok) {
-      assert.equal(regSecond.code, "QUOTA_EXHAUSTED");
+    assert.equal(regSecond.ok, true);
+    if (regSecond.ok) {
+      assert.equal(regSecond.user.advancedCredits, 0);
+      assert.equal(regSecond.user.basicCredits, 2);
     }
+
+    const regThird = await consumeCreditAndRecordAnalysis({
+      userId: regularUser.id,
+      tier: "advanced",
+      focus: "facial-skin",
+      summary: "Regular user third advanced scan",
+      markers: [],
+      recommendations: [],
+      recommendedProductsNote: "Note",
+    });
+    assert.equal(regThird.ok, false);
+    if (!regThird.ok) {
+      assert.equal(regThird.code, "QUOTA_EXHAUSTED");
+    }
+
+    // E. Verified CEO gets Premium unlimited access with 0 deductions
+    const ceoUser = await ensureSupabaseUserRecord({
+      id: "ceo-supa-1",
+      email: "skinbeauty.support@gmail.com",
+      name: "Subhranshu Sekhar",
+      emailVerified: true,
+    });
+    assert.equal(ceoUser.isCeo, true);
+    assert.equal(ceoUser.unlimitedAccess, true);
+    assert.equal(ceoUser.plan, "premium");
   } finally {
     process.chdir(origCwd);
     await fs.rm(tempDir, { recursive: true, force: true });
