@@ -2,11 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
 import { ScrollRevealText } from "@/components/ScrollRevealText";
+import {
+  fetchAuthStatus,
+  HAIR_ANALYSIS_DASHBOARD_PATH,
+  handleAnalysisCtaClick,
+  SKIN_ANALYSIS_DASHBOARD_PATH,
+} from "@/lib/analysisNavigation";
+import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 const ANALYSIS_CAPABILITIES = [
   {
@@ -69,30 +77,26 @@ const PREVIEW_METRICS = [
 ] as const;
 
 export function SkinIntelligenceSection() {
+  const router = useRouter();
   const [authenticated, setAuthenticated] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { authenticated?: boolean } | null) => {
-        if (active && data?.authenticated) {
-          setAuthenticated(true);
-        }
-      })
-      .catch(() => {});
+    void fetchAuthStatus().then((authed) => {
+      if (active) setAuthenticated(authed);
+    });
     return () => {
       active = false;
     };
   }, []);
 
   const skinAnalysisHref = authenticated
-    ? "/ai-analysis/dashboard?focus=skin"
-    : "/signup?next=%2Fai-analysis%2Fdashboard%3Ffocus%3Dskin";
+    ? SKIN_ANALYSIS_DASHBOARD_PATH
+    : buildSignInRedirectHref(SKIN_ANALYSIS_DASHBOARD_PATH);
 
   const hairAnalysisHref = authenticated
-    ? "/ai-analysis/dashboard?focus=hair"
-    : "/signup?next=%2Fai-analysis%2Fdashboard%3Ffocus%3Dhair";
+    ? HAIR_ANALYSIS_DASHBOARD_PATH
+    : buildSignInRedirectHref(HAIR_ANALYSIS_DASHBOARD_PATH);
 
   return (
     <section
@@ -148,6 +152,13 @@ export function SkinIntelligenceSection() {
             >
               <Link
                 href={skinAnalysisHref}
+                onClick={(e) =>
+                  void handleAnalysisCtaClick(
+                    e,
+                    SKIN_ANALYSIS_DASHBOARD_PATH,
+                    router.push
+                  )
+                }
                 className="btn-3d-tactile inline-flex items-center justify-center gap-2.5 rounded-full bg-[#27211C] text-[#F5F3ED] border border-[#27211C] px-7 py-3.5 font-inter text-[13.5px] font-medium tracking-[0.02em] shadow-[0_12px_28px_-12px_rgba(39,33,28,0.45)] hover:bg-[#3B382F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C] group"
               >
                 <span>Start Skin Analysis</span>
@@ -156,6 +167,13 @@ export function SkinIntelligenceSection() {
 
               <Link
                 href={hairAnalysisHref}
+                onClick={(e) =>
+                  void handleAnalysisCtaClick(
+                    e,
+                    HAIR_ANALYSIS_DASHBOARD_PATH,
+                    router.push
+                  )
+                }
                 className="btn-3d-tactile inline-flex items-center justify-center gap-2 rounded-full border border-[#C5A477] bg-[#EDE5D8]/70 text-[#292721] px-6 py-3.5 font-inter text-[13.5px] font-medium tracking-[0.02em] hover:bg-[#EDE5D8] hover:border-[#292721] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#292721]"
               >
                 <span>Start Hair Analysis</span>

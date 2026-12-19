@@ -208,8 +208,11 @@ export function LandingNavbar() {
     });
     setAuthenticated(false);
     setUserDisplay("");
-    if (pathname.startsWith("/ai-analysis/dashboard")) {
-      router.push("/ai-analysis");
+    if (
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/ai-analysis/dashboard")
+    ) {
+      router.push("/signin");
     }
     router.refresh();
   };

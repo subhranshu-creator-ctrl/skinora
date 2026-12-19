@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageClient } from "@/components/AuthPageClient";
 import { getSessionUser } from "@/lib/auth";
+import { sanitizeNextPath } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
   title: "Sign In — SKINBEAUTY",
@@ -10,21 +11,13 @@ export const metadata: Metadata = {
     "Sign in to access your SKINBEAUTY AI Analysis dashboard and personal care credits.",
 };
 
-function sanitizeNext(raw: string | string[] | undefined): string {
-  const val = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof val === "string" && val.startsWith("/") && !val.startsWith("//")) {
-    return val;
-  }
-  return "/dashboard";
-}
-
 async function SignInGate({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const nextPath = sanitizeNext(params.next);
+  const nextPath = sanitizeNextPath(params.next, "/dashboard");
   const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
   const user = await getSessionUser();
   if (user) {

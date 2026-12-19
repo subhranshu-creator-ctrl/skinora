@@ -1,13 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/server";
-
-function sanitizeNext(raw: string | null, fallback = "/dashboard"): string {
-  if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
-    return raw;
-  }
-  return fallback;
-}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -16,7 +10,7 @@ export async function GET(request: Request) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const fallbackNext =
     type === "recovery" ? "/reset-password" : "/dashboard";
-  const nextPath = sanitizeNext(searchParams.get("next"), fallbackNext);
+  const nextPath = sanitizeNextPath(searchParams.get("next"), fallbackNext);
 
   const supabase = await createClient();
   if (!supabase) {

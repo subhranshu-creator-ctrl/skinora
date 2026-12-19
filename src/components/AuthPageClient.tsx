@@ -9,6 +9,7 @@ import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import { PasswordInput } from "@/components/PasswordInput";
 import type { AlbaDialogState } from "@/data/alba";
+import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
@@ -67,7 +68,8 @@ export function AuthPageClient({
   const [submitting, setSubmitting] = useState(false);
 
   const isSignUp = mode === "signup";
-  const switchHref = `${isSignUp ? "/signin" : "/signup"}?next=${encodeURIComponent(nextPath)}`;
+  const safeNextPath = sanitizeNextPath(nextPath, "/dashboard");
+  const switchHref = `${isSignUp ? "/signin" : "/signup"}?next=${encodeURIComponent(safeNextPath)}`;
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -113,7 +115,7 @@ export function AuthPageClient({
       const supabase = createClient();
 
       if (isSignUp) {
-        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`;
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
@@ -145,7 +147,7 @@ export function AuthPageClient({
         }
 
         if (data.session) {
-          window.location.assign(nextPath);
+          window.location.assign(safeNextPath);
           return;
         }
 
@@ -171,7 +173,7 @@ export function AuthPageClient({
         return;
       }
 
-      window.location.assign(nextPath);
+      window.location.assign(safeNextPath);
     } catch {
       setError("Network error while connecting to Supabase authentication.");
       setSubmitting(false);
@@ -185,7 +187,7 @@ export function AuthPageClient({
     setResendStatus("");
     try {
       const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`;
       const { error: resendErr } = await supabase.auth.resend({
         type: "signup",
         email: targetEmail,
@@ -245,7 +247,7 @@ export function AuthPageClient({
               </p>
               <div className="pt-1 flex flex-wrap items-center gap-3">
                 <Link
-                  href={`/signin?next=${encodeURIComponent(nextPath)}`}
+                  href={`/signin?next=${encodeURIComponent(safeNextPath)}`}
                   className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md hover:bg-secondary transition-colors"
                 >
                   <span>Go to Sign In</span>

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
@@ -12,6 +13,12 @@ import { ScrollParallax } from "@/components/ScrollParallax";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
 import { ScrollRevealText } from "@/components/ScrollRevealText";
 import type { AlbaDialogState } from "@/data/alba";
+import {
+  fetchAuthStatus,
+  handleAnalysisCtaClick,
+  SKIN_ANALYSIS_DASHBOARD_PATH,
+} from "@/lib/analysisNavigation";
+import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 import { getPrefersReducedMotion } from "@/lib/scrollMotion";
 
 const HOW_IT_WORKS_STEPS = [
@@ -42,27 +49,23 @@ const HOW_IT_WORKS_STEPS = [
 ] as const;
 
 export function AiAnalysisLandingClient() {
+  const router = useRouter();
   const [dialog, setDialog] = useState<AlbaDialogState>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { authenticated?: boolean } | null) => {
-        if (active && data?.authenticated) {
-          setIsAuthenticated(true);
-        }
-      })
-      .catch(() => {});
+    void fetchAuthStatus().then((authed) => {
+      if (active) setIsAuthenticated(authed);
+    });
     return () => {
       active = false;
     };
   }, []);
 
   const startAnalysisHref = isAuthenticated
-    ? "/ai-analysis/dashboard"
-    : "/signup?next=/ai-analysis/dashboard";
+    ? SKIN_ANALYSIS_DASHBOARD_PATH
+    : buildSignInRedirectHref(SKIN_ANALYSIS_DASHBOARD_PATH);
 
   const handleExploreHowItWorks = (
     event: React.MouseEvent<HTMLAnchorElement>
@@ -117,6 +120,13 @@ export function AiAnalysisLandingClient() {
               <div className="animate-hero-reveal-delay-3 flex flex-wrap items-center gap-4 pt-1">
                 <Link
                   href={startAnalysisHref}
+                  onClick={(e) =>
+                    void handleAnalysisCtaClick(
+                      e,
+                      SKIN_ANALYSIS_DASHBOARD_PATH,
+                      router.push
+                    )
+                  }
                   className="btn-3d-tactile inline-flex items-center justify-center gap-2.5 rounded-full bg-primary text-on-primary px-7 py-3.5 hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group"
                 >
                   <span className="font-body text-label-md">

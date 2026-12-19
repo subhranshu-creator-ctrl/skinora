@@ -2,12 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { ScrollParallax } from "@/components/ScrollParallax";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
 import { ScrollRevealText } from "@/components/ScrollRevealText";
+import {
+  fetchAuthStatus,
+  HAIR_ANALYSIS_DASHBOARD_PATH,
+  handleAnalysisCtaClick,
+} from "@/lib/analysisNavigation";
+import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 type HairInsightId = "texture" | "density" | "scalp" | "hairline";
 
@@ -132,26 +139,22 @@ function HairInsightIcon({ id }: { id: HairInsightId }) {
 }
 
 export function HairIntelligenceSection() {
+  const router = useRouter();
   const [authenticated, setAuthenticated] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { authenticated?: boolean } | null) => {
-        if (active && data?.authenticated) {
-          setAuthenticated(true);
-        }
-      })
-      .catch(() => {});
+    void fetchAuthStatus().then((authed) => {
+      if (active) setAuthenticated(authed);
+    });
     return () => {
       active = false;
     };
   }, []);
 
   const hairAnalysisHref = authenticated
-    ? "/ai-analysis/dashboard?focus=hair"
-    : "/signup?next=%2Fai-analysis%2Fdashboard%3Ffocus%3Dhair";
+    ? HAIR_ANALYSIS_DASHBOARD_PATH
+    : buildSignInRedirectHref(HAIR_ANALYSIS_DASHBOARD_PATH);
 
   return (
     <section
@@ -342,6 +345,13 @@ export function HairIntelligenceSection() {
             >
               <Link
                 href={hairAnalysisHref}
+                onClick={(e) =>
+                  void handleAnalysisCtaClick(
+                    e,
+                    HAIR_ANALYSIS_DASHBOARD_PATH,
+                    router.push
+                  )
+                }
                 className="btn-3d-tactile inline-flex items-center justify-center gap-2.5 rounded-full bg-[#292721] text-[#F5F1E8] border border-[#292721] px-7 py-3.5 font-inter text-[13.5px] font-medium tracking-[0.02em] shadow-[0_12px_28px_-12px_rgba(41,39,33,0.38)] hover:bg-[#3B382F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#292721] group"
               >
                 <span>Explore Hair Analysis</span>

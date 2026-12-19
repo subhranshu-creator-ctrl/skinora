@@ -199,7 +199,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
             <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
               <Link
-                href={isFounderUser || isCeoUser ? "/ai-analysis/dashboard" : "/ai-analysis"}
+                href={isFounderUser || isCeoUser ? "/dashboard" : "/ai-analysis"}
                 onClick={handleClose}
                 className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
@@ -247,7 +247,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
                 <ArrowForwardIcon className="h-4 w-4 text-on-surface" />
               </a>
               <Link
-                href="/ai-analysis/dashboard?focus=hair"
+                href="/dashboard?tab=hair-analysis"
                 onClick={handleClose}
                 className="flex items-center justify-between rounded-lg border border-outline-variant/80 bg-surface px-5 py-3.5 transition-colors duration-[220ms] hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >

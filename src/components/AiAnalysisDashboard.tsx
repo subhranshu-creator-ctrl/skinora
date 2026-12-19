@@ -1003,13 +1003,14 @@ export function AiAnalysisDashboard({
       };
 
       if (res.status === 401) {
-        router.push(
-          `/signin?next=${encodeURIComponent(
-            workspaceMode === "hair"
-              ? "/ai-analysis/dashboard?focus=hair"
-              : "/ai-analysis/dashboard"
-          )}`
-        );
+        const dest = embedded
+          ? workspaceMode === "hair"
+            ? "/dashboard?tab=hair-analysis"
+            : "/dashboard?tab=skin-analysis"
+          : workspaceMode === "hair"
+            ? "/ai-analysis/dashboard?focus=hair"
+            : "/ai-analysis/dashboard";
+        router.push(`/signin?next=${encodeURIComponent(dest)}`);
         return;
       }
 

@@ -6,6 +6,7 @@ import { UserDashboardShell } from "@/components/UserDashboardShell";
 import { getSessionUser } from "@/lib/auth";
 import { getDashboardDataForUser } from "@/lib/dashboardData";
 import { sanitizeDashboardSection } from "@/lib/dashboardSections";
+import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
   title: "Member Dashboard — SKINBEAUTY",
@@ -19,14 +20,19 @@ async function DashboardGate({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   await connection();
-  const user = await getSessionUser();
-  if (!user) {
-    redirect("/signin?next=%2Fdashboard");
-  }
-
   const params = await searchParams;
   const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   const initialSection = sanitizeDashboardSection(rawTab);
+  const requestedPath =
+    initialSection === "overview"
+      ? "/dashboard"
+      : `/dashboard?tab=${initialSection}`;
+
+  const user = await getSessionUser();
+  if (!user) {
+    redirect(buildSignInRedirectHref(requestedPath));
+  }
+
   const initialData = await getDashboardDataForUser(user);
 
   return (
