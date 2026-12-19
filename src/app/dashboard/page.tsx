@@ -1,12 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import {
-  UserDashboardShell,
-  sanitizeDashboardSection,
-} from "@/components/UserDashboardShell";
+import { connection } from "next/server";
+import { UserDashboardShell } from "@/components/UserDashboardShell";
 import { getSessionUser } from "@/lib/auth";
 import { getDashboardDataForUser } from "@/lib/dashboardData";
+import { sanitizeDashboardSection } from "@/lib/dashboardSections";
 
 export const metadata: Metadata = {
   title: "Member Dashboard — SKINBEAUTY",
@@ -19,6 +18,7 @@ async function DashboardGate({
 }: {
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
+  await connection();
   const user = await getSessionUser();
   if (!user) {
     redirect("/signin?next=%2Fdashboard");

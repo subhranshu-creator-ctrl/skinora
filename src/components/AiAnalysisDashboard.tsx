@@ -2152,11 +2152,13 @@ export function AiAnalysisDashboard({
                           </span>
                         )}
                         <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
-                          {new Date(
-                            matchedBackend?.created_at ||
-                              activeResult?.createdAt ||
-                              new Date().toISOString()
-                          ).toLocaleDateString()}
+                          {matchedBackend?.created_at || activeResult?.createdAt
+                            ? new Date(
+                                matchedBackend?.created_at ||
+                                  activeResult?.createdAt ||
+                                  ""
+                              ).toLocaleDateString()
+                            : "Recorded"}
                         </span>
                       </div>
                     );

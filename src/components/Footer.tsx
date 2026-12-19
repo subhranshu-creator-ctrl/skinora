@@ -5,6 +5,7 @@ import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 const INSTAGRAM_URL =
   "https://www.instagram.com/care.skinbeauty4u?jplx=cWRmcWR3czRmMnFm";
+const FEEDBACK_FORM_URL = "https://forms.gle/N1cLABqRguDVvVKe8";
 
 interface FooterProps {
   onOpenDialog: (dialog: AlbaDialogState) => void;
@@ -102,6 +103,14 @@ export function Footer({ onOpenDialog }: FooterProps) {
               >
                 Contact Us
               </button>
+              <a
+                href={FEEDBACK_FORM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Feedback &amp; Experience
+              </a>
               <button
                 type="button"
                 onClick={() => onOpenDialog({ type: "privacy" })}

@@ -14,39 +14,12 @@ import type {
   DashboardAnalysisItem,
   DashboardPayload,
 } from "@/lib/dashboardData";
+import type { DashboardSectionId } from "@/lib/dashboardSections";
 import type { StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
-export type DashboardSectionId =
-  | "overview"
-  | "skin-analysis"
-  | "hair-analysis"
-  | "history"
-  | "reports"
-  | "payments"
-  | "profile"
-  | "settings"
-  | "support";
-
-const VALID_SECTIONS = new Set<DashboardSectionId>([
-  "overview",
-  "skin-analysis",
-  "hair-analysis",
-  "history",
-  "reports",
-  "payments",
-  "profile",
-  "settings",
-  "support",
-]);
-
-export function sanitizeDashboardSection(raw?: string | null): DashboardSectionId {
-  if (raw && VALID_SECTIONS.has(raw as DashboardSectionId)) {
-    return raw as DashboardSectionId;
-  }
-  return "overview";
-}
+export type { DashboardSectionId };
 
 interface NavItem {
   id: DashboardSectionId;

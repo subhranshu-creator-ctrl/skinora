@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowForwardIcon } from "@/components/Icons";
 import {
   SUPPORT_QUERY_CATEGORIES,
@@ -36,7 +36,11 @@ export function SupportEnquiryForm({
   );
   const [message, setMessage] = useState("");
   const [website, setWebsite] = useState("");
-  const [formStartedAt, setFormStartedAt] = useState(() => Date.now());
+  const formStartedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    formStartedAtRef.current = Date.now();
+  }, []);
   const [touched, setTouched] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -93,7 +97,7 @@ export function SupportEnquiryForm({
         category,
         message,
         website,
-        formStartedAt,
+        formStartedAt: formStartedAtRef.current,
       });
 
       if (!result.ok) {
@@ -109,7 +113,7 @@ export function SupportEnquiryForm({
       setCategory(SUPPORT_QUERY_CATEGORIES[0]);
       setMessage("");
       setWebsite("");
-      setFormStartedAt(Date.now());
+      formStartedAtRef.current = Date.now();
       setTouched(false);
       onSubmittedSuccess?.();
     } catch (err) {
@@ -141,7 +145,7 @@ export function SupportEnquiryForm({
             onClick={() => {
               setSubmittedMsg("");
               setSubmitError("");
-              setFormStartedAt(Date.now());
+              formStartedAtRef.current = Date.now();
             }}
             className="cursor-pointer rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >

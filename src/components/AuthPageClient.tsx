@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
+import { PasswordInput } from "@/components/PasswordInput";
 import type { AlbaDialogState } from "@/data/alba";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -326,9 +327,8 @@ export function AuthPageClient({
                     </Link>
                   )}
                 </div>
-                <input
+                <PasswordInput
                   id="auth-password"
-                  type="password"
                   required
                   autoComplete={isSignUp ? "new-password" : "current-password"}
                   value={password}
@@ -336,7 +336,6 @@ export function AuthPageClient({
                   placeholder={
                     isSignUp ? "At least 8 characters" : "Enter your password"
                   }
-                  className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -348,15 +347,13 @@ export function AuthPageClient({
                   >
                     Confirm Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="auth-confirm-password"
-                    type="password"
                     required
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your password"
-                    className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                   />
                 </div>
               )}

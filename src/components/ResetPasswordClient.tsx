@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { AuthCardShell } from "@/components/AuthCardShell";
-import { ArrowForwardIcon, EyeIcon, EyeOffIcon } from "@/components/Icons";
+import { ArrowForwardIcon } from "@/components/Icons";
+import { PasswordInput } from "@/components/PasswordInput";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
@@ -80,8 +81,6 @@ export function ResetPasswordClient() {
   const [linkError, setLinkError] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -443,30 +442,14 @@ export function ResetPasswordClient() {
             >
               New Password
             </label>
-            <div className="relative">
-              <input
-                id="reset-new-password"
-                type={showNewPassword ? "text" : "password"}
-                required
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters with letters and numbers"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 pr-12 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPassword((prev) => !prev)}
-                aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-                className="cursor-pointer absolute inset-y-0 right-2 flex items-center justify-center px-2 text-on-surface-variant hover:text-on-surface transition-colors"
-              >
-                {showNewPassword ? (
-                  <EyeOffIcon className="h-4 w-4" />
-                ) : (
-                  <EyeIcon className="h-4 w-4" />
-                )}
-              </button>
-            </div>
+            <PasswordInput
+              id="reset-new-password"
+              required
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="At least 8 characters with letters and numbers"
+            />
             {newPassword.length > 0 && (
               <div className="flex items-center justify-between gap-2 text-xs font-body">
                 <span className="text-on-surface-variant">
@@ -494,34 +477,14 @@ export function ResetPasswordClient() {
             >
               Confirm New Password
             </label>
-            <div className="relative">
-              <input
-                id="reset-confirm-password"
-                type={showConfirmPassword ? "text" : "password"}
-                required
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your new password"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 pr-12 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                aria-label={
-                  showConfirmPassword
-                    ? "Hide confirm password"
-                    : "Show confirm password"
-                }
-                className="cursor-pointer absolute inset-y-0 right-2 flex items-center justify-center px-2 text-on-surface-variant hover:text-on-surface transition-colors"
-              >
-                {showConfirmPassword ? (
-                  <EyeOffIcon className="h-4 w-4" />
-                ) : (
-                  <EyeIcon className="h-4 w-4" />
-                )}
-              </button>
-            </div>
+            <PasswordInput
+              id="reset-confirm-password"
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your new password"
+            />
           </div>
 
           {formError && (
