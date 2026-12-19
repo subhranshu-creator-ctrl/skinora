@@ -398,6 +398,9 @@ export function AiAnalysisDashboard({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const sessionReportArtifactsRef = useRef<
+    Map<string, { file: File; analysis: StoredAnalysis }>
+  >(new Map());
 
   const [analysisTier, setAnalysisTier] = useState<AnalysisTierId>(
     initialUser.basicCredits > 0
@@ -662,11 +665,47 @@ export function AiAnalysisDashboard({
     }
   };
 
-  const stagePhotoFile = (file: File) => {
-    if (!file.type.startsWith("image/")) {
+  const normalizeWebpToJpegIfNeeded = async (file: File): Promise<File> => {
+    if (file.type !== "image/webp" || typeof document === "undefined") {
+      return file;
+    }
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const img = new window.Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("Failed to load image"));
+          img.src = objectUrl;
+        });
+        const w = img.naturalWidth || 960;
+        const h = img.naturalHeight || 720;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return file;
+        ctx.drawImage(img, 0, 0, w, h);
+        const jpegBlob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.92)
+        );
+        if (!jpegBlob) return file;
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "uploaded-photo";
+        return new File([jpegBlob], `${baseName}.jpg`, { type: "image/jpeg" });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    } catch {
+      return file;
+    }
+  };
+
+  const stagePhotoFile = async (rawFile: File) => {
+    if (!rawFile.type.startsWith("image/")) {
       setAnalysisError("Please choose a valid image file (JPG, PNG, or WebP).");
       return;
     }
+    const file = await normalizeWebpToJpegIfNeeded(rawFile);
     stopCameraStream();
     revokeObjectUrl();
     const url = URL.createObjectURL(file);
@@ -690,7 +729,7 @@ export function AiAnalysisDashboard({
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      stagePhotoFile(file);
+      void stagePhotoFile(file);
     }
     event.target.value = "";
   };
@@ -700,7 +739,7 @@ export function AiAnalysisDashboard({
     setDragActive(false);
     const file = event.dataTransfer.files?.[0];
     if (file) {
-      stagePhotoFile(file);
+      void stagePhotoFile(file);
     }
   };
 
@@ -754,10 +793,10 @@ export function AiAnalysisDashboard({
         const capturedFile = new File([blob], "camera-capture.jpg", {
           type: "image/jpeg",
         });
-        stagePhotoFile(capturedFile);
+        void stagePhotoFile(capturedFile);
       },
       "image/jpeg",
-      0.9
+      0.92
     );
   };
 
@@ -806,10 +845,36 @@ export function AiAnalysisDashboard({
     setOfficialPdfError("");
     setOfficialPdfSuccess("");
     try {
-      const res = await fetch(
+      let res = await fetch(
         `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
-        { credentials: "same-origin" }
+        { credentials: "same-origin", cache: "no-store" }
       );
+
+      const cachedArtifact = sessionReportArtifactsRef.current.get(reportId);
+      const photoMissingOnServer =
+        res.status === 404 ||
+        (res.ok && res.headers.get("X-Skinbeauty-Photo-Embedded") === "0");
+
+      if (photoMissingOnServer && cachedArtifact && retainImage) {
+        const recoveryForm = new FormData();
+        recoveryForm.append("user_image", cachedArtifact.file);
+        recoveryForm.append(
+          "analysis_snapshot",
+          JSON.stringify(cachedArtifact.analysis)
+        );
+        const recoveryRes = await fetch(
+          `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            body: recoveryForm,
+          }
+        );
+        if (recoveryRes.ok) {
+          res = recoveryRes;
+        }
+      }
+
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as {
           detail?: string;
@@ -970,6 +1035,9 @@ export function AiAnalysisDashboard({
       formData.append("image", selectedFile);
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
+      if (isHairMode) {
+        formData.append("capture_mode", hairCaptureMode);
+      }
       formData.append("retain_image", String(retainImage));
       formData.append("categories", JSON.stringify(categoryLabels));
       if (browserQuality) {
@@ -1036,8 +1104,14 @@ export function AiAnalysisDashboard({
       if (data.user) {
         setUser(data.user);
       }
-      setAnalyses((prev) => [data.analysis!, ...prev]);
-      setActiveResult(data.analysis);
+      if (data.analysis) {
+        sessionReportArtifactsRef.current.set(data.analysis.id, {
+          file: selectedFile,
+          analysis: data.analysis,
+        });
+        setAnalyses((prev) => [data.analysis!, ...prev]);
+        setActiveResult(data.analysis);
+      }
       setStatus("ready");
       onAnalysisCompleted?.();
     } catch {

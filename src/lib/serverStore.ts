@@ -8,6 +8,7 @@ import {
   isCeoEmail,
   isFounderEmail as isConfiguredFounderEmail,
 } from "@/lib/founder";
+import { createClient } from "@/lib/supabase/server";
 
 export type SubscriptionPlanId =
   | "free"
@@ -66,6 +67,7 @@ export interface StoredAnalysis {
   userId: string;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
+  captureMode?: string | null;
   categories?: string[];
   summary: string;
   detectedConcerns?: string[];
@@ -76,8 +78,21 @@ export interface StoredAnalysis {
   advancedReport?: Record<string, unknown> | null;
   imageStorageKey?: string | null;
   imageMimeType?: string | null;
+  imageDataBase64?: string | null;
   imageRetained?: boolean;
   createdAt: string;
+}
+
+const ANALYSIS_IMAGES_BUCKET = "analysis-images";
+const memoryImageCache = new Map<string, Buffer>();
+
+export function sanitizeAnalysisForClient(
+  analysis: StoredAnalysis
+): StoredAnalysis {
+  if (!analysis.imageDataBase64) return analysis;
+  const copy = { ...analysis };
+  delete copy.imageDataBase64;
+  return copy;
 }
 
 interface StoreShape {
@@ -272,7 +287,8 @@ export async function listAnalysesForUser(
   const store = await readStore();
   return store.analyses
     .filter((a) => a.userId === userId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(sanitizeAnalysisForClient);
 }
 
 export async function findAnalysisForUser(
@@ -280,10 +296,10 @@ export async function findAnalysisForUser(
   analysisId: string
 ): Promise<StoredAnalysis | null> {
   const store = await readStore();
-  return (
+  const found =
     store.analyses.find((a) => a.userId === userId && a.id === analysisId) ??
-    null
-  );
+    null;
+  return found;
 }
 
 export async function findAnalysisById(
@@ -311,6 +327,7 @@ export async function deleteAnalysisForUser(
   });
 
   if (removed && storageKeyToRemove) {
+    memoryImageCache.delete(`${userId}:${analysisId}`);
     const { privateImageDir } = getStoragePaths();
     const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
     const resolvedTarget = path.resolve(privateImageDir, storageKeyToRemove);
@@ -320,6 +337,16 @@ export async function deleteAnalysisForUser(
       } catch {
         // Ignore missing or read-only image file cleanup
       }
+    }
+    try {
+      const supabase = await createClient();
+      if (supabase) {
+        await supabase.storage
+          .from(ANALYSIS_IMAGES_BUCKET)
+          .remove([storageKeyToRemove]);
+      }
+    } catch {
+      // Ignore if private storage bucket is not provisioned
     }
   }
 
@@ -483,17 +510,36 @@ export async function storePrivateAnalysisImage(params: {
   const safeUserDir = path.basename(params.userId);
   const safeFile = `${path.basename(params.analysisId)}${ext}`;
   const storageKey = `${safeUserDir}/${safeFile}`;
+  const buffer = Buffer.from(params.bytes);
+
+  memoryImageCache.set(`${params.userId}:${params.analysisId}`, buffer);
+
   const { privateImageDir } = getStoragePaths();
   const userDirPath = path.join(privateImageDir, safeUserDir);
   try {
     await fs.mkdir(userDirPath, { recursive: true });
-    await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
+    await fs.writeFile(path.join(userDirPath, safeFile), buffer);
   } catch (error) {
     console.warn(
       "[serverStore] Unable to persist private analysis image to disk:",
       (error as Error).message
     );
   }
+
+  try {
+    const supabase = await createClient();
+    if (supabase) {
+      await supabase.storage
+        .from(ANALYSIS_IMAGES_BUCKET)
+        .upload(storageKey, buffer, {
+          contentType: params.mimeType || "image/jpeg",
+          upsert: true,
+        });
+    }
+  } catch {
+    // Private storage bucket optional; disk + memory + base64 fallbacks remain active
+  }
+
   return { storageKey, mimeType: params.mimeType || "image/jpeg" };
 }
 
@@ -501,20 +547,65 @@ export async function loadOwnedAnalysisImageBytes(
   userId: string,
   analysis: StoredAnalysis
 ): Promise<Buffer | null> {
-  if (analysis.userId !== userId || analysis.imageRetained === false || !analysis.imageStorageKey) {
+  if (analysis.userId !== userId || analysis.imageRetained === false) {
     return null;
   }
-  const { privateImageDir } = getStoragePaths();
-  const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
-  const resolvedTarget = path.resolve(privateImageDir, analysis.imageStorageKey);
-  if (!resolvedTarget.startsWith(safeUserDir + path.sep)) {
-    return null;
+
+  const cached = memoryImageCache.get(`${userId}:${analysis.id}`);
+  if (cached && cached.length > 0) {
+    return cached;
   }
-  try {
-    return await fs.readFile(/*turbopackIgnore: true*/ resolvedTarget);
-  } catch {
-    return null;
+
+  if (analysis.imageStorageKey) {
+    const { privateImageDir } = getStoragePaths();
+    const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
+    const resolvedTarget = path.resolve(privateImageDir, analysis.imageStorageKey);
+    if (resolvedTarget.startsWith(safeUserDir + path.sep)) {
+      try {
+        const diskBytes = await fs.readFile(/*turbopackIgnore: true*/ resolvedTarget);
+        if (diskBytes.length > 0) {
+          memoryImageCache.set(`${userId}:${analysis.id}`, diskBytes);
+          return diskBytes;
+        }
+      } catch {
+        // Fall through to embedded or Supabase storage lookup
+      }
+    }
   }
+
+  if (analysis.imageDataBase64) {
+    try {
+      const decoded = Buffer.from(analysis.imageDataBase64, "base64");
+      if (decoded.length > 0) {
+        memoryImageCache.set(`${userId}:${analysis.id}`, decoded);
+        return decoded;
+      }
+    } catch {
+      // Ignore malformed base64
+    }
+  }
+
+  if (analysis.imageStorageKey) {
+    try {
+      const supabase = await createClient();
+      if (supabase) {
+        const { data, error } = await supabase.storage
+          .from(ANALYSIS_IMAGES_BUCKET)
+          .download(analysis.imageStorageKey);
+        if (!error && data) {
+          const buf = Buffer.from(await data.arrayBuffer());
+          if (buf.length > 0) {
+            memoryImageCache.set(`${userId}:${analysis.id}`, buf);
+            return buf;
+          }
+        }
+      }
+    } catch {
+      // Storage bucket not available
+    }
+  }
+
+  return null;
 }
 
 export async function consumeCreditAndRecordAnalysis(input: {
@@ -522,6 +613,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
   userId: string;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
+  captureMode?: string | null;
   categories?: string[];
   summary: string;
   detectedConcerns?: string[];
@@ -532,6 +624,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
   advancedReport?: Record<string, unknown> | null;
   imageStorageKey?: string | null;
   imageMimeType?: string | null;
+  imageDataBase64?: string | null;
   imageRetained?: boolean;
 }): Promise<
   | { ok: true; user: PublicUser; analysis: StoredAnalysis }
@@ -572,6 +665,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
       userId: user.id,
       tier: input.tier,
       focus: input.focus,
+      captureMode: input.captureMode ?? null,
       categories: input.categories,
       summary: input.summary,
       detectedConcerns: input.detectedConcerns,
@@ -582,6 +676,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
       advancedReport: input.advancedReport ?? null,
       imageStorageKey: input.imageStorageKey ?? null,
       imageMimeType: input.imageMimeType ?? null,
+      imageDataBase64: input.imageDataBase64 ?? null,
       imageRetained: input.imageRetained ?? true,
       createdAt: new Date().toISOString(),
     };
@@ -592,7 +687,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
     return {
       ok: true,
       user: toPublicUser(user),
-      analysis,
+      analysis: sanitizeAnalysisForClient(analysis),
     };
   });
 }

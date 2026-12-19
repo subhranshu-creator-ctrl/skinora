@@ -146,6 +146,7 @@ export async function POST(request: Request) {
     const file = formData.get("image");
     const tierRaw = formData.get("tier");
     const focusRaw = formData.get("focus");
+    const captureModeRaw = formData.get("capture_mode");
     const categoriesRaw = formData.get("categories");
     const qualityRaw = formData.get("quality_report_json");
     const profileRaw = formData.get("skin_profile_json");
@@ -303,12 +304,21 @@ export async function POST(request: Request) {
           ? ".webp"
           : ".jpg";
     const expectedStorageKey = retainImage ? `${sessionUser.id}/${analysisId}${imgExt}` : null;
+    const captureMode =
+      typeof captureModeRaw === "string" && captureModeRaw.trim()
+        ? captureModeRaw.trim().slice(0, 40)
+        : null;
+    const inlineImageBase64 =
+      retainImage && imgBytes.length <= 1572864
+        ? Buffer.from(imgBytes).toString("base64")
+        : null;
 
     const consumed = await consumeCreditAndRecordAnalysis({
       analysisId,
       userId: sessionUser.id,
       tier,
       focus,
+      captureMode,
       categories,
       summary: structured.summary,
       detectedConcerns: structured.advancedReport.structured_concerns.map(
@@ -326,6 +336,7 @@ export async function POST(request: Request) {
       advancedReport: structured.advancedReport,
       imageStorageKey: expectedStorageKey,
       imageMimeType: file.type,
+      imageDataBase64: inlineImageBase64,
       imageRetained: retainImage,
     });
 

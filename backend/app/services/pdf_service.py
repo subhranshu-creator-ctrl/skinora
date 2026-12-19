@@ -452,17 +452,44 @@ def generate_skin_analysis_pdf(
         ax.text(0.08, 0.558, "Issued By:  Skinbeauty4u AI Assessment System", fontsize=8.3, color=MUTED)
         ax.text(0.08, 0.528, "Source Scope:  Single Uploaded Face Photograph Only", fontsize=8.1, color=MUTED)
 
-        # Exact Original User Photograph Box (right, aspect-ratio preserved, NEVER retouched/substituted)
-        photo_box = (0.585, 0.530, 0.355, 0.250)
+        # Dedicated CLIENT IMAGE & VISUAL ASSESSMENT Card (right, aspect-ratio preserved)
+        ax.add_patch(
+            patches.FancyBboxPatch(
+                (0.578, 0.505),
+                0.362,
+                0.275,
+                boxstyle="round,pad=0.012",
+                facecolor=WHITE,
+                edgecolor=GOLD,
+                linewidth=1.1,
+            )
+        )
+        ax.text(0.592, 0.754, "CLIENT IMAGE & VISUAL ASSESSMENT", fontsize=8.4, fontweight="bold", color=EMERALD)
+        ax.plot([0.592, 0.926], [0.740, 0.740], color=GOLD, linewidth=0.7)
+
+        photo_box = (0.592, 0.556, 0.334, 0.172)
         if user_img is not None:
             _draw_aspect_preserved_image(fig, ax, photo_box, user_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
+            capture_lbl = (
+                f"Capture Mode: {str(detail.get('capture_mode')).replace('_', ' ').title()}"
+                if detail.get("domain") == "hair" and detail.get("capture_mode")
+                else f"Original Client Photograph · Ref {report_id[:8].upper()}"
+            )
             ax.text(
-                0.762,
-                0.506,
-                "Original User-Submitted Photograph — Used for AI Assessment",
-                fontsize=7.3,
+                0.759,
+                0.532,
+                capture_lbl,
+                fontsize=7.1,
                 color=EMERALD,
                 fontweight="bold",
+                ha="center",
+            )
+            ax.text(
+                0.759,
+                0.514,
+                f"Captured: {created_at} UTC ({user_img.width}x{user_img.height} px)",
+                fontsize=6.8,
+                color=MUTED,
                 ha="center",
             )
         else:
@@ -479,10 +506,10 @@ def generate_skin_analysis_pdf(
                 )
             )
             ax.text(
-                0.762,
-                0.655,
+                0.759,
+                0.642,
                 "Original assessment photograph unavailable",
-                fontsize=8.5,
+                fontsize=8.3,
                 color=EMERALD,
                 fontweight="bold",
                 ha="center",

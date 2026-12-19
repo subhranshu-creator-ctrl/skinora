@@ -75,21 +75,37 @@ interface EmbeddedPdfImage {
 function parseJpegForPdf(name: string, bytes: Buffer): EmbeddedPdfImage | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let i = 2;
-  while (i + 9 < bytes.length) {
+  while (i + 3 < bytes.length) {
     if (bytes[i] !== 0xff) {
       i += 1;
       continue;
     }
-    const marker = bytes[i + 1];
+    // Skip repeated 0xFF fill bytes cleanly
+    while (i < bytes.length && bytes[i] === 0xff) {
+      i += 1;
+    }
+    if (i >= bytes.length) break;
+    const marker = bytes[i];
+    i += 1;
+
+    // Standalone markers without segment length
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) {
+      break;
+    }
+
     if (
       (marker >= 0xc0 && marker <= 0xc3) ||
       (marker >= 0xc5 && marker <= 0xc7) ||
       (marker >= 0xc9 && marker <= 0xcb) ||
       (marker >= 0xcd && marker <= 0xcf)
     ) {
-      const height = bytes.readUInt16BE(i + 5);
-      const width = bytes.readUInt16BE(i + 7);
-      const comps = bytes[i + 9];
+      if (i + 7 >= bytes.length) break;
+      const height = bytes.readUInt16BE(i + 3);
+      const width = bytes.readUInt16BE(i + 5);
+      const comps = bytes[i + 7];
       if (width <= 0 || height <= 0 || (comps !== 1 && comps !== 3)) {
         return null;
       }
@@ -102,10 +118,11 @@ function parseJpegForPdf(name: string, bytes: Buffer): EmbeddedPdfImage | null {
         data: bytes,
       };
     }
-    if (marker === 0xd9 || marker === 0xda) break;
-    const segLen = bytes.readUInt16BE(i + 2);
+
+    if (i + 1 >= bytes.length) break;
+    const segLen = bytes.readUInt16BE(i);
     if (segLen < 2) break;
-    i += 2 + segLen;
+    i += segLen;
   }
   return null;
 }
@@ -852,13 +869,19 @@ export function generateOfficialStoredAnalysisPdf(
   const coverShapes: string[] = [
     p1Header.shapes,
     // Customer info box
-    `${WHITE_FILL} 36 456 276 218 re f`,
-    `${EMERALD_STROKE} 1.1 w 36 456 276 218 re S`,
-    `${GOLD_STROKE} 0.8 w 48 646 m 300 646 l S`,
-    // Photo frame
-    `${WHITE_FILL} 326 472 233 202 re f`,
-    `${GOLD_STROKE} 1.1 w 326 472 233 202 re S`,
+    `${WHITE_FILL} 36 456 276 226 re f`,
+    `${EMERALD_STROKE} 1.1 w 36 456 276 226 re S`,
+    `${GOLD_STROKE} 0.8 w 48 654 m 300 654 l S`,
+    // Dedicated CLIENT IMAGE & VISUAL ASSESSMENT frame
+    `${WHITE_FILL} 326 456 233 226 re f`,
+    `${GOLD_STROKE} 1.1 w 326 456 233 226 re S`,
+    `${GOLD_STROKE} 0.8 w 336 654 m 549 654 l S`,
   ];
+  const captureModeText = analysis.captureMode
+    ? `Capture Mode: ${analysis.captureMode.replace(/_/g, " ").toUpperCase()}`
+    : analysis.focus === "hair-and-scalp"
+      ? "Scope: Hair & Scalp Capture"
+      : "Scope: Skin & Visible Facial Capture";
   const coverOps: TextOp[] = [
     ...p1Header.ops,
     { x: 36, y: 744, size: 19.5, font: "F2", color: EMERALD_TEXT, text: "ADVANCED SKIN & VISIBLE HAIR" },
@@ -869,35 +892,47 @@ export function generateOfficialStoredAnalysisPdf(
       size: 9.2,
       font: "F1",
       color: GOLD_TEXT,
-      text: "AI-Generated & Digitally Verified Skin Consultancy Report (Single Face Photograph)",
+      text: "AI-Generated & Digitally Verified Skin Consultancy Report (Single Photograph)",
     },
-    { x: 48, y: 656, size: 9.2, font: "F2", color: EMERALD_TEXT, text: "CUSTOMER & REPORT INFORMATION" },
-    { x: 48, y: 626, size: 9.8, font: "F2", color: INK_TEXT, text: `Customer Name: ${userName}` },
-    { x: 48, y: 604, size: 8.4, font: "F1", color: INK_TEXT, text: `Report ID: ${analysis.id}` },
-    { x: 48, y: 584, size: 8.6, font: "F1", color: INK_TEXT, text: `Generation Date (UTC): ${createdDisplay}` },
-    { x: 48, y: 564, size: 8.6, font: "F1", color: INK_TEXT, text: `Assessment Tier: ${analysis.tier.toUpperCase()}` },
-    { x: 48, y: 544, size: 8.6, font: "F2", color: GOLD_TEXT, text: `Verification Code: ${verificationCode}` },
-    { x: 48, y: 520, size: 8.2, font: "F1", color: MUTED_TEXT, text: "Digitally Issued By: Skinbeauty4u AI Assessment System" },
-    { x: 48, y: 500, size: 8.2, font: "F1", color: MUTED_TEXT, text: "Authorized By: Subhranshu Sekhar (CEO, Skinbeauty4u)" },
+    { x: 48, y: 662, size: 9.2, font: "F2", color: EMERALD_TEXT, text: "CUSTOMER & REPORT INFORMATION" },
+    { x: 48, y: 632, size: 9.8, font: "F2", color: INK_TEXT, text: `Customer Name: ${userName}` },
+    { x: 48, y: 610, size: 8.2, font: "F1", color: INK_TEXT, text: `Report ID: ${analysis.id}` },
+    { x: 48, y: 590, size: 8.4, font: "F1", color: INK_TEXT, text: `Assessment Date (UTC): ${createdDisplay}` },
+    { x: 48, y: 570, size: 8.4, font: "F1", color: INK_TEXT, text: `Assessment Tier: ${analysis.tier.toUpperCase()}` },
+    { x: 48, y: 550, size: 8.2, font: "F1", color: EMERALD_TEXT, text: captureModeText },
+    { x: 48, y: 530, size: 8.4, font: "F2", color: GOLD_TEXT, text: `Verification Code: ${verificationCode}` },
+    { x: 48, y: 506, size: 8.0, font: "F1", color: MUTED_TEXT, text: "Digitally Issued By: Skinbeauty4u AI Assessment System" },
+    { x: 48, y: 486, size: 8.0, font: "F1", color: MUTED_TEXT, text: "Authorized By: Subhranshu Sekhar (CEO, Skinbeauty4u)" },
+    { x: 336, y: 662, size: 8.4, font: "F2", color: EMERALD_TEXT, text: "CLIENT IMAGE & VISUAL ASSESSMENT" },
   ];
 
   if (userPdfImg) {
     coverShapes.push(
-      drawAspectFitImageCmd(userPdfImg, { x: 332, y: 478, w: 221, h: 190 })
+      drawAspectFitImageCmd(userPdfImg, { x: 334, y: 492, w: 217, h: 154 })
     );
-    coverOps.push({
-      x: 330,
-      y: 456,
-      size: 7.4,
-      font: "F2",
-      color: EMERALD_TEXT,
-      text: "Original User-Submitted Photograph - Used for AI Assessment",
-    });
+    coverOps.push(
+      {
+        x: 336,
+        y: 478,
+        size: 7.2,
+        font: "F2",
+        color: EMERALD_TEXT,
+        text: `Original Client Photograph · Ref ${analysis.id.slice(0, 8).toUpperCase()}`,
+      },
+      {
+        x: 336,
+        y: 465,
+        size: 6.9,
+        font: "F1",
+        color: MUTED_TEXT,
+        text: `Captured: ${createdDisplay.slice(0, 16)} UTC (${userPdfImg.width}x${userPdfImg.height} px)`,
+      }
+    );
   } else {
-    coverShapes.push(`${EMERALD_SOFT_FILL} 332 478 221 190 re f`);
+    coverShapes.push(`${EMERALD_SOFT_FILL} 334 492 217 154 re f`);
     coverOps.push({
       x: 356,
-      y: 572,
+      y: 568,
       size: 8.6,
       font: "F2",
       color: EMERALD_TEXT,
