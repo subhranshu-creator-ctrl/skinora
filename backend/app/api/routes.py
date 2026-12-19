@@ -20,6 +20,7 @@ import json
 
 from app.schemas.api import (
     AnalysisTier,
+    CeoVerificationMetadata,
     ConsentRequest,
     HairAnalyzeResponse,
     HairCaptureMode,
@@ -41,10 +42,12 @@ from app.services.database_service import (
     delete_owned_analysis_and_image,
     get_owned_analysis_detail,
     list_user_history,
+    load_owned_image_bytes,
     record_user_consent,
     save_hair_analysis_record,
     save_skin_analysis_record,
     store_private_image,
+    verify_report_authenticity,
 )
 from app.services.hair_service import run_hair_analysis_pipeline
 from app.services.image_processing import validate_and_preprocess_image
@@ -301,6 +304,11 @@ async def analyze_skin(
         "detailed_findings": detailed_findings_dump,
         "surface_shine_assessment": pipeline_out["surface_shine_assessment"],
         "skin_consultation": skin_consult_dump,
+        "visible_hair_assessment": (
+            pipeline_out["visible_hair_assessment"].model_dump()
+            if pipeline_out.get("visible_hair_assessment") is not None
+            else None
+        ),
         "vision_status": vision_status_dump,
     }
 
@@ -322,6 +330,12 @@ async def analyze_skin(
     credit_info = deduct_user_credit_if_needed(
         db, user, tier=tier, is_founder=is_founder
     )
+    stored_phase1 = (
+        skin_rec.module_outputs.get("phase1_report")
+        if isinstance(skin_rec.module_outputs, dict)
+        else {}
+    ) or {}
+    ceo_meta_dict = stored_phase1.get("ceo_verification")
 
     return SkinAnalyzeResponse(
         analysis_id=skin_rec.id,
@@ -353,6 +367,12 @@ async def analyze_skin(
         detailed_findings=pipeline_out["detailed_findings"],
         surface_shine_assessment=pipeline_out["surface_shine_assessment"],
         skin_consultation=pipeline_out["skin_consultation"],
+        visible_hair_assessment=pipeline_out["visible_hair_assessment"],
+        ceo_verification=(
+            CeoVerificationMetadata(**ceo_meta_dict)
+            if isinstance(ceo_meta_dict, dict)
+            else None
+        ),
         vision_status=pipeline_out["vision_status"],
     )
 
@@ -592,11 +612,6 @@ def download_analysis_pdf(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Analysis record not found or access denied.",
         )
-    if detail.get("domain") != "skin":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Detailed PDF export is currently available for Skin Analysis reports.",
-        )
     if (
         detail.get("tier") != "advanced"
         and not has_unlimited_access_email(user.email)
@@ -607,15 +622,41 @@ def download_analysis_pdf(
             detail="Downloadable PDF reports are included with Advanced AI Analysis.",
         )
 
-    pdf_bytes = generate_skin_analysis_pdf(detail, user.full_name or user.email)
+    user_image_bytes = load_owned_image_bytes(
+        db, user_id=user.id, image_id=detail.get("image_id")
+    )
+    pdf_bytes = generate_skin_analysis_pdf(
+        detail,
+        user.full_name or user.email,
+        user_image_bytes=user_image_bytes,
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="skinbeauty-skin-report-{analysis_id[:8]}.pdf"',
+            "Content-Disposition": f'attachment; filename="skinbeauty-assessment-report-{analysis_id[:8]}.pdf"',
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get("/reports/verify/{report_id}")
+def verify_official_report(
+    report_id: str,
+    code: str | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """
+    Genuine server-side report authenticity verification endpoint.
+    Checks real issued record existence and HMAC verification code without exposing private user data.
+    """
+    result = verify_report_authenticity(db, report_id=report_id, code=code)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report ID not found in verified issuance registry.",
+        )
+    return result
 
 
 @router.delete("/analysis/{analysis_id}")

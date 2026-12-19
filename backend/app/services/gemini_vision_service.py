@@ -26,7 +26,7 @@ OFFICIAL_GEMINI_VISION_MODELS: tuple[str, ...] = (
 class GeminiCharacteristicItem(BaseModel):
     characteristic_id: str
     label: str
-    status: Literal["observed", "estimated", "not_enough_image_information"]
+    status: Literal["observed", "estimated", "not_assessable", "not_enough_image_information"]
     assessment: str
     confidence: Literal["high", "moderate", "low", "unavailable"]
     supporting_evidence: str
@@ -39,6 +39,7 @@ class GeminiSkinRegionItem(BaseModel):
         "left_cheek",
         "right_cheek",
         "chin",
+        "jawline",
         "left_under_eye",
         "right_under_eye",
     ]
@@ -46,7 +47,7 @@ class GeminiSkinRegionItem(BaseModel):
     detected_concerns: list[str] = Field(default_factory=list)
     severity: Literal["none_noted", "mild", "moderate", "notable", "insufficient_evidence"]
     confidence: Literal["high", "moderate", "low", "unavailable"]
-    basis: Literal["observed", "estimated", "not_enough_image_information"]
+    basis: Literal["observed", "estimated", "not_assessable", "not_enough_image_information"]
     suggested_care: str
 
 
@@ -132,7 +133,7 @@ def _skin_response_schema() -> dict[str, Any]:
             "label": {"type": "STRING"},
             "status": {
                 "type": "STRING",
-                "enum": ["observed", "estimated", "not_enough_image_information"],
+                "enum": ["observed", "estimated", "not_assessable", "not_enough_image_information"],
             },
             "assessment": {"type": "STRING"},
             "confidence": {
@@ -161,6 +162,7 @@ def _skin_response_schema() -> dict[str, Any]:
                     "left_cheek",
                     "right_cheek",
                     "chin",
+                    "jawline",
                     "left_under_eye",
                     "right_under_eye",
                 ],
@@ -177,7 +179,7 @@ def _skin_response_schema() -> dict[str, Any]:
             },
             "basis": {
                 "type": "STRING",
-                "enum": ["observed", "estimated", "not_enough_image_information"],
+                "enum": ["observed", "estimated", "not_assessable", "not_enough_image_information"],
             },
             "suggested_care": {"type": "STRING"},
         },
@@ -377,13 +379,17 @@ def analyze_skin_with_gemini_vision(
 ) -> tuple[GeminiSkinVisionPayload | None, GeminiVisionMeta]:
     image_b64 = _prepare_gemini_jpeg_b64(bgr)
     prompt = (
-        "You are Skinbeauty4u's cosmetic AI visual skin consultant. Analyze ONLY clearly visible cosmetic skin traits.\n"
-        "STRICT SAFETY & HONESTY RULES:\n"
-        "1. NEVER diagnose medical skin conditions or claim medical measurements.\n"
-        "2. Do NOT invent findings when lighting, framing, or resolution do not support them — set status='not_enough_image_information' and confidence='unavailable'.\n"
-        "3. Distinguish direct visible observations ('observed') from nuanced cosmetic estimates ('estimated').\n"
-        "4. Include characteristics with IDs: skin_tone_unevenness, visible_texture, surface_shine, visible_blemishes, redness_indicators, pore_appearance, under_eye_appearance, dry_or_oily_zones, other_characteristics.\n"
-        "5. Inspect all 7 facial regions: forehead, nose, left_cheek, right_cheek, chin, left_under_eye, right_under_eye. If a zone is occluded or blurry, set severity='insufficient_evidence' and basis='not_enough_image_information'.\n"
+        "You are Skinbeauty4u's cosmetic AI visual skin & visible hair consultant analyzing ONE SINGLE UPLOADED FACE PHOTOGRAPH.\n"
+        "STRICT SAFETY, SCOPE & HONESTY RULES:\n"
+        "1. NEVER diagnose medical skin/hair conditions or claim physiological measurements.\n"
+        "2. A single photograph CANNOT establish actual skin hydration level or whether the skin barrier is intact. NEVER write 'adequately moisturised', 'skin barrier is intact', or physiological hydration/barrier diagnoses. Describe ONLY visible surface traits (e.g., surface sheen, matte areas, dry-looking flaking cues, redness, uneven tone).\n"
+        "3. You have ONLY this single face photograph. NEVER pretend you inspected separate scalp, crown, or back-of-head photos.\n"
+        "4. Do NOT invent findings when lighting, framing, or resolution do not support them — set status='not_assessable' and confidence='unavailable'.\n"
+        "5. Distinguish direct visible observations ('observed') from cosmetic estimates ('estimated') and unassessable traits ('not_assessable').\n"
+        "6. Include characteristics with IDs:\n"
+        "   Skin: skin_tone_unevenness, surface_shine, visible_pigmentation_dark_spots, visible_blemishes, visible_texture, pore_appearance, redness_indicators, under_eye_appearance, dry_or_oily_zones.\n"
+        "   Visible Hair from same photo (only if visible, else status='not_assessable'): facial_hair, visible_hair_color_texture, frontal_hairline_appearance, apparent_frontal_hair_coverage.\n"
+        "7. Inspect facial regions independently: forehead, nose, left_cheek, right_cheek, chin, jawline (plus left_under_eye, right_under_eye). Only report concerns clearly supported by the image.\n"
         f"Analysis Depth Tier: {tier}\n"
         f"Measured Image Quality Summary: {quality_summary}\n"
         f"{_format_profile_context(profile)}\n"

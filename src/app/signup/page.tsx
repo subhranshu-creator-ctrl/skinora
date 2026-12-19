@@ -15,7 +15,7 @@ function sanitizeNext(raw: string | string[] | undefined): string {
   if (typeof val === "string" && val.startsWith("/") && !val.startsWith("//")) {
     return val;
   }
-  return "/ai-analysis/dashboard";
+  return "/dashboard";
 }
 
 async function SignUpGate({

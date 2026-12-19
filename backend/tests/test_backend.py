@@ -1240,3 +1240,116 @@ def test_12_gemini_vision_malformed_and_api_failure_and_hair_scores(monkeypatch)
     client.delete(f"/api/analysis/{sbody['analysis_id']}", headers=skin_headers)
     for aid in (h1["analysis_id"], h2["analysis_id"], h3["analysis_id"]):
         client.delete(f"/api/analysis/{aid}", headers=hair_headers)
+
+
+def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypatch, tmp_path):
+    face_bytes = (PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg").read_bytes()
+    headers = {"x-skinbeauty-session": _make_session_cookie("official-report-tester")}
+
+    r = client.post(
+        "/api/skin/analyze",
+        headers=headers,
+        files={"image": ("portrait.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "advanced", "retain_image": "true", "image_consent": "true"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+
+    # 1. Image quality score & single-photo visible hair assessment + 6 required regions
+    assert 0 <= body["quality_metrics"]["image_quality_score"] <= 100
+    vh = body["visible_hair_assessment"]
+    assert vh is not None
+    assert "single uploaded face photograph" in vh["single_photo_scope_note"].lower()
+    assert len(vh["findings"]) >= 4
+
+    regions_by_id = {reg["region_id"]: reg for reg in body["region_assessments"]}
+    for required_zone in ("forehead", "nose", "left_cheek", "right_cheek", "chin", "jawline"):
+        assert required_zone in regions_by_id
+        assert regions_by_id[required_zone]["severity_label"] in {
+            "None",
+            "Mild",
+            "Moderate",
+            "Prominent",
+            "Not assessable",
+        }
+
+    # 2. Routine steps include observation linkage, characteristics, frequency
+    am_steps = body["recommendations"]["morning_steps"]
+    pm_steps = body["recommendations"]["evening_steps"]
+    assert len(am_steps) >= 3
+    assert len(pm_steps) >= 3
+    assert all(s["identified_observation"] and s["product_characteristics"] and s["frequency_of_use"] for s in am_steps)
+    assert all(s["identified_observation"] and s["product_characteristics"] and s["frequency_of_use"] for s in pm_steps)
+
+    # 3. Digital verification metadata stored consistently on response + DB detail
+    ceo = body["ceo_verification"]
+    assert ceo is not None
+    assert ceo["report_title"] == "AI-Generated & Digitally Verified Skin Consultancy Report"
+    assert ceo["issued_by"] == "Skinbeauty4u AI Assessment System"
+    assert ceo["authorized_by"] == "Subhranshu Sekhar"
+    assert ceo["verified_by"] == "Subhranshu Sekhar"
+    assert ceo["designation"] == "Chief Executive Officer"
+    assert ceo["organization"] == "Skinbeauty4u"
+    assert ceo["report_id"] == body["analysis_id"]
+    assert ceo["verification_code"].startswith("SB4U-")
+    assert ceo["signature_asset_available"] is False
+
+    # 4. Multi-page PDF export includes cover, photo thumbnail, and CEO verification page
+    pdf_res = client.get(f"/api/analysis/{body['analysis_id']}/pdf", headers=headers)
+    assert pdf_res.status_code == 200
+    assert "application/pdf" in pdf_res.headers["content-type"]
+    assert pdf_res.content.startswith(b"%PDF-")
+    assert len(pdf_res.content) > 10000
+
+    # Also test automatic signature asset pickup when CEO_SIGNATURE_PATH is supplied
+    sig_file = tmp_path / "ceo_sig.png"
+    sig_arr = np.full((80, 240, 3), 245, dtype=np.uint8)
+    sig_arr[35:45, 20:220] = [41, 39, 33]
+    Image.fromarray(sig_arr).save(sig_file, format="PNG")
+    monkeypatch.setenv("CEO_SIGNATURE_PATH", str(sig_file))
+    pdf_signed = client.get(f"/api/analysis/{body['analysis_id']}/pdf", headers=headers)
+    assert pdf_signed.status_code == 200
+    assert pdf_signed.content.startswith(b"%PDF-")
+    monkeypatch.delenv("CEO_SIGNATURE_PATH", raising=False)
+
+    # 5. Server-side report verification endpoint confirms authenticity without leaking PII
+    v_ok = client.get(
+        f"/api/reports/verify/{body['analysis_id']}?code={ceo['verification_code']}"
+    )
+    assert v_ok.status_code == 200
+    v_body = v_ok.json()
+    assert v_body["verified"] is True
+    assert v_body["code_valid"] is True
+    assert v_body["report_title"] == "AI-Generated & Digitally Verified Skin Consultancy Report"
+    assert v_body["issued_by"] == "Skinbeauty4u AI Assessment System"
+    assert v_body["authorized_by"] == "Subhranshu Sekhar"
+    assert v_body["verified_by"] == "Subhranshu Sekhar"
+    assert "email" not in v_body
+
+    v_bad = client.get(f"/api/reports/verify/{body['analysis_id']}?code=SB4U-INVALIDCODE000")
+    assert v_bad.status_code == 200
+    assert v_bad.json()["verified"] is False
+    assert v_bad.json()["code_valid"] is False
+
+    v_missing = client.get("/api/reports/verify/00000000-0000-0000-0000-000000000000")
+    assert v_missing.status_code == 404
+
+    # 6. User isolation & missing photo resilience: another user gets 404; retain_image=false still renders PDF
+    other_headers = {"x-skinbeauty-session": _make_session_cookie("other-user-pdf-check")}
+    cross_pdf = client.get(f"/api/analysis/{body['analysis_id']}/pdf", headers=other_headers)
+    assert cross_pdf.status_code == 404
+
+    no_retain = client.post(
+        "/api/skin/analyze",
+        headers=other_headers,
+        files={"image": ("portrait.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "advanced", "retain_image": "false", "image_consent": "true"},
+    )
+    assert no_retain.status_code == 200
+    no_ret_id = no_retain.json()["analysis_id"]
+    pdf_no_img = client.get(f"/api/analysis/{no_ret_id}/pdf", headers=other_headers)
+    assert pdf_no_img.status_code == 200
+    assert pdf_no_img.content.startswith(b"%PDF-")
+
+    client.delete(f"/api/analysis/{body['analysis_id']}", headers=headers)
+    client.delete(f"/api/analysis/{no_ret_id}", headers=other_headers)

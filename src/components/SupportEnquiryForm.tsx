@@ -10,6 +10,9 @@ import {
 import { sendEnquiryViaEmailJs } from "@/lib/support/emailjs";
 
 interface SupportEnquiryFormProps {
+  defaultName?: string;
+  defaultEmail?: string;
+  onSubmittedSuccess?: () => void;
   onSuccessDone?: () => void;
   onCancel?: () => void;
 }
@@ -17,14 +20,17 @@ interface SupportEnquiryFormProps {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SupportEnquiryForm({
+  defaultName = "",
+  defaultEmail = "",
+  onSubmittedSuccess,
   onSuccessDone,
   onCancel,
 }: SupportEnquiryFormProps) {
   const uid = useId();
   const submittingRef = useRef(false);
   const lastSubmittedSignatureRef = useRef<string | null>(null);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(defaultName);
+  const [email, setEmail] = useState(defaultEmail);
   const [category, setCategory] = useState<SupportQueryCategory>(
     SUPPORT_QUERY_CATEGORIES[0]
   );
@@ -98,13 +104,14 @@ export function SupportEnquiryForm({
 
       lastSubmittedSignatureRef.current = signature;
       setSubmittedMsg(result.message || SUPPORT_SUCCESS_MESSAGE);
-      setName("");
-      setEmail("");
+      setName(defaultName);
+      setEmail(defaultEmail);
       setCategory(SUPPORT_QUERY_CATEGORIES[0]);
       setMessage("");
       setWebsite("");
       setFormStartedAt(Date.now());
       setTouched(false);
+      onSubmittedSuccess?.();
     } catch (err) {
       setSubmitError(
         err instanceof Error

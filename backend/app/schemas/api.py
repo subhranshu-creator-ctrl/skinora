@@ -51,6 +51,7 @@ class ImageQualityReport(BaseModel):
     beauty_filter_detected: bool = False
     beauty_filter_confidence: float | None = None
     face_positioning_issue: str | None = None
+    image_quality_score: int = 0
     quality_status: Literal["Good", "Acceptable", "Poor"] = "Acceptable"
     quality_confidence: float = 0.0
     suitable_for_skin: bool = False
@@ -92,8 +93,11 @@ class FacialRegionAssessment(BaseModel):
     visible: bool
     score: float | None = None
     concern_prominence: Literal["low", "moderate", "elevated", "unavailable"]
+    severity_label: Literal["None", "Mild", "Moderate", "Prominent", "Not assessable"] = "None"
+    basis: Literal["observed", "estimated", "not_assessable"] = "estimated"
     confidence: float
     observations: list[str] = Field(default_factory=list)
+    detected_concerns: list[str] = Field(default_factory=list)
     evidence: str
     suggested_care: str
     unavailable_reason: str | None = None
@@ -118,9 +122,12 @@ class RoutineStepDetail(BaseModel):
     step_number: int
     step_name: str
     category: str
+    identified_observation: str = ""
     what_it_does: str
     why_recommended: str
+    product_characteristics: str = ""
     how_to_use: str
+    frequency_of_use: str = ""
     precautions: str
 
 
@@ -184,11 +191,41 @@ class SkinProfileContext(BaseModel):
 class VisionCharacteristicFinding(BaseModel):
     characteristic_id: str
     label: str
-    status: Literal["observed", "estimated", "not_enough_image_information"]
+    status: Literal["observed", "estimated", "not_assessable", "not_enough_image_information"]
     assessment: str
     confidence: Literal["high", "moderate", "low", "unavailable"]
     confidence_score: float | None = None
     supporting_evidence: str
+
+
+class VisibleHairAssessment(BaseModel):
+    score: float | None = None
+    available: bool = False
+    scoring_version: str = "visible-hair-single-photo-v1.0.0"
+    confidence: float = 0.0
+    status_label: str = "Not enough visual information"
+    single_photo_scope_note: str = (
+        "Assessed exclusively from visible hair and frontal hairline framing inside the single uploaded face photograph. "
+        "Separate scalp, crown, or back-of-head photographs were not captured."
+    )
+    unavailable_reason: str | None = None
+    findings: list[VisionCharacteristicFinding] = Field(default_factory=list)
+
+
+class CeoVerificationMetadata(BaseModel):
+    report_title: str = "AI-Generated & Digitally Verified Skin Consultancy Report"
+    issued_by: str = "Skinbeauty4u AI Assessment System"
+    authorized_by: str = "Subhranshu Sekhar"
+    verified_by: str = "Subhranshu Sekhar"
+    designation: str = "Chief Executive Officer"
+    organization: str = "Skinbeauty4u"
+    report_id: str
+    verification_date: str
+    verification_code: str
+    verification_endpoint: str
+    signature_asset_available: bool = False
+    signature_placeholder_notice: str
+    verification_statement: str
 
 
 class HairAssessmentScore(BaseModel):
@@ -322,6 +359,8 @@ class SkinAnalyzeResponse(BaseModel):
     detailed_findings: list[VisionCharacteristicFinding] = Field(default_factory=list)
     surface_shine_assessment: dict[str, Any] | None = None
     skin_consultation: SkinConsultation | None = None
+    visible_hair_assessment: VisibleHairAssessment | None = None
+    ceo_verification: CeoVerificationMetadata | None = None
     vision_status: GeminiVisionMeta = Field(default_factory=GeminiVisionMeta)
 
 

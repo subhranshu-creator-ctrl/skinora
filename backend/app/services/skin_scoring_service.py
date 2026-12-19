@@ -191,8 +191,11 @@ def compute_skin_index_and_assessment(
                     visible=False,
                     score=None,
                     concern_prominence="unavailable",
+                    severity_label="Not assessable",
+                    basis="not_assessable",
                     confidence=0.0,
                     observations=[],
+                    detected_concerns=[],
                     evidence="Region lies outside detectable frame or below minimum 18x14 pixel size.",
                     suggested_care=REGION_CARE_GUIDANCE[region_id],
                     unavailable_reason="Region insufficiently framed or cropped.",
@@ -214,8 +217,11 @@ def compute_skin_index_and_assessment(
                     visible=False,
                     score=None,
                     concern_prominence="unavailable",
+                    severity_label="Not assessable",
+                    basis="not_assessable",
                     confidence=0.0,
                     observations=[],
+                    detected_concerns=[],
                     evidence=f"Region shadowed (mean L*={sig['mean_l']:.1f}, underexposed {sig['under_ratio']*100:.0f}%).",
                     suggested_care=REGION_CARE_GUIDANCE[region_id],
                     unavailable_reason="Obscured by deep shadow.",
@@ -232,8 +238,11 @@ def compute_skin_index_and_assessment(
                     visible=False,
                     score=None,
                     concern_prominence="unavailable",
+                    severity_label="Not assessable",
+                    basis="not_assessable",
                     confidence=0.0,
                     observations=[],
+                    detected_concerns=[],
                     evidence=f"Region washed out by highlight glare ({sig['over_ratio']*100:.0f}% clipped pixels).",
                     suggested_care=REGION_CARE_GUIDANCE[region_id],
                     unavailable_reason="Obscured by highlight glare.",
@@ -265,24 +274,38 @@ def compute_skin_index_and_assessment(
             reg_score = round(_clamp(95.0 - tex_pen * 0.75 - tone_pen * 0.7 - spot_pen - red_pen * 0.6, 32.0, 96.0), 1)
 
         observations: list[str] = []
+        reg_concerns: list[str] = []
         if region_id in {"left_under_eye", "right_under_eye"}:
             if sig["delta_l_from_baseline"] < -4.5:
                 observations.append("Noticeable under-eye tone shadowing relative to cheek baseline.")
+                reg_concerns.append("Under-eye shadowing")
             else:
                 observations.append("Under-eye luminance aligns closely with surrounding cheek tone.")
         else:
             if sig["spot_ratio"] > 0.09:
                 observations.append("Localized tone/spot contrast detected within this zone.")
+                reg_concerns.append("Localized tone spots")
             if sig["texture_std"] > 8.5 and not quality.beauty_filter_detected:
                 observations.append("Elevated micro-texture variance measured on surface patch.")
+                reg_concerns.append("Surface texture variance")
             if quality.white_balance_status == "balanced" and sig["delta_a_from_baseline"] > 4.0:
                 observations.append("Higher warm/red chromatic a* reading relative to facial baseline.")
+                reg_concerns.append("Mild redness warmth")
             if region_id == "nose" and sig["pore_response"] > 0.14 and not quality.beauty_filter_detected:
                 observations.append("Visible nasal pore contrast detected in T-zone telemetry.")
+                reg_concerns.append("Pore prominence")
             if not observations:
                 observations.append("Smooth tonal continuity and calm visible surface profile in this zone.")
 
         prom = _prominence_from_score(reg_score)
+        if not reg_concerns and reg_score >= 85.0:
+            sev_label = "None"
+        elif prom == "elevated":
+            sev_label = "Prominent"
+        elif prom == "moderate":
+            sev_label = "Moderate"
+        else:
+            sev_label = "Mild"
         region_assessments.append(
             FacialRegionAssessment(
                 region_id=region_id,
@@ -290,8 +313,11 @@ def compute_skin_index_and_assessment(
                 visible=True,
                 score=reg_score,
                 concern_prominence=prom,  # type: ignore[arg-type]
+                severity_label=sev_label,  # type: ignore[arg-type]
+                basis="observed",
                 confidence=base_conf,
                 observations=observations,
+                detected_concerns=reg_concerns,
                 evidence=(
                     f"CIELAB L*={sig['mean_l']:.1f} (disp {sig['l_std']:.1f}), "
                     f"texture σ={sig['texture_std']:.1f}, spot ratio={sig['spot_ratio']*100:.1f}%."

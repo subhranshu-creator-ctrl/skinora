@@ -302,7 +302,7 @@ export function LandingNavbar() {
                   </span>
                 )}
                 <Link
-                  href="/ai-analysis/dashboard"
+                  href="/dashboard"
                   className="whitespace-nowrap inline-flex items-center justify-center rounded-full px-4 py-2 font-tagline text-[12.5px] font-medium tracking-[0.05em] text-on-surface transition-colors duration-200 hover:text-[#7E6342] hover:bg-surface-container-low"
                 >
                   Dashboard
@@ -415,7 +415,7 @@ export function LandingNavbar() {
               {authenticated ? (
                 <>
                   <Link
-                    href="/ai-analysis/dashboard"
+                    href="/dashboard"
                     onClick={() => setDrawerOpen(false)}
                     className="inline-flex flex-1 items-center justify-center rounded-full border border-[#C5A47A]/60 px-5 py-2.5 font-tagline text-[13px] font-medium tracking-[0.05em] text-on-surface hover:bg-surface-container"
                   >

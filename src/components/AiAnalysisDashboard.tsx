@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
+import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
@@ -39,6 +40,10 @@ interface AiAnalysisDashboardProps {
   initialUser: PublicUser;
   initialAnalyses: StoredAnalysis[];
   initialFocus?: "skin" | "hair";
+  embedded?: boolean;
+  onModeChange?: (mode: "skin" | "hair") => void;
+  onAnalysisCompleted?: () => void;
+  onBackToOverview?: () => void;
 }
 
 type ScanStatus = "idle" | "camera" | "ready" | "scanning";
@@ -329,6 +334,10 @@ export function AiAnalysisDashboard({
   initialUser,
   initialAnalyses,
   initialFocus = "skin",
+  embedded = false,
+  onModeChange,
+  onAnalysisCompleted,
+  onBackToOverview,
 }: AiAnalysisDashboardProps) {
   const router = useRouter();
   const [dialog, setDialog] = useState<AlbaDialogState>(null);
@@ -428,6 +437,9 @@ export function AiAnalysisDashboard({
     total: number;
   } | null>(null);
   const [deletingReport, setDeletingReport] = useState(false);
+  const [downloadingOfficialPdf, setDownloadingOfficialPdf] = useState(false);
+  const [officialPdfError, setOfficialPdfError] = useState("");
+  const [officialPdfSuccess, setOfficialPdfSuccess] = useState("");
   const [backendSkinHistory, setBackendSkinHistory] = useState<BackendHistoryRow[]>([]);
   const [backendHairHistory, setBackendHairHistory] = useState<BackendHistoryRow[]>([]);
   const [loadingBackendDetail, setLoadingBackendDetail] = useState(false);
@@ -471,23 +483,55 @@ export function AiAnalysisDashboard({
     fetch("/api/analysis/history?domain=skin", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
       .then((rows: BackendHistoryRow[] | null) => {
-        if (active && Array.isArray(rows)) {
-          setBackendSkinHistory(rows);
+        if (!active || !Array.isArray(rows)) return;
+        setBackendSkinHistory(rows);
+        if (initialFocus !== "hair" && rows.length > 0) {
+          fetch(`/api/analysis/${encodeURIComponent(rows[0].analysis_record_id)}`, {
+            credentials: "same-origin",
+          })
+            .then((detRes) => (detRes.ok ? detRes.json() : null))
+            .then((det: (BackendDetailedReport & { id?: string }) | null) => {
+              if (active && det) {
+                setBackendReport((prev) =>
+                  prev ?? {
+                    ...det,
+                    analysis_id: det.analysis_id || det.id || rows[0].analysis_record_id,
+                  }
+                );
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {});
     fetch("/api/analysis/history?domain=hair", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
       .then((rows: BackendHistoryRow[] | null) => {
-        if (active && Array.isArray(rows)) {
-          setBackendHairHistory(rows);
+        if (!active || !Array.isArray(rows)) return;
+        setBackendHairHistory(rows);
+        if (initialFocus === "hair" && rows.length > 0) {
+          fetch(`/api/analysis/${encodeURIComponent(rows[0].analysis_record_id)}`, {
+            credentials: "same-origin",
+          })
+            .then((detRes) => (detRes.ok ? detRes.json() : null))
+            .then((det: (BackendDetailedReport & { id?: string }) | null) => {
+              if (active && det) {
+                setBackendReport((prev) =>
+                  prev ?? {
+                    ...det,
+                    analysis_id: det.analysis_id || det.id || rows[0].analysis_record_id,
+                  }
+                );
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialFocus]);
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -606,7 +650,8 @@ export function AiAnalysisDashboard({
           : entry.focus !== "hair-and-scalp"
       ) ?? null;
     setActiveResult(matchingHistory);
-    if (typeof window !== "undefined") {
+    onModeChange?.(mode);
+    if (!embedded && typeof window !== "undefined") {
       window.history.replaceState(
         null,
         "",
@@ -755,9 +800,48 @@ export function AiAnalysisDashboard({
     );
   };
 
+  const handleDownloadOfficialPdf = async (reportId: string) => {
+    if (!reportId || downloadingOfficialPdf) return;
+    setDownloadingOfficialPdf(true);
+    setOfficialPdfError("");
+    setOfficialPdfSuccess("");
+    try {
+      const res = await fetch(
+        `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
+        { credentials: "same-origin" }
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {
+          detail?: string;
+          error?: string;
+        };
+        setOfficialPdfError(
+          body.detail || body.error || "Unable to download official PDF report right now."
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `skinbeauty-assessment-report-${reportId.slice(0, 8)}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setOfficialPdfSuccess("Official PDF Report downloaded.");
+    } catch {
+      setOfficialPdfError("Network error while downloading Official PDF Report.");
+    } finally {
+      setDownloadingOfficialPdf(false);
+    }
+  };
+
   const handleLoadHistoricalSkinReport = async (recordId: string) => {
     setLoadingBackendDetail(true);
     setAnalysisError("");
+    setOfficialPdfError("");
+    setOfficialPdfSuccess("");
     try {
       const res = await fetch(`/api/analysis/${encodeURIComponent(recordId)}`, {
         credentials: "same-origin",
@@ -877,7 +961,7 @@ export function AiAnalysisDashboard({
         loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
         setBackendReport(loadedCvReport);
         void refreshBackendSkinHistory();
-      } else if (cvRes.status !== 503) {
+      } else {
         setBackendReport(null);
       }
 
@@ -886,7 +970,24 @@ export function AiAnalysisDashboard({
       formData.append("image", selectedFile);
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
+      formData.append("retain_image", String(retainImage));
       formData.append("categories", JSON.stringify(categoryLabels));
+      if (browserQuality) {
+        formData.append("quality_report_json", JSON.stringify(browserQuality));
+      }
+      formData.append(
+        "skin_profile_json",
+        JSON.stringify({
+          ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
+          skin_type: skinType,
+          sensitivity: skinSensitivity,
+          primary_goal: primaryGoal,
+          hair_type: hairType,
+          ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
+          current_routine: currentRoutine,
+          current_products: currentProducts,
+        })
+      );
 
       const res = await fetch("/api/analysis", {
         method: "POST",
@@ -937,6 +1038,7 @@ export function AiAnalysisDashboard({
       setAnalyses((prev) => [data.analysis!, ...prev]);
       setActiveResult(data.analysis);
       setStatus("ready");
+      onAnalysisCompleted?.();
     } catch {
       setAnalysisError(
         "Network error while contacting the analysis service. No credit was deducted."
@@ -974,52 +1076,73 @@ export function AiAnalysisDashboard({
       : entry.focus !== "hair-and-scalp"
   );
 
-  return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
-      <LandingNavbar />
-
-      <main className="flex-1 w-full">
-        <section
-          aria-label={isHairMode ? "Hair Analysis Workspace" : "Skin Analysis Workspace"}
-          className="w-full bg-surface text-on-surface py-10 sm:py-14 lg:py-16"
-        >
-          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 lg:px-14 flex flex-col gap-8">
-            {/* A. HEADER */}
-            <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-outline-variant/60">
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-3.5">
-                  <Link
-                    href="/#skin"
-                    className="inline-flex items-center gap-1.5 font-body text-label-md text-[#7A6448] hover:text-on-surface transition-colors"
+  const content = (
+    <section
+      aria-label={isHairMode ? "Hair Analysis Workspace" : "Skin Analysis Workspace"}
+      className={
+        embedded
+          ? "w-full text-on-surface"
+          : "w-full bg-surface text-on-surface py-10 sm:py-14 lg:py-16"
+      }
+    >
+      <div
+        className={
+          embedded
+            ? "w-full flex flex-col gap-6"
+            : "w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 lg:px-14 flex flex-col gap-8"
+        }
+      >
+        {/* A. HEADER */}
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-outline-variant/60">
+          <div className="flex flex-col gap-3">
+            {embedded ? (
+              onBackToOverview && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onBackToOverview}
+                    className="cursor-pointer inline-flex items-center gap-1.5 font-body text-label-md text-[#0F3D2E] hover:underline"
                   >
                     <ArrowBackIcon className="h-3.5 w-3.5" />
-                    <span>Back to AI Analysis</span>
-                  </Link>
-                  <span
-                    aria-hidden="true"
-                    className="text-outline-variant text-xs"
-                  >
-                    /
-                  </span>
-                  <Link
-                    href="/ai-analysis"
-                    className="font-body text-label-md text-on-surface-variant hover:text-on-surface transition-colors"
-                  >
-                    How AI Analysis Works
-                  </Link>
-                  <span
-                    aria-hidden="true"
-                    className="text-outline-variant text-xs"
-                  >
-                    /
-                  </span>
-                  <Link
-                    href="/#space"
-                    className="font-body text-label-md text-on-surface-variant hover:text-on-surface transition-colors"
-                  >
-                    Personal Space
-                  </Link>
+                    <span>Back to Dashboard Overview</span>
+                  </button>
                 </div>
+              )
+            ) : (
+              <div className="flex flex-wrap items-center gap-3.5">
+                <Link
+                  href="/#skin"
+                  className="inline-flex items-center gap-1.5 font-body text-label-md text-[#7A6448] hover:text-on-surface transition-colors"
+                >
+                  <ArrowBackIcon className="h-3.5 w-3.5" />
+                  <span>Back to AI Analysis</span>
+                </Link>
+                <span
+                  aria-hidden="true"
+                  className="text-outline-variant text-xs"
+                >
+                  /
+                </span>
+                <Link
+                  href="/ai-analysis"
+                  className="font-body text-label-md text-on-surface-variant hover:text-on-surface transition-colors"
+                >
+                  How AI Analysis Works
+                </Link>
+                <span
+                  aria-hidden="true"
+                  className="text-outline-variant text-xs"
+                >
+                  /
+                </span>
+                <Link
+                  href="/#space"
+                  className="font-body text-label-md text-on-surface-variant hover:text-on-surface transition-colors"
+                >
+                  Personal Space
+                </Link>
+              </div>
+            )}
 
                 {/* Skin / Hair Mode Switcher */}
                 <div
@@ -1108,13 +1231,15 @@ export function AiAnalysisDashboard({
                   </button>
                 </Interactive3DCard>
 
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="btn-3d-tactile cursor-pointer rounded-full border border-outline-variant px-4 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container hover:border-primary"
-                >
-                  Sign Out
-                </button>
+                {!embedded && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="btn-3d-tactile cursor-pointer rounded-full border border-outline-variant px-4 py-2.5 font-body text-label-md text-on-surface hover:bg-surface-container hover:border-primary"
+                  >
+                    Sign Out
+                  </button>
+                )}
               </div>
             </header>
 
@@ -1991,36 +2116,108 @@ export function AiAnalysisDashboard({
                     </h2>
                   </div>
 
-                  {(activeResult ||
-                    (!isHairMode && backendReport?.domain === "skin") ||
-                    (isHairMode && backendReport?.domain === "hair")) && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isHairMode && (
-                        <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
-                          Visual Estimate · Not a Diagnosis
+                  {(() => {
+                    const matchedBackend =
+                      (!isHairMode && backendReport?.domain === "skin") ||
+                      (isHairMode && backendReport?.domain === "hair")
+                        ? backendReport
+                        : null;
+                    const activeReportId = matchedBackend?.analysis_id ?? activeResult?.id ?? null;
+                    const activeReportTier = matchedBackend?.tier ?? activeResult?.tier ?? null;
+                    const canDownloadPdf = Boolean(
+                      activeReportId && (activeReportTier === "advanced" || hasUnlimited)
+                    );
+                    if (!activeReportId) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {canDownloadPdf ? (
+                          <button
+                            type="button"
+                            disabled={downloadingOfficialPdf}
+                            onClick={() => void handleDownloadOfficialPdf(activeReportId)}
+                            className="btn-3d-tactile cursor-pointer rounded-full bg-[#292721] text-[#F5F1E8] px-5 py-2 font-body text-label-md hover:bg-[#3B382F] disabled:opacity-60"
+                          >
+                            {downloadingOfficialPdf
+                              ? "Preparing Official PDF..."
+                              : "Download Official PDF Report"}
+                          </button>
+                        ) : (
+                          <span className="font-label text-[10.5px] uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
+                            PDF Report Included in Advanced Tier
+                          </span>
+                        )}
+                        {isHairMode && (
+                          <span className="font-label text-mono-xs uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
+                            Visual Estimate · Not a Diagnosis
+                          </span>
+                        )}
+                        <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
+                          {new Date(
+                            matchedBackend?.created_at ||
+                              activeResult?.createdAt ||
+                              new Date().toISOString()
+                          ).toLocaleDateString()}
                         </span>
-                      )}
-                      <span className="font-label text-mono-xs uppercase px-3.5 py-1 rounded-full bg-[#EDE5D8] border border-[#C5A477]/60 text-on-surface">
-                        {new Date(
-                          (((!isHairMode && backendReport?.domain === "skin") ||
-                            (isHairMode && backendReport?.domain === "hair")) &&
-                            backendReport?.created_at) ||
-                            activeResult?.createdAt ||
-                            new Date().toISOString()
-                        ).toLocaleDateString()}
-                      </span>
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
                 </div>
+
+                {officialPdfError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-[#8E2A2A]/30 bg-[#8E2A2A]/8 px-4 py-2.5 font-body text-body-md text-[#8E2A2A]"
+                  >
+                    {officialPdfError}
+                  </p>
+                )}
+
+                {officialPdfSuccess && !officialPdfError && (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-[#0F3D2E]/30 bg-[#EEF4F1] px-4 py-2.5 font-body text-body-md text-[#0F3D2E]"
+                  >
+                    {officialPdfSuccess}
+                  </p>
+                )}
 
                 {!isHairMode && backendReport && backendReport.domain === "skin" ? (
                   <SkinIntelligenceReport
                     report={backendReport}
                     isFounder={hasUnlimited}
+                    hideHeaderPdfButton
                   />
                 ) : isHairMode && backendReport && backendReport.domain === "hair" ? (
                   <HairIntelligenceReport
                     report={backendReport as unknown as HairIntelligenceReportPayload}
+                  />
+                ) : activeResult?.advancedReport ? (
+                  <SkinIntelligenceReport
+                    report={{
+                      ...(activeResult.advancedReport as unknown as Phase1SkinReportPayload),
+                      analysis_id: activeResult.id,
+                      created_at: activeResult.createdAt,
+                      ceo_verification: {
+                        report_title:
+                          "AI-Generated & Digitally Verified Skin Consultancy Report",
+                        issued_by: "Skinbeauty4u AI Assessment System",
+                        authorized_by: "Subhranshu Sekhar",
+                        verified_by: "Subhranshu Sekhar",
+                        designation: "Chief Executive Officer",
+                        organization: "Skinbeauty4u",
+                        report_id: activeResult.id,
+                        verification_date: activeResult.createdAt,
+                        verification_code: "Server-Verified on Download",
+                        verification_endpoint: `/api/reports/verify/${activeResult.id}`,
+                        signature_asset_available: false,
+                        signature_placeholder_notice:
+                          "Official Skinbeauty4u Digital Verification Seal active.",
+                        verification_statement:
+                          "This report was generated by the Skinbeauty4u AI Assessment System and issued under official Skinbeauty4u company authorization. CEO authorization confirms official company issuance and server-verifiable authenticity, not personal medical review or approval of every AI-generated finding.",
+                      },
+                    }}
+                    isFounder={hasUnlimited}
+                    hideHeaderPdfButton
                   />
                 ) : activeResult ? (
                   <div className="flex flex-col gap-7">
@@ -2166,6 +2363,11 @@ export function AiAnalysisDashboard({
                         </Link>
                       </div>
                     </div>
+
+                    <DigitalVerificationCard
+                      reportId={activeResult.id}
+                      generationDate={activeResult.createdAt}
+                    />
 
                     <p className="font-label text-mono-xs text-on-surface-variant/85">
                       {isHairMode
@@ -2349,7 +2551,11 @@ export function AiAnalysisDashboard({
                       >
                         <button
                           type="button"
-                          onClick={() => setActiveResult(entry)}
+                          onClick={() => {
+                            setBackendReport(null);
+                            setOfficialPdfError("");
+                            setActiveResult(entry);
+                          }}
                           className="relative z-20 w-full text-left cursor-pointer p-4"
                         >
                           <div className="flex items-center justify-between gap-2 pb-1">
@@ -2374,8 +2580,21 @@ export function AiAnalysisDashboard({
             )}
           </div>
         </section>
-      </main>
+  );
 
+  if (embedded) {
+    return (
+      <>
+        {content}
+        <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+      <LandingNavbar />
+      <main className="flex-1 w-full">{content}</main>
       <Footer onOpenDialog={setDialog} />
       <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>

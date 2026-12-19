@@ -309,6 +309,32 @@ def validate_and_preprocess_image(
         passed and (domain == "hair" or bool(hair_region_visible))
     )
 
+    # Deterministic 0-100 Image Quality Score from sharpness, BRISQUE, exposure, shadows, WB & positioning
+    iq_score = 96.0
+    if blur_score < BLUR_SHARP_THRESHOLD:
+        iq_score -= min(28.0, (BLUR_SHARP_THRESHOLD - blur_score) * 0.45)
+    if brisque_score > 35.0:
+        iq_score -= min(20.0, (brisque_score - 35.0) * 0.42)
+    if lighting_status == "uneven":
+        iq_score -= 10.0
+    elif lighting_status in {"too_dark", "too_bright"}:
+        iq_score -= 26.0
+    if wb_status != "balanced":
+        iq_score -= 7.0
+    if shadow_status == "moderate":
+        iq_score -= 7.0
+    elif shadow_status == "excessive":
+        iq_score -= 22.0
+    if beauty_filter_detected:
+        iq_score -= 14.0
+    if face_positioning_issue:
+        iq_score -= 18.0
+    if min(width, height) < 512:
+        iq_score -= 8.0
+    if not passed:
+        iq_score = min(iq_score, 39.0)
+    image_quality_score = int(round(max(0.0, min(100.0, iq_score))))
+
     quality = ImageQualityReport(
         passed=passed,
         format=mime_type,
@@ -336,6 +362,7 @@ def validate_and_preprocess_image(
         beauty_filter_detected=beauty_filter_detected,
         beauty_filter_confidence=beauty_filter_confidence,
         face_positioning_issue=face_positioning_issue,
+        image_quality_score=image_quality_score,
         quality_status=quality_status,  # type: ignore[arg-type]
         quality_confidence=quality_confidence,
         suitable_for_skin=suitable_for_skin,

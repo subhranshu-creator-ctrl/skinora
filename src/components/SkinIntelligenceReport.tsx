@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { FacialSkinMap, type FacialRegionData } from "@/components/FacialSkinMap";
 
 export interface SkinDimensionItem {
@@ -45,9 +46,12 @@ export interface RoutineStepItem {
   step_number: number;
   step_name: string;
   category: string;
+  identified_observation?: string;
   what_it_does: string;
   why_recommended: string;
+  product_characteristics?: string;
   how_to_use: string;
+  frequency_of_use?: string;
   precautions: string;
 }
 
@@ -75,11 +79,38 @@ export interface ThirtyDayPhaseItem {
 export interface VisionCharacteristicFindingData {
   characteristic_id: string;
   label: string;
-  status: "observed" | "estimated" | "not_enough_image_information";
+  status: "observed" | "estimated" | "not_assessable" | "not_enough_image_information";
   assessment: string;
   confidence: "high" | "moderate" | "low" | "unavailable";
   confidence_score?: number;
   supporting_evidence: string;
+}
+
+export interface VisibleHairAssessmentData {
+  score: number | null;
+  available: boolean;
+  scoring_version?: string;
+  confidence: number;
+  status_label: string;
+  single_photo_scope_note?: string;
+  unavailable_reason?: string | null;
+  findings: VisionCharacteristicFindingData[];
+}
+
+export interface CeoVerificationData {
+  report_title?: string;
+  issued_by?: string;
+  authorized_by?: string;
+  verified_by: string;
+  designation: string;
+  organization: string;
+  report_id: string;
+  verification_date: string;
+  verification_code: string;
+  verification_endpoint: string;
+  signature_asset_available: boolean;
+  signature_placeholder_notice: string;
+  verification_statement: string;
 }
 
 export interface SkinConsultationData {
@@ -135,6 +166,7 @@ export interface Phase1SkinReportPayload {
     white_balance_status: string;
     shadow_status?: string;
     beauty_filter_detected?: boolean;
+    image_quality_score?: number;
     quality_status?: "Good" | "Acceptable" | "Poor";
     quality_confidence?: number;
     suitable_for_skin?: boolean;
@@ -163,6 +195,8 @@ export interface Phase1SkinReportPayload {
     supporting_evidence: string;
   } | null;
   skin_consultation?: SkinConsultationData | null;
+  visible_hair_assessment?: VisibleHairAssessmentData | null;
+  ceo_verification?: CeoVerificationData | null;
   vision_status?: VisionStatusMeta;
   recommendations: {
     morning_routine: string[];
@@ -179,11 +213,13 @@ export interface Phase1SkinReportPayload {
 interface SkinIntelligenceReportProps {
   report: Phase1SkinReportPayload;
   isFounder: boolean;
+  hideHeaderPdfButton?: boolean;
 }
 
 export function SkinIntelligenceReport({
   report,
   isFounder,
+  hideHeaderPdfButton = false,
 }: SkinIntelligenceReportProps) {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState("");
@@ -202,9 +238,12 @@ export function SkinIntelligenceReport({
   const detailedFindings = report.detailed_findings ?? [];
   const shineAssessment = report.surface_shine_assessment;
   const skinConsultation = report.skin_consultation;
+  const visibleHair = report.visible_hair_assessment;
+  const ceoMeta = report.ceo_verification;
   const visionStatus = report.vision_status;
   const qualityStatus = report.quality_metrics.quality_status ?? "Acceptable";
   const qualityObs = report.quality_metrics.quality_observations ?? [];
+  const iqScore = report.quality_metrics.image_quality_score;
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf) return;
@@ -309,26 +348,70 @@ export function SkinIntelligenceReport({
                 "Cosmetic visual appearance score only — not a medical assessment."}
             </span>
 
-            {isAdvanced ? (
-              <button
-                type="button"
-                disabled={downloadingPdf}
-                onClick={() => void handleDownloadPdf()}
-                className="btn-3d-tactile cursor-pointer rounded-full bg-[#292721] text-[#F5F1E8] px-5 py-2 font-body text-label-md hover:bg-[#3B382F] disabled:opacity-60"
-              >
-                {downloadingPdf ? "Preparing PDF..." : "Download PDF Report"}
-              </button>
-            ) : (
-              <span className="rounded-full border border-[#C5A477]/55 bg-[#EDE5D8]/70 px-3.5 py-1 font-label text-[10.5px] uppercase text-[#6E5634]">
-                PDF Report &amp; 30-Day Plan in Advanced Tier
-              </span>
-            )}
+            {!hideHeaderPdfButton &&
+              (isAdvanced ? (
+                <button
+                  type="button"
+                  disabled={downloadingPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  className="btn-3d-tactile cursor-pointer rounded-full bg-[#292721] text-[#F5F1E8] px-5 py-2 font-body text-label-md hover:bg-[#3B382F] disabled:opacity-60"
+                >
+                  {downloadingPdf ? "Preparing PDF..." : "Download Official PDF Report"}
+                </button>
+              ) : (
+                <span className="rounded-full border border-[#C5A477]/55 bg-[#EDE5D8]/70 px-3.5 py-1 font-label text-[10.5px] uppercase text-[#6E5634]">
+                  Official PDF Report &amp; 30-Day Plan in Advanced Tier
+                </span>
+              ))}
           </div>
           {pdfError && (
             <p role="alert" className="font-body text-xs text-[#8E2A2A]">
               {pdfError}
             </p>
           )}
+        </div>
+      </div>
+
+      {/* 1A. 4-SCORE SUMMARY STRIP (SKIN, VISIBLE HAIR, IMAGE QUALITY, CONFIDENCE) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-xl bg-surface border border-[#C5A477]/50 p-4 flex flex-col gap-1">
+          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Skin Appearance Score
+          </span>
+          <span className="font-display text-[26px] leading-tight text-[#292721] tabular-nums">
+            {skinIndex?.available && skinIndex.score !== null
+              ? `${skinIndex.score} / 100`
+              : "Not enough visual info"}
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-surface border border-[#C5A477]/50 p-4 flex flex-col gap-1">
+          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Visible Hair Score
+          </span>
+          <span className="font-display text-[26px] leading-tight text-[#292721] tabular-nums">
+            {visibleHair?.available && visibleHair.score !== null
+              ? `${visibleHair.score} / 100`
+              : "Not enough visual info"}
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-surface border border-[#C5A477]/50 p-4 flex flex-col gap-1">
+          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Image Quality Score
+          </span>
+          <span className="font-display text-[26px] leading-tight text-[#292721] tabular-nums">
+            {typeof iqScore === "number" ? `${iqScore} / 100` : qualityStatus}
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-surface border border-[#C5A477]/50 p-4 flex flex-col gap-1">
+          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Analysis Confidence
+          </span>
+          <span className="font-display text-[26px] leading-tight text-[#292721] tabular-nums">
+            {skinIndex ? `${Math.round(skinIndex.confidence * 100)}%` : "N/A"}
+          </span>
         </div>
       </div>
 
@@ -542,13 +625,15 @@ export function SkinIntelligenceReport({
                     className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
                       item.status === "observed"
                         ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
-                        : item.status === "not_enough_image_information"
+                        : item.status === "not_enough_image_information" ||
+                            item.status === "not_assessable"
                           ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
                           : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
                     }`}
                   >
-                    {item.status === "not_enough_image_information"
-                      ? "Not enough info"
+                    {item.status === "not_enough_image_information" ||
+                    item.status === "not_assessable"
+                      ? "Not assessable"
                       : item.status}
                   </span>
                 </div>
@@ -567,7 +652,53 @@ export function SkinIntelligenceReport({
         </div>
       )}
 
-      {/* 4. INTERACTIVE 8-REGION FACIAL MAP */}
+      {/* 3C. VISIBLE HAIR & FRONTAL HAIRLINE ASSESSMENT (SINGLE FACE PHOTO) */}
+      {visibleHair && (
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#C5A477]/50 p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448] block">
+                Visible Hair Analysis (From Uploaded Face Photo Only)
+              </span>
+              <p className="font-body text-[12.5px] text-on-surface-variant">
+                {visibleHair.single_photo_scope_note}
+              </p>
+            </div>
+            <span className="rounded-full bg-[#EDE5D8] border border-[#C5A477]/55 px-3 py-1 font-label text-[11px] text-[#292721]">
+              {visibleHair.available && visibleHair.score !== null
+                ? `Score: ${visibleHair.score}/100 (${visibleHair.status_label})`
+                : "Not enough visual information"}
+            </span>
+          </div>
+
+          {visibleHair.findings && visibleHair.findings.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {visibleHair.findings.map((hf) => (
+                <div
+                  key={hf.characteristic_id}
+                  className="rounded-xl bg-surface border border-[#C5A477]/40 p-3.5 flex flex-col gap-1"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-body text-label-md font-medium text-on-surface">
+                      {hf.label}
+                    </span>
+                    <span className="rounded-full border border-[#C5A477]/45 bg-[#FAF8F4] px-2 py-0.5 font-label text-[9.5px] uppercase text-[#7A6448]">
+                      {hf.status === "not_assessable" ||
+                      hf.status === "not_enough_image_information"
+                        ? "Not assessable"
+                        : hf.status}
+                    </span>
+                  </div>
+                  <p className="font-body text-[12.5px] text-on-surface">{hf.assessment}</p>
+                  <span className="font-body text-[11px] text-on-surface-variant">
+                    {hf.supporting_evidence}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {regions.length > 0 && (
         <div className="flex flex-col gap-3">
           <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
@@ -688,13 +819,15 @@ export function SkinIntelligenceReport({
                     className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
                       item.status === "observed"
                         ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
-                        : item.status === "not_enough_image_information"
+                        : item.status === "not_enough_image_information" ||
+                            item.status === "not_assessable"
                           ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
                           : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
                     }`}
                   >
-                    {item.status === "not_enough_image_information"
-                      ? "Not enough info"
+                    {item.status === "not_enough_image_information" ||
+                    item.status === "not_assessable"
+                      ? "Not assessable"
                       : item.status}
                   </span>
                 </div>
@@ -741,9 +874,19 @@ export function SkinIntelligenceReport({
                         {step.category}
                       </span>
                     </div>
+                    {step.identified_observation && (
+                      <p className="font-body text-[12px] text-[#6E5634]">
+                        <strong>Observation:</strong> {step.identified_observation}
+                      </p>
+                    )}
                     <p className="font-body text-[13px] text-on-surface-variant">
                       <strong>What it does:</strong> {step.what_it_does}
                     </p>
+                    {step.product_characteristics && (
+                      <p className="font-body text-[12.5px] text-on-surface-variant">
+                        <strong>Product characteristics:</strong> {step.product_characteristics}
+                      </p>
+                    )}
                     {isAdvanced && (
                       <p className="font-body text-[12.5px] text-on-surface-variant">
                         <strong>Why recommended:</strong> {step.why_recommended}
@@ -752,6 +895,11 @@ export function SkinIntelligenceReport({
                     <p className="font-body text-[13px] text-on-surface">
                       <strong>How to use:</strong> {step.how_to_use}
                     </p>
+                    {step.frequency_of_use && (
+                      <p className="font-body text-[12px] text-on-surface-variant">
+                        <strong>Frequency:</strong> {step.frequency_of_use}
+                      </p>
+                    )}
                     <p className="font-body text-[12px] text-[#7A6448]">
                       <strong>Precautions:</strong> {step.precautions}
                     </p>
@@ -922,13 +1070,15 @@ export function SkinIntelligenceReport({
                     className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
                       item.status === "observed"
                         ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
-                        : item.status === "not_enough_image_information"
+                        : item.status === "not_enough_image_information" ||
+                            item.status === "not_assessable"
                           ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
                           : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
                     }`}
                   >
-                    {item.status === "not_enough_image_information"
-                      ? "Not enough info"
+                    {item.status === "not_enough_image_information" ||
+                    item.status === "not_assessable"
+                      ? "Not assessable"
                       : item.status}
                   </span>
                 </div>
@@ -1031,13 +1181,15 @@ export function SkinIntelligenceReport({
                     className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
                       item.status === "observed"
                         ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
-                        : item.status === "not_enough_image_information"
+                        : item.status === "not_enough_image_information" ||
+                            item.status === "not_assessable"
                           ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
                           : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
                     }`}
                   >
-                    {item.status === "not_enough_image_information"
-                      ? "Not enough info"
+                    {item.status === "not_enough_image_information" ||
+                    item.status === "not_assessable"
+                      ? "Not assessable"
                       : item.status}
                   </span>
                 </div>
@@ -1148,6 +1300,21 @@ export function SkinIntelligenceReport({
             </div>
           )}
         </div>
+      )}
+
+      {/* 10. AI-GENERATED & DIGITALLY VERIFIED SKIN CONSULTANCY REPORT */}
+      {ceoMeta && (
+        <DigitalVerificationCard
+          reportId={ceoMeta.report_id}
+          generationDate={ceoMeta.verification_date}
+          issuedBy={ceoMeta.issued_by}
+          authorizedBy={ceoMeta.authorized_by ?? ceoMeta.verified_by}
+          designation={ceoMeta.designation}
+          organization={ceoMeta.organization}
+          verificationCode={ceoMeta.verification_code}
+          signatureAssetAvailable={ceoMeta.signature_asset_available}
+          verificationStatement={ceoMeta.verification_statement}
+        />
       )}
 
       <p className="font-label text-mono-xs text-on-surface-variant/85">

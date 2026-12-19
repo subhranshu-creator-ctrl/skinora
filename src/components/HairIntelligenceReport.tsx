@@ -264,13 +264,15 @@ export function HairIntelligenceReport({ report }: HairIntelligenceReportProps) 
                     className={`rounded-full border px-2.5 py-0.5 font-label text-[9.5px] uppercase shrink-0 ${
                       item.status === "observed"
                         ? "border-[#7A6448]/45 bg-[#EDE5D8] text-[#292721]"
-                        : item.status === "not_enough_image_information"
+                        : item.status === "not_enough_image_information" ||
+                            item.status === "not_assessable"
                           ? "border-[#8E2A2A]/35 bg-[#8E2A2A]/8 text-[#8E2A2A]"
                           : "border-[#C5A477]/55 bg-[#FAF8F4] text-[#6E5634]"
                     }`}
                   >
-                    {item.status === "not_enough_image_information"
-                      ? "Not enough info"
+                    {item.status === "not_enough_image_information" ||
+                    item.status === "not_assessable"
+                      ? "Not assessable"
                       : item.status}
                   </span>
                 </div>

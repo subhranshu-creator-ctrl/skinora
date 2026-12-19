@@ -1,0 +1,56 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import {
+  UserDashboardShell,
+  sanitizeDashboardSection,
+} from "@/components/UserDashboardShell";
+import { getSessionUser } from "@/lib/auth";
+import { getDashboardDataForUser } from "@/lib/dashboardData";
+
+export const metadata: Metadata = {
+  title: "Member Dashboard — SKINBEAUTY",
+  description:
+    "Your personal SKINBEAUTY studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
+};
+
+async function DashboardGate({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const user = await getSessionUser();
+  if (!user) {
+    redirect("/signin?next=%2Fdashboard");
+  }
+
+  const params = await searchParams;
+  const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const initialSection = sanitizeDashboardSection(rawTab);
+  const initialData = await getDashboardDataForUser(user);
+
+  return (
+    <UserDashboardShell
+      initialData={initialData}
+      initialSection={initialSection}
+    />
+  );
+}
+
+export default function UserDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF8F2] flex items-center justify-center font-body text-[15px] text-[#5D584F]">
+          Loading your SKINBEAUTY dashboard...
+        </div>
+      }
+    >
+      <DashboardGate searchParams={searchParams} />
+    </Suspense>
+  );
+}

@@ -34,7 +34,10 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  if (!user && pathname.startsWith("/ai-analysis/dashboard")) {
+  if (
+    !user &&
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/ai-analysis/dashboard"))
+  ) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/signin";
     loginUrl.search = `?next=${encodeURIComponent(pathname + search)}`;
@@ -46,10 +49,10 @@ export async function updateSession(request: NextRequest) {
     const safeNext =
       rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
         ? rawNext
-        : "/ai-analysis/dashboard";
+        : "/dashboard";
     const destUrl = request.nextUrl.clone();
     const [destPath, destQuery] = safeNext.split("?");
-    destUrl.pathname = destPath || "/ai-analysis/dashboard";
+    destUrl.pathname = destPath || "/dashboard";
     destUrl.search = destQuery ? `?${destQuery}` : "";
     return NextResponse.redirect(destUrl);
   }

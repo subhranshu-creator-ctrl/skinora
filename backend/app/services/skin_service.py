@@ -12,6 +12,7 @@ from app.schemas.api import (
     ModuleAnalysisOutput,
     SkinConsultation,
     SkinProfileContext,
+    VisibleHairAssessment,
     VisionCharacteristicFinding,
 )
 from app.services.gemini_vision_service import analyze_skin_with_gemini_vision
@@ -420,16 +421,28 @@ def run_skin_analysis_pipeline(
         else {}
     )
     merged_regions = []
+    severity_map = {
+        "none_noted": "None",
+        "mild": "Mild",
+        "moderate": "Moderate",
+        "notable": "Prominent",
+        "insufficient_evidence": "Not assessable",
+    }
     for region in all_regions:
         g_reg = gemini_regions.get(region.region_id)
-        if region.visible and g_reg is not None and g_reg.basis != "not_enough_image_information":
+        if region.visible and g_reg is not None and g_reg.basis not in {"not_enough_image_information", "not_assessable"}:
             merged_obs = list(dict.fromkeys([*g_reg.observations, *region.observations]))[:4]
+            merged_conc = list(dict.fromkeys([*g_reg.detected_concerns, *region.detected_concerns]))[:4]
+            normalized_basis = "observed" if g_reg.basis == "observed" else "estimated"
             merged_regions.append(
                 region.model_copy(
                     update={
                         "observations": merged_obs,
+                        "detected_concerns": merged_conc,
+                        "severity_label": severity_map.get(g_reg.severity, region.severity_label),
+                        "basis": normalized_basis,
                         "evidence": (
-                            f"[{g_reg.basis.replace('_', ' ').title()} · Confidence: {g_reg.confidence}] "
+                            f"[{normalized_basis.title()} · Confidence: {g_reg.confidence}] "
                             f"{region.evidence}"
                         ),
                         "suggested_care": g_reg.suggested_care or region.suggested_care,
@@ -517,11 +530,12 @@ def run_skin_analysis_pipeline(
 
     detailed_findings: list[VisionCharacteristicFinding] = [
         _dim_finding("skin_tone_unevenness", "Skin Tone & Unevenness", "tone_evenness", f"Measured CIELAB band {pre.cielab_metrics.get('ita_tone_band')} with inter-zone Delta-E {mean_de00:.2f}.", "observed"),
+        _dim_finding("visible_pigmentation_dark_spots", "Visible Pigmentation & Dark Spots", "tone_evenness", "Checked for localized dark-spot luminance contrast across cheeks and forehead.", "estimated"),
         _dim_finding("visible_texture", "Visible Texture", "texture_appearance", "Evaluated via normalized local facial luminance texture variance.", "observed"),
-        _dim_finding("surface_shine", "Surface Shine Balance", "surface_clarity", f"{shine_level} ({shine_score}/100).", "observed"),
-        _dim_finding("visible_blemishes", "Visible Blemishes", "visible_blemish_activity", "Estimated from localized focal contrast anomalies (cosmetic visual estimate, not lesion grading).", "estimated"),
-        _dim_finding("redness_indicators", "Redness & Visible Irritation", "redness_appearance", "Assessed via cheek CIELAB a* balance under neutral white balance.", "observed"),
-        _dim_finding("pore_appearance", "Visible Pore Prominence", "pore_appearance", "Evaluated across nose/T-zone resolution when sharp.", "estimated"),
+        _dim_finding("surface_shine", "Visible Oiliness & Surface Shine", "surface_clarity", f"{shine_level} ({shine_score}/100).", "observed"),
+        _dim_finding("visible_blemishes", "Acne & Visible Blemishes", "visible_blemish_activity", "Estimated from localized focal contrast anomalies (cosmetic visual estimate, not lesion grading).", "estimated"),
+        _dim_finding("redness_indicators", "Visible Redness Indicators", "redness_appearance", "Assessed via cheek CIELAB a* balance under neutral white balance.", "observed"),
+        _dim_finding("pore_appearance", "Visible Pores", "pore_appearance", "Evaluated across nose/T-zone resolution when sharp.", "estimated"),
         _dim_finding("under_eye_appearance", "Under-Eye Appearance", "under_eye_appearance", "Evaluated via peri-orbital luminance contrast vs cheek baseline.", "observed"),
         _dim_finding("dry_or_oily_zones", "Dry vs Oily Zone Indicators", "dryness_flaking_indicators", "Checked for surface micro-flaking vs T-zone sheen contrast.", "estimated"),
     ]
@@ -537,6 +551,101 @@ def run_skin_analysis_pipeline(
                 confidence_score={"high": 0.85, "moderate": 0.68, "low": 0.45, "unavailable": 0.0}.get(g_other.confidence, 0.6),
                 supporting_evidence=g_other.supporting_evidence,
             )
+        )
+
+    # Single-photo visible frontal hair & facial hair assessment (never pretends scalp/crown photos exist)
+    hair_region_box = (pre.face_regions.get("regions") or {}).get("hair")
+    hair_patch = _crop_region(pre.bgr, hair_region_box) if hair_region_box else None
+    hair_box_h = int((hair_region_box or {}).get("height", 0))
+    hair_box_w = int((hair_region_box or {}).get("width", 0))
+    hair_edges = (
+        float(np.mean(cv2.Canny(cv2.cvtColor(hair_patch, cv2.COLOR_BGR2GRAY), 40, 120) > 0))
+        if hair_patch is not None and hair_patch.size > 0
+        else 0.0
+    )
+    hair_std = float(np.std(cv2.cvtColor(hair_patch, cv2.COLOR_BGR2GRAY))) if hair_patch is not None and hair_patch.size > 0 else 0.0
+    visible_hair_possible = bool(hair_box_h >= 24 and hair_box_w >= 80 and hair_std > 11.0 and pre.quality.blur_status != "blurry")
+
+    def _hair_single_item(cid: str, label: str, fallback_obs: str, default_status: str = "estimated") -> VisionCharacteristicFinding:
+        g_h = gemini_chars.get(cid)
+        if g_h is not None:
+            conf_map = {"high": 0.82, "moderate": 0.66, "low": 0.44, "unavailable": 0.0}
+            return VisionCharacteristicFinding(
+                characteristic_id=cid,
+                label=label,
+                status=g_h.status,
+                assessment=g_h.assessment,
+                confidence=g_h.confidence,
+                confidence_score=conf_map.get(g_h.confidence, 0.55),
+                supporting_evidence=g_h.supporting_evidence,
+            )
+        if not visible_hair_possible or cid == "facial_hair":
+            return VisionCharacteristicFinding(
+                characteristic_id=cid,
+                label=label,
+                status="not_assessable",
+                assessment=(
+                    "Not enough visual information from this single face photograph to evaluate cleanly."
+                    if cid != "facial_hair"
+                    else "Not assessable unless facial hair is clearly highlighted in front-facing daylight."
+                ),
+                confidence="unavailable",
+                confidence_score=0.0,
+                supporting_evidence="Single face-photo upper-framing telemetry",
+            )
+        return VisionCharacteristicFinding(
+            characteristic_id=cid,
+            label=label,
+            status=default_status,  # type: ignore[arg-type]
+            assessment=fallback_obs,
+            confidence="moderate",
+            confidence_score=0.62,
+            supporting_evidence=f"Upper hairline frame ({hair_box_w}x{hair_box_h}px, strand edge density {hair_edges*100:.1f}%)",
+        )
+
+    visible_hair_findings = [
+        _hair_single_item(
+            "visible_hair_color_texture",
+            "Visible Hair Colour & Texture",
+            "Frontal hair strands appear visible in the upper portrait frame; mild surface texture continuity noted.",
+            "observed",
+        ),
+        _hair_single_item(
+            "frontal_hairline_appearance",
+            "Frontal Hairline Appearance",
+            "Upper forehead border suggests a visible frontal hairline margin in this front portrait.",
+            "estimated",
+        ),
+        _hair_single_item(
+            "apparent_frontal_hair_coverage",
+            "Apparent Frontal Hair Coverage",
+            "Frontal hairline coverage estimate only; rear crown and true density require separate scalp photos.",
+            "estimated",
+        ),
+        _hair_single_item(
+            "facial_hair",
+            "Facial Hair (If Visible)",
+            "Not assessable without distinct visible facial hair cues.",
+            "not_assessable",
+        ),
+    ]
+    if visible_hair_possible:
+        vh_score = round(min(94.0, max(48.0, 68.0 + hair_edges * 95.0 - max(0.0, (24.0 - hair_std) * 0.4))), 1)
+        visible_hair_assessment = VisibleHairAssessment(
+            score=vh_score,
+            available=True,
+            confidence=round(min(0.76, float(pre.quality.quality_confidence or 0.65)), 2),
+            status_label="Balanced frontal framing" if vh_score >= 76.0 else "Mildly visible frontal strand contrast",
+            findings=visible_hair_findings,
+        )
+    else:
+        visible_hair_assessment = VisibleHairAssessment(
+            score=None,
+            available=False,
+            confidence=0.0,
+            status_label="Not enough visual information",
+            unavailable_reason="Not enough visual information: upper hair and frontal hairline are cropped, blurry, or obscured in this face photograph.",
+            findings=visible_hair_findings,
         )
 
     cautious_list: list[str] = list(
@@ -714,5 +823,6 @@ def run_skin_analysis_pipeline(
         "detailed_findings": detailed_findings,
         "surface_shine_assessment": surface_shine_assessment,
         "skin_consultation": skin_consultation,
+        "visible_hair_assessment": visible_hair_assessment,
         "vision_status": vision_meta,
     }

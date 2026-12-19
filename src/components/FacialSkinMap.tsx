@@ -13,7 +13,8 @@ export interface FacialRegionData {
   evidence: string;
   suggested_care: string;
   unavailable_reason?: string | null;
-  basis?: "observed" | "estimated" | "not_enough_image_information";
+  basis?: "observed" | "estimated" | "not_assessable" | "not_enough_image_information";
+  severity_label?: "None" | "Mild" | "Moderate" | "Prominent" | "Not assessable";
   detected_concerns?: string[];
 }
 
@@ -24,12 +25,29 @@ function confidenceBandLabel(conf: number): string {
   return "Unavailable";
 }
 
-function inferRegionBasis(region: FacialRegionData): "Observed" | "Estimated" | "Not enough image information" {
-  if (!region.visible) return "Not enough image information";
+function inferRegionBasis(region: FacialRegionData): "Observed" | "Estimated" | "Not assessable" {
+  if (!region.visible) return "Not assessable";
   if (region.basis === "observed") return "Observed";
-  if (region.basis === "not_enough_image_information") return "Not enough image information";
+  if (region.basis === "not_assessable" || region.basis === "not_enough_image_information") {
+    return "Not assessable";
+  }
   if (region.evidence?.toLowerCase().includes("gemini vision")) return "Observed";
   return "Estimated";
+}
+
+function resolveRegionSeverity(region: FacialRegionData): string {
+  if (!region.visible) return "Not assessable";
+  if (region.severity_label) return region.severity_label;
+  switch (region.concern_prominence) {
+    case "low":
+      return "Mild";
+    case "moderate":
+      return "Moderate";
+    case "elevated":
+      return "Prominent";
+    default:
+      return "Not assessable";
+  }
 }
 
 interface FacialSkinMapProps {
@@ -237,8 +255,8 @@ export function FacialSkinMap({ regions, isAdvanced }: FacialSkinMapProps) {
                 )}`}
               >
                 {active.visible
-                  ? `${active.concern_prominence} prominence`
-                  : "Not enough image info"}
+                  ? `Severity: ${resolveRegionSeverity(active)}`
+                  : "Not assessable"}
               </span>
               {active.visible && active.score !== null && (
                 <span className="rounded-full bg-[#292721] text-[#F5F1E8] px-3 py-1 font-label text-[10.5px] tabular-nums">

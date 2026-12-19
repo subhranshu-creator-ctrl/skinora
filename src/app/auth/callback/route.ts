@@ -2,7 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-function sanitizeNext(raw: string | null, fallback = "/ai-analysis/dashboard"): string {
+function sanitizeNext(raw: string | null, fallback = "/dashboard"): string {
   if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
     return raw;
   }
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const fallbackNext =
-    type === "recovery" ? "/reset-password" : "/ai-analysis/dashboard";
+    type === "recovery" ? "/reset-password" : "/dashboard";
   const nextPath = sanitizeNext(searchParams.get("next"), fallbackNext);
 
   const supabase = await createClient();

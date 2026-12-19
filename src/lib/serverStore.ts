@@ -72,6 +72,10 @@ export interface StoredAnalysis {
   recommendations: string[];
   suggestedRoutine?: { phase: string; steps: string[] }[];
   recommendedProductsNote: string;
+  advancedReport?: Record<string, unknown> | null;
+  imageStorageKey?: string | null;
+  imageMimeType?: string | null;
+  imageRetained?: boolean;
   createdAt: string;
 }
 
@@ -81,6 +85,7 @@ interface StoreShape {
 }
 
 const DATA_DIR = path.join(process.cwd(), ".data");
+const PRIVATE_IMAGE_DIR = path.join(DATA_DIR, "private_images");
 const STORE_PATH = path.join(DATA_DIR, "skinbeauty-store.json");
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -205,6 +210,49 @@ export async function listAnalysesForUser(
   return store.analyses
     .filter((a) => a.userId === userId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function findAnalysisForUser(
+  userId: string,
+  analysisId: string
+): Promise<StoredAnalysis | null> {
+  const store = await readStore();
+  return (
+    store.analyses.find((a) => a.userId === userId && a.id === analysisId) ??
+    null
+  );
+}
+
+export async function deleteAnalysisForUser(
+  userId: string,
+  analysisId: string
+): Promise<boolean> {
+  let storageKeyToRemove: string | null = null;
+  const removed = await withStoreLock(async () => {
+    const store = await readStore();
+    const index = store.analyses.findIndex(
+      (a) => a.userId === userId && a.id === analysisId
+    );
+    if (index === -1) return false;
+    const [deleted] = store.analyses.splice(index, 1);
+    storageKeyToRemove = deleted?.imageStorageKey ?? null;
+    await writeStore(store);
+    return true;
+  });
+
+  if (removed && storageKeyToRemove) {
+    const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
+    const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, storageKeyToRemove);
+    if (resolvedTarget.startsWith(safeUserDir + path.sep)) {
+      try {
+        await fs.unlink(resolvedTarget);
+      } catch {
+        // Ignore missing image file on disk
+      }
+    }
+  }
+
+  return removed;
 }
 
 export async function createFreePlanUser(input: {
@@ -349,7 +397,48 @@ export async function saveUserConcerns(
   });
 }
 
+export async function storePrivateAnalysisImage(params: {
+  userId: string;
+  analysisId: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}): Promise<{ storageKey: string; mimeType: string }> {
+  const ext =
+    params.mimeType === "image/png"
+      ? ".png"
+      : params.mimeType === "image/webp"
+        ? ".webp"
+        : ".jpg";
+  const safeUserDir = path.basename(params.userId);
+  const safeFile = `${path.basename(params.analysisId)}${ext}`;
+  const storageKey = `${safeUserDir}/${safeFile}`;
+  const userDirPath = path.join(PRIVATE_IMAGE_DIR, safeUserDir);
+  await fs.mkdir(userDirPath, { recursive: true });
+  await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
+  return { storageKey, mimeType: params.mimeType || "image/jpeg" };
+}
+
+export async function loadOwnedAnalysisImageBytes(
+  userId: string,
+  analysis: StoredAnalysis
+): Promise<Buffer | null> {
+  if (analysis.userId !== userId || analysis.imageRetained === false || !analysis.imageStorageKey) {
+    return null;
+  }
+  const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
+  const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, analysis.imageStorageKey);
+  if (!resolvedTarget.startsWith(safeUserDir + path.sep)) {
+    return null;
+  }
+  try {
+    return await fs.readFile(resolvedTarget);
+  } catch {
+    return null;
+  }
+}
+
 export async function consumeCreditAndRecordAnalysis(input: {
+  analysisId?: string;
   userId: string;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
@@ -360,6 +449,10 @@ export async function consumeCreditAndRecordAnalysis(input: {
   recommendations: string[];
   suggestedRoutine?: { phase: string; steps: string[] }[];
   recommendedProductsNote: string;
+  advancedReport?: Record<string, unknown> | null;
+  imageStorageKey?: string | null;
+  imageMimeType?: string | null;
+  imageRetained?: boolean;
 }): Promise<
   | { ok: true; user: PublicUser; analysis: StoredAnalysis }
   | { ok: false; code: "USER_NOT_FOUND" | "QUOTA_EXHAUSTED"; user: PublicUser | null }
@@ -395,7 +488,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
     }
 
     const analysis: StoredAnalysis = {
-      id: crypto.randomUUID(),
+      id: input.analysisId || crypto.randomUUID(),
       userId: user.id,
       tier: input.tier,
       focus: input.focus,
@@ -406,6 +499,10 @@ export async function consumeCreditAndRecordAnalysis(input: {
       recommendations: input.recommendations,
       suggestedRoutine: input.suggestedRoutine,
       recommendedProductsNote: input.recommendedProductsNote,
+      advancedReport: input.advancedReport ?? null,
+      imageStorageKey: input.imageStorageKey ?? null,
+      imageMimeType: input.imageMimeType ?? null,
+      imageRetained: input.imageRetained ?? true,
       createdAt: new Date().toISOString(),
     };
 

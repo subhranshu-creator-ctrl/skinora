@@ -1,8 +1,17 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import { getSessionUser } from "@/lib/auth";
 import {
+  ADVANCED_VISION_PROMPT_INSTRUCTIONS,
+  buildStructuredReportPayload,
+  computeImageQualitySummary,
+  extractImageDimensions,
+  type ClientQualityTelemetry,
+} from "@/lib/ai/advancedReportBuilder";
+import {
   consumeCreditAndRecordAnalysis,
+  storePrivateAnalysisImage,
   type UserConcerns,
 } from "@/lib/serverStore";
 
@@ -13,14 +22,19 @@ const ALLOWED_FOCUSES = new Set<AnalysisFocusId>([
   "facial-skin",
   "hair-and-scalp",
 ]);
+const GEMINI_VISION_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-pro",
+  "gemini-2.0-flash",
+] as const;
 
-interface VisionModelOutput {
+interface VisionModelOutput extends Record<string, unknown> {
   summary: string;
-  detectedConcerns: string[];
+  detectedConcerns?: string[];
   markers: { index: string; label: string; value: string }[];
   recommendations: string[];
-  suggestedRoutine: { phase: string; steps: string[] }[];
-  recommendedProductsNote: string;
+  suggestedRoutine?: { phase: string; steps: string[] }[];
+  recommendedProductsNote?: string;
 }
 
 async function runGeminiVisionAnalysis(params: {
@@ -30,127 +44,89 @@ async function runGeminiVisionAnalysis(params: {
   focus: AnalysisFocusId;
   categories: string[];
   concerns: UserConcerns | null;
+  qualitySummary: ReturnType<typeof computeImageQualitySummary>;
 }): Promise<VisionModelOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("AI_PROVIDER_UNCONFIGURED");
   }
 
-  const markerCount = params.tier === "advanced" ? 5 : 3;
   const concernContext = params.concerns
-    ? `User concerns: primaryGoal="${params.concerns.primaryGoal}", skinType="${params.concerns.skinType}", hairType="${params.concerns.hairType}", notes="${params.concerns.notes}".`
-    : "No prior questionnaire details provided.";
+    ? `User profile: primaryGoal="${params.concerns.primaryGoal}", skinType="${params.concerns.skinType}", hairType="${params.concerns.hairType}", sensitivity="${params.concerns.sensitivity || "not specified"}", notes="${params.concerns.notes}".`
+    : "No prior questionnaire details provided. Do not assume unprovided personal details.";
   const categoryList =
-    params.categories.length > 0
-      ? params.categories.join(", ")
-      : "Skin condition";
+    params.categories.length > 0 ? params.categories.join(", ") : "Skin condition";
 
   const prompt = [
-    "You are SKINBEAUTY's cosmetic personal-care visual analysis assistant for men and women of all skin tones and hair types.",
-    "Provide a calm, objective, non-medical assessment of visible skin, hair, and/or scalp characteristics in the uploaded photo.",
-    "Important safety rule: explicitly treat this as an informational assessment of visible characteristics for personal-care guidance, NEVER a medical diagnosis.",
-    `Analysis Tier: ${params.tier === "advanced" ? "Advanced AI Analysis (detailed multi-zone observations)" : "Basic AI Analysis (core visible observations)"}`,
+    "You are Skinbeauty4u's cosmetic personal-care AI visual consultant for men and women of all skin tones and hair types.",
+    `Analysis Tier: ${params.tier === "advanced" ? "Advanced AI Analysis (complete regional, visible hair, concerns, and observation-linked routines)" : "Basic AI Analysis (core visible summary & top up to 3 concerns)"}`,
     `Focus Area: ${params.focus}`,
     `Requested Categories: ${categoryList}`,
+    `Image Quality Assessment Telemetry: Score ${params.qualitySummary.image_quality_score}/100, Resolution ${params.qualitySummary.width}x${params.qualitySummary.height}, Sharpness ${params.qualitySummary.blur_status}, Lighting ${params.qualitySummary.lighting_status}.`,
     concernContext,
-    `Return strict JSON matching this exact schema with ${markerCount} condition insight markers, 2-4 detected visible concerns, 3 concise recommendations, and a Morning/Evening suggested routine:`,
-    `{`,
-    `  "summary": "2-sentence calm cosmetic overall assessment of visible characteristics (lighting, texture/tone or scalp/strand appearance).",`,
-    `  "detectedConcerns": ["Visible concern 1", "Visible concern 2"],`,
-    `  "markers": [{ "index": "01", "label": "Condition insight", "value": "Short observation" }],`,
-    `  "recommendations": ["Recommendation 1...", "Recommendation 2...", "Recommendation 3..."],`,
-    `  "suggestedRoutine": [`,
-    `    { "phase": "Morning Routine", "steps": ["Step 1", "Step 2"] },`,
-    `    { "phase": "Evening Routine", "steps": ["Step 1", "Step 2"] }`,
-    `  ],`,
-    `  "recommendedProductsNote": "1 concise sentence suggesting general ingredient categories or routine types to explore in SKINBEAUTY Products."`,
-    `}`,
-  ].join("\n");
+    ADVANCED_VISION_PROMPT_INSTRUCTIONS,
+  ].join("\n\n");
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType: params.mimeType,
-                  data: params.base64Data,
+  let lastStatus = 502;
+  for (const model of GEMINI_VISION_MODELS) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: prompt },
+                {
+                  inlineData: {
+                    mimeType: params.mimeType,
+                    data: params.base64Data,
+                  },
                 },
-              },
-            ],
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.2,
+            maxOutputTokens: 4096,
           },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.3,
-        },
-      }),
+        }),
+        signal: AbortSignal.timeout(25000),
+      }
+    );
+
+    if (res.status === 404) continue;
+    if (!res.ok) {
+      lastStatus = res.status;
+      throw new Error(`GEMINI_HTTP_${res.status}`);
     }
-  );
 
-  if (!res.ok) {
-    throw new Error(`GEMINI_HTTP_${res.status}`);
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error("GEMINI_EMPTY_RESPONSE");
+    }
+
+    const parsed = JSON.parse(rawText) as Partial<VisionModelOutput>;
+    if (
+      typeof parsed.summary !== "string" ||
+      !Array.isArray(parsed.markers) ||
+      !Array.isArray(parsed.recommendations)
+    ) {
+      throw new Error("GEMINI_INVALID_SCHEMA");
+    }
+    return parsed as VisionModelOutput;
   }
 
-  const json = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) {
-    throw new Error("GEMINI_EMPTY_RESPONSE");
-  }
-
-  const parsed = JSON.parse(rawText) as Partial<VisionModelOutput>;
-  if (
-    typeof parsed.summary !== "string" ||
-    !Array.isArray(parsed.markers) ||
-    !Array.isArray(parsed.recommendations)
-  ) {
-    throw new Error("GEMINI_INVALID_SCHEMA");
-  }
-
-  return {
-    summary: parsed.summary,
-    detectedConcerns: Array.isArray(parsed.detectedConcerns)
-      ? parsed.detectedConcerns
-          .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
-          .slice(0, 5)
-      : [],
-    markers: parsed.markers.slice(0, markerCount).map((m, idx) => ({
-      index:
-        typeof m.index === "string" && m.index
-          ? m.index
-          : String(idx + 1).padStart(2, "0"),
-      label: typeof m.label === "string" ? m.label : "Visible Marker",
-      value: typeof m.value === "string" ? m.value : "Observed",
-    })),
-    recommendations: parsed.recommendations
-      .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
-      .slice(0, 4),
-    suggestedRoutine: Array.isArray(parsed.suggestedRoutine)
-      ? parsed.suggestedRoutine
-          .filter(
-            (r): r is { phase: string; steps: string[] } =>
-              Boolean(r) &&
-              typeof r.phase === "string" &&
-              Array.isArray(r.steps)
-          )
-          .slice(0, 3)
-      : [],
-    recommendedProductsNote:
-      typeof parsed.recommendedProductsNote === "string"
-        ? parsed.recommendedProductsNote
-        : "Explore gentle, barrier-supporting formulations suited to your routine.",
-  };
+  throw new Error(`GEMINI_HTTP_${lastStatus}`);
 }
 
 export async function POST(request: Request) {
@@ -171,6 +147,9 @@ export async function POST(request: Request) {
     const tierRaw = formData.get("tier");
     const focusRaw = formData.get("focus");
     const categoriesRaw = formData.get("categories");
+    const qualityRaw = formData.get("quality_report_json");
+    const profileRaw = formData.get("skin_profile_json");
+    const retainImage = formData.get("retain_image") !== "false";
 
     let categories: string[] = [];
     if (typeof categoriesRaw === "string" && categoriesRaw.trim().length > 0) {
@@ -183,6 +162,43 @@ export async function POST(request: Request) {
         }
       } catch {
         categories = [];
+      }
+    }
+
+    let clientQuality: ClientQualityTelemetry | null = null;
+    if (typeof qualityRaw === "string" && qualityRaw.trim()) {
+      try {
+        clientQuality = JSON.parse(qualityRaw) as ClientQualityTelemetry;
+      } catch {
+        clientQuality = null;
+      }
+    }
+
+    let runtimeConcerns: UserConcerns | null = sessionUser.concerns;
+    if (typeof profileRaw === "string" && profileRaw.trim()) {
+      try {
+        const p = JSON.parse(profileRaw) as Record<string, unknown>;
+        runtimeConcerns = {
+          primaryGoal:
+            typeof p.primary_goal === "string"
+              ? p.primary_goal
+              : sessionUser.concerns?.primaryGoal || "",
+          skinType:
+            typeof p.skin_type === "string"
+              ? p.skin_type
+              : sessionUser.concerns?.skinType || "",
+          hairType:
+            typeof p.hair_type === "string"
+              ? p.hair_type
+              : sessionUser.concerns?.hairType || "",
+          sensitivity:
+            typeof p.sensitivity === "string"
+              ? p.sensitivity
+              : sessionUser.concerns?.sensitivity,
+          notes: sessionUser.concerns?.notes || "",
+        };
+      } catch {
+        // Keep stored concerns
       }
     }
 
@@ -241,6 +257,9 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
+    const imgBytes = new Uint8Array(arrayBuffer);
+    const dims = extractImageDimensions(imgBytes);
+    const qualitySummary = computeImageQualitySummary(dims, clientQuality);
     const base64Data = Buffer.from(arrayBuffer).toString("base64");
 
     const visionOutput = await runGeminiVisionAnalysis({
@@ -249,20 +268,65 @@ export async function POST(request: Request) {
       tier,
       focus,
       categories,
-      concerns: sessionUser.concerns,
+      concerns: runtimeConcerns,
+      qualitySummary,
     });
 
+    const structured = buildStructuredReportPayload(visionOutput, {
+      tier,
+      focus,
+      quality: qualitySummary,
+      concerns: runtimeConcerns,
+    });
+
+    const markers = visionOutput.markers.slice(0, tier === "advanced" ? 6 : 4).map((m, idx) => ({
+      index:
+        typeof m.index === "string" && m.index
+          ? m.index
+          : String(idx + 1).padStart(2, "0"),
+      label: typeof m.label === "string" ? m.label : "Visible Characteristic",
+      value: typeof m.value === "string" ? m.value : "Observed",
+    }));
+
+    const morningRoutineSteps = structured.advancedReport.recommendations.morning_routine;
+    const eveningRoutineSteps = structured.advancedReport.recommendations.evening_routine;
+    const suggestedRoutine = [
+      { phase: "Morning Routine", steps: morningRoutineSteps },
+      { phase: "Evening Routine", steps: eveningRoutineSteps },
+    ];
+
+    const analysisId = crypto.randomUUID();
+    const imgExt =
+      file.type === "image/png"
+        ? ".png"
+        : file.type === "image/webp"
+          ? ".webp"
+          : ".jpg";
+    const expectedStorageKey = retainImage ? `${sessionUser.id}/${analysisId}${imgExt}` : null;
+
     const consumed = await consumeCreditAndRecordAnalysis({
+      analysisId,
       userId: sessionUser.id,
       tier,
       focus,
       categories,
-      summary: visionOutput.summary,
-      detectedConcerns: visionOutput.detectedConcerns,
-      markers: visionOutput.markers,
-      recommendations: visionOutput.recommendations,
-      suggestedRoutine: visionOutput.suggestedRoutine,
-      recommendedProductsNote: visionOutput.recommendedProductsNote,
+      summary: structured.summary,
+      detectedConcerns: structured.advancedReport.structured_concerns.map(
+        (c) => c.concern_name
+      ),
+      markers,
+      recommendations: visionOutput.recommendations
+        .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+        .slice(0, 5),
+      suggestedRoutine,
+      recommendedProductsNote:
+        typeof visionOutput.recommendedProductsNote === "string"
+          ? visionOutput.recommendedProductsNote
+          : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.",
+      advancedReport: structured.advancedReport,
+      imageStorageKey: expectedStorageKey,
+      imageMimeType: file.type,
+      imageRetained: retainImage,
     });
 
     if (!consumed.ok) {
@@ -282,6 +346,15 @@ export async function POST(request: Request) {
         },
         { status: consumed.code === "QUOTA_EXHAUSTED" ? 403 : 401 }
       );
+    }
+
+    if (retainImage) {
+      await storePrivateAnalysisImage({
+        userId: sessionUser.id,
+        analysisId,
+        mimeType: file.type,
+        bytes: imgBytes,
+      });
     }
 
     return NextResponse.json(

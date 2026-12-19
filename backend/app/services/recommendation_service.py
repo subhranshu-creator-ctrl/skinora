@@ -247,15 +247,23 @@ def build_skin_routines_and_30_day_plan(
     avoid_azelaic = _has_sensitivity(profile, "azelaic")
     avoid_retinoid = _has_sensitivity(profile, "retinoid", "retinol", "retinal")
 
-    # MORNING ROUTINE (4 core steps: Cleanse -> Optional Serum -> Moisturize -> Sunscreen)
+    top_concern_obs = (
+        f"{concerns[0].concern_name} ({concerns[0].location})"
+        if concerns
+        else "Baseline visible skin balance"
+    )
+    # MORNING ROUTINE (Cleanse -> Optional Serum -> Moisturize -> Sunscreen)
     am_steps: list[RoutineStepDetail] = [
         RoutineStepDetail(
             step_number=1,
             step_name="Gentle Cleansing",
             category="Cleanse",
+            identified_observation=f"Baseline surface oil & overnight residue ({skin_type or 'Balanced'} profile)",
             what_it_does="Removes overnight surface oil without stripping your natural barrier lipids.",
             why_recommended="Balanced cleansing prevents reactive dryness in dry zones and excess bounce-back shine.",
-            how_to_use="Massage a gentle, fragrance-free non-foaming or mild gel cleanser with lukewarm water for 20-30 seconds, then rinse and pat dry.",
+            product_characteristics="pH-balanced (5.0-5.5), sulfate-free, fragrance-free gel or milky cleanser",
+            how_to_use="Massage a gentle cleanser with lukewarm water for 20-30 seconds, then rinse and pat dry.",
+            frequency_of_use="Once every morning",
             precautions="Avoid hot water and harsh physical scrubs or alcohol-heavy washes.",
         )
     ]
@@ -266,9 +274,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Gentle Antioxidant Serum (Vitamin C Derivative or Niacinamide)",
             category="Treatment / Serum",
+            identified_observation=top_concern_obs,
             what_it_does="Supports daytime radiance and helps soften dullness & uneven tone appearance.",
             why_recommended="Targeted tone support paired with UV protection addresses visible tone irregularity safely.",
-            how_to_use="Apply 2-3 drops onto clean, dry skin before moisturizer every other morning at first.",
+            product_characteristics="Stabilized Vitamin C derivative (SAP/MAP/Ethyl Ascorbic) or 4-5% Niacinamide in airless packaging",
+            how_to_use="Apply 2-3 drops onto clean, dry skin before moisturizer.",
+            frequency_of_use="Every other morning initially, building to daily AM if comfortable",
             precautions="Do not layer on top of exfoliating acids in the morning; pause if stinging occurs.",
         )
     elif not avoid_niacinamide and ("pore" in concern_text or "oily" in skin_lower or "redness" in concern_text):
@@ -276,9 +287,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Soothing Hydration & Balance Serum (Niacinamide 2-5% + Panthenol)",
             category="Treatment / Serum",
+            identified_observation=top_concern_obs,
             what_it_does="Helps calm visible redness, lightly balance T-zone oil, and hold surface moisture.",
             why_recommended="Single-step gentle support suited to sensitive, combination, and redness-prone profiles.",
+            product_characteristics="2-5% Niacinamide + Panthenol water-based serum without fragrance or drying alcohol",
             how_to_use="Pat 2-3 drops gently across slightly damp skin before applying moisturizer.",
+            frequency_of_use="Once daily each morning",
             precautions="Stick to low/moderate percentages (<=5%) if reactive; skip any fragranced formulas.",
         )
     else:
@@ -286,9 +300,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Hydrating Humectant Serum (Hyaluronic Acid + Panthenol)",
             category="Treatment / Serum",
+            identified_observation=top_concern_obs,
             what_it_does="Binds surface water cleanly to soften tight, dehydrated, or fine textural cues.",
             why_recommended="Beginner-safe hydration boost without active irritation risk.",
+            product_characteristics="Multi-weight Hyaluronic Acid + Glycerin/Panthenol oil-free humectant serum",
             how_to_use="Press lightly onto damp skin immediately after cleansing.",
+            frequency_of_use="Daily each morning",
             precautions="Always lock in immediately with moisturizer so moisture does not evaporate.",
         )
     am_steps.append(am_treatment)
@@ -303,9 +320,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=3,
             step_name=f"Daily Moisturizer ({moist_desc})",
             category="Moisturizer",
+            identified_observation=f"Barrier hydration support aligned with {skin_type or 'Balanced'} skin and {top_concern_obs}",
             what_it_does="Seals hydration inside the stratum corneum and protects barrier flexibility.",
             why_recommended=f"Matched to your {skin_type or 'Balanced'} profile so skin stays comfortable without heaviness.",
+            product_characteristics=f"Non-comedogenic {moist_desc.lower()} with ceramides and glycerin",
             how_to_use="Smooth an almond-sized layer evenly over face, jawline, and neck.",
+            frequency_of_use="Every morning before sunscreen",
             precautions="Use lighter amounts along the nose if prone to midday T-zone shine.",
         )
     )
@@ -314,22 +334,28 @@ def build_skin_routines_and_30_day_plan(
             step_number=4,
             step_name="Broad-Spectrum Sunscreen (SPF 30-50+)",
             category="Broad-Spectrum Sunscreen",
+            identified_observation="Essential UV defense for tone uniformity, redness control, and overall skin preservation",
             what_it_does="Shields against UVA/UVB exposure that darkens spots, deepens redness, and dulls texture.",
             why_recommended="Essential daily step to preserve existing tone clarity and safely support any active care.",
-            how_to_use="Apply generously across face, under-eyes (gently), hairline border, and neck 15 minutes before daylight exposure.",
-            precautions="Reapply every 2-3 hours when outdoors; choose fragrance-free mineral/hybrid filters if sensitive.",
+            product_characteristics="Broad-spectrum SPF 30-50+ PA+++/++++, lightweight finish without white-cast fragrance",
+            how_to_use="Apply generously across face, jawline, hairline border, and neck 15 minutes before daylight exposure.",
+            frequency_of_use="Every morning; reapply every 2-3 hours during direct outdoor sun",
+            precautions="Choose gentle mineral/hybrid filters if eye area or cheeks are reactive.",
         )
     )
 
-    # EVENING ROUTINE (Never stack multiple strong actives together!)
+    # EVENING ROUTINE (Cleanse -> Moisturizer + optional targeted care only when relevant)
     pm_steps: list[RoutineStepDetail] = [
         RoutineStepDetail(
             step_number=1,
             step_name="Evening Cleanse",
             category="Gentle Cleansing",
+            identified_observation="Daytime sunscreen, environmental dust, and T-zone sebum accumulation",
             what_it_does="Lifts away sunscreen, dust, and accumulated sebum gently before overnight recovery.",
             why_recommended="Clean skin absorbs moisturizer evenly without waking up to clogged T-zone pores.",
-            how_to_use="Cleanse gently for 30-45 seconds (use micellar water or a light oil cleanser first if wearing water-resistant SPF).",
+            product_characteristics="Mild non-stripping amino-acid or cream cleanser (optional fragrance-free micellar first for heavy SPF)",
+            how_to_use="Cleanse gently for 30-45 seconds and rinse thoroughly with lukewarm water.",
+            frequency_of_use="Once every evening",
             precautions="Never double-cleanse with harsh stripping soaps; skin should feel comfortable, not tight.",
         )
     ]
@@ -340,9 +366,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Single Targeted Evening Care (Salicylic Acid 0.5-2% — 2 Nights/Week Only)",
             category="Treatment",
+            identified_observation=f"Targeted pore/blemish activity ({top_concern_obs})",
             what_it_does="Gently clears pore congestion along oil-prone zones like the forehead, nose, and chin.",
             why_recommended="Prioritizes blemish/pore clarity without pairing conflicting acids or retinoids on the same night.",
-            how_to_use="Apply a thin layer on dry skin only 2 non-consecutive evenings per week; skip on all other nights.",
+            product_characteristics="Low-dose leave-on 0.5-2% BHA fluid or wash-off treatment without drying alcohol",
+            how_to_use="Apply a thin layer on dry skin only on targeted congestion nights; follow with moisturizer.",
+            frequency_of_use="2 non-consecutive evenings per week",
             precautions="Never use alongside Retinoids or AHAs on the same evening; stop immediately if peeling develops.",
         )
     elif not avoid_azelaic and ("redness" in concern_text or "pigment" in concern_text or "spot" in concern_text):
@@ -350,9 +379,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Evening Calming & Tone Serum (Azelaic Acid 5-10% — Alternate Nights)",
             category="Treatment",
+            identified_observation=f"Localized tone/redness observation ({top_concern_obs})",
             what_it_does="Supports calm redness reduction and gradual tonal smoothing overnight.",
             why_recommended="Gentle option respecting sensitive and tone-uneven goals without aggressive peeling.",
+            product_characteristics="5-10% Azelaic Acid emulsion or suspension with soothing panthenol/bisabolol",
             how_to_use="Apply a pea-sized layer over moisturizer 2-3 nights per week after patch-testing.",
+            frequency_of_use="2-3 alternate evenings per week",
             precautions="Avoid applying right on wet skin or close to delicate lash lines.",
         )
     elif not sensitivity_high and not avoid_retinoid and "texture" in concern_text:
@@ -360,9 +392,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Mild Renewal Serum (Low-Strength Retinol 0.1-0.2% — 1-2 Nights/Week)",
             category="Treatment",
+            identified_observation=f"Surface texture irregularity ({top_concern_obs})",
             what_it_does="Supports gradual nocturnal texture refinement over 6-12 weeks.",
             why_recommended="Single beginner retinoid cadence buffered by moisturizer to protect the skin barrier.",
+            product_characteristics="Encapsulated low-dose 0.1-0.2% Retinol serum paired with ceramides",
             how_to_use="Wait 15 minutes after cleansing, apply moisturizer first, then a pea-sized amount avoiding eye corners.",
+            frequency_of_use="1-2 evenings per week initially",
             precautions="Do not mix with AHA/BHA exfoliants. Avoid during pregnancy. Always wear SPF 30+ the next morning.",
         )
     else:
@@ -370,9 +405,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=2,
             step_name="Barrier Soothing Serum (Panthenol + Ceramide Hydration)",
             category="Treatment",
+            identified_observation=f"Calm overnight recovery without unnecessary active irritation ({top_concern_obs})",
             what_it_does="Calms overnight skin stress and cushions reactive or dehydrated cheeks.",
             why_recommended="Zero-conflict soothing layer ideal for sensitive barriers or current recovery.",
+            product_characteristics="Panthenol (B5) + Centella/Ceramide soothing serum, fragrance-free",
             how_to_use="Press evenly into cheeks, forehead, and jawline before moisturizer.",
+            frequency_of_use="Nightly or as needed for comfort",
             precautions="Safe for nightly use; introduce any stronger future actives only one at a time.",
         )
     pm_steps.append(pm_treatment)
@@ -382,9 +420,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=3,
             step_name="Nourishing Night Moisturizer (Ceramides + Glycerin)",
             category="Moisturizer",
+            identified_observation="Overnight barrier lipid & moisture retention support",
             what_it_does="Replenishes barrier lipids overnight when transepidermal water loss naturally peaks.",
             why_recommended="Reinforces skin resilience and supports calmer morning texture.",
+            product_characteristics="Barrier cream or lotion with Ceramides, Glycerin, and Squalane",
             how_to_use="Warm a small amount between fingertips and press gently over entire face and jawline.",
+            frequency_of_use="Every evening",
             precautions="Avoid fragranced essential oils if your profile notes product reactions.",
         )
     )
@@ -393,9 +434,12 @@ def build_skin_routines_and_30_day_plan(
             step_number=4,
             step_name="Optional Additional Care: Under-Eye Cushion & Recovery Nights",
             category="Optional Additional Care",
+            identified_observation="Delicate orbital skin preservation & scheduled active-free barrier recovery",
             what_it_does="Protects thinner under-eye tissue and gives the barrier rest nights without actives.",
             why_recommended="Alternating active nights with pure moisturizer-only rest nights prevents irritation.",
+            product_characteristics="Rich peptide/ceramide barrier balm for recovery nights only",
             how_to_use="On recovery nights, stop after Step 3 moisturizer and pat an extra drop gently along the orbital bone.",
+            frequency_of_use="3-4 non-treatment recovery nights per week",
             precautions="Keep strong treatments away from eyelid skin and corners of the mouth/nose.",
         )
     )

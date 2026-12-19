@@ -1,0 +1,1957 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
+import { AlbaModal } from "@/components/AlbaModal";
+import { ConsultSection } from "@/components/ConsultSection";
+import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
+import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
+import { SUBSCRIPTION_PLANS, type AlbaDialogState } from "@/data/alba";
+import type {
+  DashboardAnalysisItem,
+  DashboardPayload,
+} from "@/lib/dashboardData";
+import type { StoredAnalysis } from "@/lib/serverStore";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+
+export type DashboardSectionId =
+  | "overview"
+  | "skin-analysis"
+  | "hair-analysis"
+  | "history"
+  | "reports"
+  | "payments"
+  | "profile"
+  | "settings"
+  | "support";
+
+const VALID_SECTIONS = new Set<DashboardSectionId>([
+  "overview",
+  "skin-analysis",
+  "hair-analysis",
+  "history",
+  "reports",
+  "payments",
+  "profile",
+  "settings",
+  "support",
+]);
+
+export function sanitizeDashboardSection(raw?: string | null): DashboardSectionId {
+  if (raw && VALID_SECTIONS.has(raw as DashboardSectionId)) {
+    return raw as DashboardSectionId;
+  }
+  return "overview";
+}
+
+interface NavItem {
+  id: DashboardSectionId;
+  label: string;
+  shortLabel: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { id: "overview", label: "Dashboard Overview", shortLabel: "Overview" },
+  { id: "skin-analysis", label: "AI Skin Analysis", shortLabel: "Skin AI" },
+  { id: "hair-analysis", label: "AI Hair Analysis", shortLabel: "Hair AI" },
+  { id: "history", label: "My Analysis History", shortLabel: "History" },
+  { id: "reports", label: "My PDF Reports", shortLabel: "Reports" },
+  { id: "payments", label: "Payments & Plans", shortLabel: "Plans" },
+  { id: "profile", label: "My Profile", shortLabel: "Profile" },
+  { id: "settings", label: "Settings", shortLabel: "Settings" },
+  { id: "support", label: "Help & Support", shortLabel: "Support" },
+];
+
+const PROFILE_GOAL_OPTIONS = [
+  "Overall skin & hair care",
+  "Acne / breakouts",
+  "Pigmentation / dark spots",
+  "Dryness / barrier sensitivity",
+  "Oily skin / pore balance",
+  "Hair fall / thinning",
+  "Dandruff / scalp comfort",
+] as const;
+
+const PROFILE_SKIN_OPTIONS = [
+  "Balanced",
+  "Dry",
+  "Oily",
+  "Combination",
+  "Sensitive",
+  "Not sure",
+] as const;
+
+const PROFILE_HAIR_OPTIONS = [
+  "Balanced scalp",
+  "Dry or flaky scalp",
+  "Oily scalp",
+  "Thinning / low density",
+  "Textured / curly strands",
+  "Not sure",
+] as const;
+
+const PROFILE_SENSITIVITY_OPTIONS = ["Low", "Moderate", "High / Reactive"] as const;
+
+const PROFILE_ROUTINE_OPTIONS = [
+  "None",
+  "Minimal (cleanser + moisturizer)",
+  "Moderate (includes sunscreen)",
+  "Active treatments (acids / retinoids)",
+] as const;
+
+function NavIcon({ id, active }: { id: DashboardSectionId; active: boolean }) {
+  const cls = `h-4 w-4 shrink-0 transition-colors ${
+    active ? "text-[#0F3D2E]" : "text-[#6B655D]"
+  }`;
+  const common = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.6",
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+    className: cls,
+  };
+
+  switch (id) {
+    case "overview":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
+          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
+          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
+        </svg>
+      );
+    case "skin-analysis":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="11" r="5.5" />
+          <path d="M5 20a7 7 0 0114 0" />
+          <path d="M17.5 4.5l1.5 1.5" />
+        </svg>
+      );
+    case "hair-analysis":
+      return (
+        <svg {...common}>
+          <path d="M7 4c2.5 3.5 2.5 6.5 0 10s-2.5 4.5 0 6" />
+          <path d="M12 4c2.5 3.5 2.5 6.5 0 10s-2.5 4.5 0 6" />
+          <path d="M17 4c2.5 3.5 2.5 6.5 0 10s-2.5 4.5 0 6" />
+        </svg>
+      );
+    case "history":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 2" />
+        </svg>
+      );
+    case "reports":
+      return (
+        <svg {...common}>
+          <path d="M14 3.5H7.5A2 2 0 005.5 5.5v13a2 2 0 002 2h9a2 2 0 002-2V8L14 3.5z" />
+          <path d="M14 3.5V8h4.5" />
+          <path d="M9 13h6M9 16.5h4" />
+        </svg>
+      );
+    case "payments":
+      return (
+        <svg {...common}>
+          <rect x="3" y="5.5" width="18" height="13" rx="2" />
+          <path d="M3 10h18" />
+          <path d="M7 14.5h4" />
+        </svg>
+      );
+    case "profile":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8.5" r="3.5" />
+          <path d="M5 19.5a7 7 0 0114 0" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.6 1.6 0 00.3 1.7l.1.1a2 2 0 01-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.7-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.7.3l-.1.1a2 2 0 01-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.7 1.6 1.6 0 00-1.5-1H3a2 2 0 010-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.7l-.1-.1a2 2 0 012.8-2.8l.1.1a1.6 1.6 0 001.7.3H9a1.6 1.6 0 001-1.5V3a2 2 0 014 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.7-.3l.1-.1a2 2 0 012.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.7V9a1.6 1.6 0 001.5 1H21a2 2 0 010 4h-.1a1.6 1.6 0 00-1.5 1z" />
+        </svg>
+      );
+    case "support":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M9.6 9.5a2.6 2.6 0 014.9.8c0 1.7-2.5 2.2-2.5 3.7" />
+          <circle cx="12" cy="17.2" r="0.6" fill="currentColor" />
+        </svg>
+      );
+  }
+}
+
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+interface UserDashboardShellProps {
+  initialData: DashboardPayload;
+  initialSection?: DashboardSectionId;
+}
+
+export function UserDashboardShell({
+  initialData,
+  initialSection = "overview",
+}: UserDashboardShellProps) {
+  const router = useRouter();
+  const [dashboard, setDashboard] = useState<DashboardPayload>(initialData);
+  const [activeSection, setActiveSection] =
+    useState<DashboardSectionId>(initialSection);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const [globalError, setGlobalError] = useState("");
+  const [historyFilter, setHistoryFilter] = useState<"all" | "skin" | "hair">(
+    "all"
+  );
+  const [selectedItem, setSelectedItem] = useState<DashboardAnalysisItem | null>(
+    null
+  );
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const [pdfActionMessage, setPdfActionMessage] = useState("");
+  const [pdfActionError, setPdfActionError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Plan & consultancy dialog
+  const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
+  const [showConsultancyFlow, setShowConsultancyFlow] = useState(false);
+
+  // Profile form state
+  const [primaryGoal, setPrimaryGoal] = useState(
+    initialData.user.concerns?.primaryGoal || PROFILE_GOAL_OPTIONS[0]
+  );
+  const [skinType, setSkinType] = useState(
+    initialData.user.concerns?.skinType || PROFILE_SKIN_OPTIONS[0]
+  );
+  const [hairType, setHairType] = useState(
+    initialData.user.concerns?.hairType || PROFILE_HAIR_OPTIONS[0]
+  );
+  const [sensitivity, setSensitivity] = useState(
+    initialData.user.concerns?.sensitivity || PROFILE_SENSITIVITY_OPTIONS[1]
+  );
+  const [currentRoutine, setCurrentRoutine] = useState(
+    initialData.user.concerns?.currentRoutine || PROFILE_ROUTINE_OPTIONS[1]
+  );
+  const [notes, setNotes] = useState(initialData.user.concerns?.notes || "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
+  const [profileError, setProfileError] = useState("");
+
+  const user = dashboard.user;
+  const stats = dashboard.stats;
+  const hasUnlimited = Boolean(
+    user.unlimitedAccess || user.isFounder || user.isCeo
+  );
+
+  const membershipLabel = user.isFounder
+    ? "Founder Access"
+    : user.isCeo
+      ? "CEO Premium Access"
+      : user.plan === "starter"
+        ? "Starter Plan"
+        : user.plan === "progress"
+          ? "Progress Plan"
+          : user.plan === "premium"
+            ? "Premium Plan"
+            : "Free Plan";
+
+  const storedAnalyses: StoredAnalysis[] = useMemo(
+    () =>
+      dashboard.history
+        .map((item) => item.storedAnalysis)
+        .filter((item): item is StoredAnalysis => item !== null),
+    [dashboard.history]
+  );
+
+  const latestAnalysis = dashboard.history[0] ?? null;
+
+  const filteredHistory = useMemo(() => {
+    if (historyFilter === "all") return dashboard.history;
+    return dashboard.history.filter((item) => item.domain === historyFilter);
+  }, [dashboard.history, historyFilter]);
+
+  const navigateToSection = useCallback((section: DashboardSectionId) => {
+    setActiveSection(section);
+    setMobileMenuOpen(false);
+    setPdfActionError("");
+    setPdfActionMessage("");
+    if (typeof window !== "undefined") {
+      const nextUrl =
+        section === "overview" ? "/dashboard" : `/dashboard?tab=${section}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, []);
+
+  const refreshDashboard = useCallback(async () => {
+    setRefreshing(true);
+    setGlobalError("");
+    try {
+      const res = await fetch("/api/dashboard", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        router.push("/signin?next=%2Fdashboard");
+        return;
+      }
+      if (!res.ok) {
+        setGlobalError("Unable to refresh your dashboard data right now.");
+        return;
+      }
+      const nextData = (await res.json()) as DashboardPayload;
+      setDashboard(nextData);
+    } catch {
+      setGlobalError("Network error while loading dashboard records.");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [router]);
+
+  const handleDownloadPdf = async (reportId: string) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(reportId);
+    setPdfActionError("");
+    setPdfActionMessage("");
+
+    try {
+      const res = await fetch(`/api/analysis/${encodeURIComponent(reportId)}/pdf`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const errPayload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          detail?: string;
+        };
+        setPdfActionError(
+          errPayload.error ||
+            errPayload.detail ||
+            "Unable to download this PDF report."
+        );
+        return;
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") || "";
+      const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
+      const filename =
+        filenameMatch?.[1] ||
+        `skinbeauty-assessment-report-${reportId.slice(0, 8)}.pdf`;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      setPdfActionMessage("Official PDF report downloaded.");
+    } catch {
+      setPdfActionError(
+        "Network error while fetching your PDF report. Please try again."
+      );
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
+
+  const handleInspectItem = async (item: DashboardAnalysisItem) => {
+    if (item.recommendations.length > 0 || item.markers.length > 0 || item.source === "nextjs") {
+      setSelectedItem(item);
+      return;
+    }
+
+    setDetailLoadingId(item.id);
+    setGlobalError("");
+    try {
+      const res = await fetch(`/api/analysis/${encodeURIComponent(item.id)}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setSelectedItem(item);
+        return;
+      }
+      const detail = (await res.json()) as {
+        summary?: string;
+        result?: {
+          summary?: string;
+          detected_concerns?: string[];
+          markers?: { index: string; label: string; value: string }[];
+          recommendations?: string[];
+          suggested_routine?: { phase: string; steps: string[] }[];
+          advancedReport?: Record<string, unknown> | null;
+        };
+      };
+      setSelectedItem({
+        ...item,
+        summary: detail.result?.summary || detail.summary || item.summary,
+        detectedConcerns:
+          detail.result?.detected_concerns ?? item.detectedConcerns,
+        markers: detail.result?.markers ?? item.markers,
+        recommendations:
+          detail.result?.recommendations ?? item.recommendations,
+        suggestedRoutine:
+          detail.result?.suggested_routine ?? item.suggestedRoutine,
+        advancedReport: detail.result?.advancedReport ?? item.advancedReport,
+      });
+    } catch {
+      setSelectedItem(item);
+    } finally {
+      setDetailLoadingId(null);
+    }
+  };
+
+  const handleDeleteAnalysis = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    setGlobalError("");
+    try {
+      const res = await fetch(`/api/analysis/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setGlobalError(err.error || "Could not delete the selected analysis.");
+        return;
+      }
+      if (selectedItem?.id === id) {
+        setSelectedItem(null);
+      }
+      await refreshDashboard();
+    } catch {
+      setGlobalError("Network error while deleting this analysis record.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleSaveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingProfile) return;
+    setSavingProfile(true);
+    setProfileNotice("");
+    setProfileError("");
+
+    try {
+      const res = await fetch("/api/auth/concerns", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryGoal,
+          skinType,
+          hairType,
+          sensitivity,
+          currentRoutine,
+          notes,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: DashboardPayload["user"];
+      };
+      if (!res.ok) {
+        setProfileError(data.error || "Unable to save your profile updates.");
+        return;
+      }
+      if (data.user) {
+        setDashboard((prev) => ({ ...prev, user: data.user! }));
+      }
+      setProfileNotice("Your Skin & Hair profile has been saved.");
+    } catch {
+      setProfileError("Network error while updating your profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      if (getSupabaseConfig().configured) {
+        const supabase = createClient();
+        await supabase?.auth.signOut();
+      }
+      await fetch("/api/auth/signout", { method: "POST" });
+    } finally {
+      router.push("/signin");
+      router.refresh();
+    }
+  };
+
+  const currentNavMeta =
+    NAV_ITEMS.find((n) => n.id === activeSection) ?? NAV_ITEMS[0];
+
+  const renderSidebarLinks = (mobile = false) => (
+    <nav aria-label="Dashboard Navigation" className="flex flex-col gap-1">
+      {NAV_ITEMS.map((item) => {
+        const active = activeSection === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={() => navigateToSection(item.id)}
+            className={`cursor-pointer w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-body text-[14px] transition-all border ${
+              active
+                ? "bg-[#EAF2EE] text-[#0F3D2E] border-[#B8D0C3] font-medium shadow-[0_1px_2px_rgba(15,61,46,0.06)]"
+                : "bg-transparent text-[#4D4840] border-transparent hover:bg-[#F3EFE6] hover:text-[#27211C]"
+            } ${mobile ? "py-3" : ""}`}
+          >
+            <NavIcon id={item.id} active={active} />
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F2] text-[#27211C] flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-[272px] lg:shrink-0 border-r border-[#E4DFD4] bg-[#FFFFFF]/90 px-4 py-6 justify-between sticky top-0 h-screen overflow-y-auto">
+        <div className="flex flex-col gap-6">
+          <div className="px-2 flex items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0F3D2E] rounded"
+            >
+              <Image
+                src="/images/skinbeauty-logo.png"
+                alt="Skinbeauty4u"
+                width={32}
+                height={32}
+                className="h-8 w-8 object-contain"
+              />
+              <div className="flex flex-col">
+                <span className="font-display text-[18px] leading-tight text-[#27211C] tracking-[0.04em]">
+                  SKINBEAUTY
+                </span>
+                <span className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
+                  Member Studio
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-body text-[13.5px] font-medium text-[#27211C] truncate">
+                {user.name}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2 py-0.5 font-label text-[9.5px] uppercase tracking-[0.08em] text-[#0F3D2E] shrink-0">
+                {membershipLabel}
+              </span>
+            </div>
+            <p className="font-label text-[11px] text-[#6B655D] truncate">
+              {user.email}
+            </p>
+            <div className="pt-1.5 mt-1 border-t border-[#E4DFD4] flex items-center justify-between font-label text-[11px] text-[#4D4840]">
+              <span>Available Credits</span>
+              <span className="font-medium text-[#0F3D2E]">
+                {hasUnlimited
+                  ? "Unlimited"
+                  : `${stats.totalAvailableCredits ?? 0} total`}
+              </span>
+            </div>
+          </div>
+
+          {renderSidebarLinks(false)}
+        </div>
+
+        <div className="pt-5 mt-6 border-t border-[#E4DFD4] flex flex-col gap-2">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13px] text-[#4D4840] hover:bg-[#F1ECE0] hover:text-[#27211C] transition-colors"
+          >
+            Back to Public Website
+          </Link>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="cursor-pointer inline-flex items-center justify-center rounded-xl border border-[#D8C5B8] bg-[#FFFFFF] px-3.5 py-2.5 font-body text-[13px] text-[#7D2B2B] hover:bg-[#FDF3F2] transition-colors disabled:opacity-60"
+          >
+            {signingOut ? "Signing Out..." : "Sign Out"}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Top Bar & Slide-over Drawer */}
+      <div className="lg:hidden sticky top-0 z-40 border-b border-[#E4DFD4] bg-[#FAF8F2]/95 backdrop-blur-md">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link href="/" className="shrink-0">
+              <Image
+                src="/images/skinbeauty-logo.png"
+                alt="Skinbeauty4u"
+                width={28}
+                height={28}
+                className="h-7 w-7 object-contain"
+              />
+            </Link>
+            <div className="min-w-0">
+              <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E] truncate">
+                {membershipLabel}
+              </p>
+              <p className="font-display text-[17px] leading-tight text-[#27211C] truncate">
+                {currentNavMeta.label}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle dashboard navigation"
+            className="cursor-pointer rounded-full border border-[#C9C2B6] bg-[#FFFFFF] px-3.5 py-1.5 font-body text-[12.5px] font-medium text-[#27211C] shrink-0"
+          >
+            {mobileMenuOpen ? "Close" : "Menu"}
+          </button>
+        </div>
+
+        {/* Mobile Quick Horizontal Tab Strip */}
+        <div className="px-3 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {NAV_ITEMS.map((item) => {
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateToSection(item.id)}
+                className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 font-body text-[12px] border transition-colors ${
+                  active
+                    ? "bg-[#0F3D2E] text-[#FAF8F2] border-[#0F3D2E]"
+                    : "bg-[#FFFFFF] text-[#4D4840] border-[#E4DFD4]"
+                }`}
+              >
+                {item.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="border-t border-[#E4DFD4] bg-[#FFFFFF] px-4 py-4 flex flex-col gap-4 max-h-[75vh] overflow-y-auto shadow-lg">
+            <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-body text-[13.5px] font-medium text-[#27211C] truncate">
+                  {user.name}
+                </p>
+                <p className="font-label text-[11px] text-[#6B655D] truncate">
+                  {user.email}
+                </p>
+              </div>
+              <span className="font-label text-[11px] text-[#0F3D2E] font-medium shrink-0">
+                {hasUnlimited
+                  ? "Unlimited"
+                  : `${stats.totalAvailableCredits ?? 0} credits`}
+              </span>
+            </div>
+
+            {renderSidebarLinks(true)}
+
+            <div className="pt-2 border-t border-[#E4DFD4] flex items-center gap-2.5">
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 text-center rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] px-3 py-2.5 font-body text-[13px] text-[#27211C]"
+              >
+                Public Homepage
+              </Link>
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="cursor-pointer flex-1 rounded-xl border border-[#D8C5B8] bg-[#FFFFFF] px-3 py-2.5 font-body text-[13px] text-[#7D2B2B]"
+              >
+                {signingOut ? "Signing Out..." : "Sign Out"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Content Area */}
+      <main className="flex-1 min-w-0">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10 flex flex-col gap-6">
+          {/* Top Contextual Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[#E4DFD4]">
+            <div>
+              <p className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
+                Skinbeauty4u · Personal Care Dashboard
+              </p>
+              <h1 className="font-display text-[28px] sm:text-[34px] leading-tight text-[#27211C] mt-0.5">
+                {currentNavMeta.label}
+              </h1>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void refreshDashboard()}
+                disabled={refreshing}
+                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2 font-body text-[12.5px] text-[#4D4840] hover:border-[#0F3D2E] hover:text-[#0F3D2E] transition-colors disabled:opacity-60"
+              >
+                {refreshing ? "Refreshing..." : "Refresh Data"}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection("skin-analysis")}
+                className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-4 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] transition-colors"
+              >
+                New Skin Scan
+              </button>
+            </div>
+          </div>
+
+          {globalError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#C67B7B] bg-[#FBF2F2] px-4 py-3 font-body text-[13.5px] text-[#8E2A2A]"
+            >
+              {globalError}
+            </div>
+          )}
+
+          {pdfActionError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#C67B7B] bg-[#FBF2F2] px-4 py-3 font-body text-[13.5px] text-[#8E2A2A]"
+            >
+              {pdfActionError}
+            </div>
+          )}
+
+          {pdfActionMessage && (
+            <div
+              aria-live="polite"
+              className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E]"
+            >
+              {pdfActionMessage}
+            </div>
+          )}
+
+          {/* 1. DASHBOARD OVERVIEW */}
+          {activeSection === "overview" && (
+            <div className="flex flex-col gap-6">
+              {/* Personalized Welcome Banner */}
+              <section className="rounded-2xl border border-[#D9E2DC] bg-gradient-to-br from-[#FFFFFF] via-[#FAF8F2] to-[#EEF4F1] p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-[0_10px_28px_-18px_rgba(15,61,46,0.18)]">
+                <div className="flex flex-col gap-2 max-w-[60ch]">
+                  <span className="inline-flex self-start items-center rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3 py-1 font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    {membershipLabel}
+                  </span>
+                  <h2 className="font-display text-[26px] sm:text-[30px] leading-tight text-[#27211C]">
+                    Welcome back, {user.name}
+                  </h2>
+                  <p className="font-body text-[14.5px] text-[#5D584F] leading-relaxed">
+                    Your private beauty-tech workspace tracks completed AI skin and hair assessments, downloadable PDF consultancy reports, and personalized care preferences.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("skin-analysis")}
+                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#174F3D] transition-colors"
+                  >
+                    Start Skin Analysis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("hair-analysis")}
+                    className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FFFFFF] text-[#27211C] px-5 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#F5EFE4] transition-colors"
+                  >
+                    Start Hair Analysis
+                  </button>
+                </div>
+              </section>
+
+              {/* Real Statistics Row */}
+              <section
+                aria-label="Account Analysis Summary"
+                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+              >
+                <div className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-5 flex flex-col gap-1.5">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#6B655D]">
+                    Completed Skin Analyses
+                  </span>
+                  <span className="font-display text-[32px] text-[#27211C]">
+                    {stats.totalSkinAnalyses}
+                  </span>
+                  <span className="font-body text-[12.5px] text-[#6B655D]">
+                    Recorded in your account
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-5 flex flex-col gap-1.5">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#6B655D]">
+                    Completed Hair Analyses
+                  </span>
+                  <span className="font-display text-[32px] text-[#27211C]">
+                    {stats.totalHairAnalyses}
+                  </span>
+                  <span className="font-body text-[12.5px] text-[#6B655D]">
+                    Recorded in your account
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-[#D9E2DC] bg-[#FFFFFF] p-5 flex flex-col gap-1.5">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Basic Credits Left
+                  </span>
+                  <span className="font-display text-[32px] text-[#0F3D2E]">
+                    {hasUnlimited
+                      ? "Unlimited"
+                      : user.plan === "free"
+                        ? `${user.basicCredits}/2`
+                        : user.basicCredits}
+                  </span>
+                  <span className="font-body text-[12.5px] text-[#6B655D]">
+                    {hasUnlimited ? "Complimentary access" : "For Basic AI Skin/Hair"}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-[#D9E2DC] bg-[#FFFFFF] p-5 flex flex-col gap-1.5">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Advanced Credits Left
+                  </span>
+                  <span className="font-display text-[32px] text-[#0F3D2E]">
+                    {hasUnlimited
+                      ? "Unlimited"
+                      : user.plan === "free"
+                        ? `${user.advancedCredits}/2`
+                        : user.advancedCredits}
+                  </span>
+                  <span className="font-body text-[12.5px] text-[#6B655D]">
+                    {hasUnlimited
+                      ? "Full PDF report privilege"
+                      : "Includes PDF report download"}
+                  </span>
+                </div>
+              </section>
+
+              {/* Latest Assessment Summary + Recent Reports */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <section className="lg:col-span-7 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                        Latest Assessment Summary
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C]">
+                        {latestAnalysis
+                          ? latestAnalysis.title
+                          : "No Completed Assessments Yet"}
+                      </h3>
+                    </div>
+                    {latestAnalysis && (
+                      <span className="rounded-full bg-[#FAF8F2] border border-[#E4DFD4] px-3 py-1 font-label text-[10.5px] text-[#5D584F]">
+                        {formatShortDate(latestAnalysis.createdAt)}
+                      </span>
+                    )}
+                  </div>
+
+                  {latestAnalysis ? (
+                    <div className="flex flex-col gap-4">
+                      <p className="font-body text-[14.5px] leading-relaxed text-[#4D4840]">
+                        {latestAnalysis.summary ||
+                          "Assessment completed and saved to your private account."}
+                      </p>
+
+                      {latestAnalysis.overallScore !== null && (
+                        <div className="inline-flex self-start items-center gap-3 rounded-xl bg-[#EAF2EE] border border-[#B8D0C3] px-4 py-2.5">
+                          <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                            {latestAnalysis.domain === "hair"
+                              ? "Visible Hair Score"
+                              : "Skin Index"}
+                          </span>
+                          <span className="font-display text-[22px] text-[#0F3D2E]">
+                            {latestAnalysis.overallScore}/100
+                          </span>
+                        </div>
+                      )}
+
+                      {latestAnalysis.detectedConcerns.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {latestAnalysis.detectedConcerns.slice(0, 5).map((c) => (
+                            <span
+                              key={c}
+                              className="rounded-full border border-[#E4DFD4] bg-[#FAF8F2] px-3 py-1 font-body text-[12px] text-[#4D4840]"
+                            >
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleInspectItem(latestAnalysis)}
+                          className="cursor-pointer rounded-full border border-[#27211C] bg-[#FFFFFF] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:bg-[#FAF8F2]"
+                        >
+                          Inspect Full Details
+                        </button>
+                        {latestAnalysis.hasPdfAccess && (
+                          <button
+                            type="button"
+                            disabled={downloadingPdfId === latestAnalysis.id}
+                            onClick={() => void handleDownloadPdf(latestAnalysis.id)}
+                            className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                          >
+                            {downloadingPdfId === latestAnalysis.id
+                              ? "Preparing PDF..."
+                              : "Download Official PDF Report"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-[#FAF8F2] p-6 flex flex-col gap-3 items-start">
+                      <p className="font-body text-[14px] text-[#5D584F]">
+                        You have not completed an AI skin or hair analysis yet. Upload a clear natural-light photo to generate your personalized observations and PDF report.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigateToSection("skin-analysis")}
+                        className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium"
+                      >
+                        Run Your First Skin Analysis
+                      </button>
+                    </div>
+                  )}
+                </section>
+
+                {/* Recent Activity & Downloadable Reports */}
+                <section className="lg:col-span-5 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                        Recent Activity &amp; Reports
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C]">
+                        Recent Assessments
+                      </h3>
+                    </div>
+                    {dashboard.history.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => navigateToSection("history")}
+                        className="cursor-pointer font-body text-[12.5px] font-medium text-[#0F3D2E] hover:underline"
+                      >
+                        View All
+                      </button>
+                    )}
+                  </div>
+
+                  {dashboard.history.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-[#FAF8F2] p-5">
+                      <p className="font-body text-[13.5px] text-[#5D584F]">
+                        Your recent AI analyses and downloadable PDF consultancy reports will appear here as soon as you complete a scan.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="flex flex-col gap-3">
+                      {dashboard.history.slice(0, 4).map((entry) => (
+                        <li
+                          key={entry.id}
+                          className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3.5 flex flex-col gap-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                              {entry.domain === "hair" ? "Hair AI" : "Skin AI"} ·{" "}
+                              {entry.tier}
+                            </span>
+                            <span className="font-label text-[10.5px] text-[#6B655D]">
+                              {formatShortDate(entry.createdAt)}
+                            </span>
+                          </div>
+                          <p className="font-body text-[13px] text-[#27211C] line-clamp-2">
+                            {entry.summary || entry.title}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleInspectItem(entry)}
+                              className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3 py-1 font-body text-[11.5px] text-[#27211C] hover:border-[#0F3D2E]"
+                            >
+                              View
+                            </button>
+                            {entry.hasPdfAccess && (
+                              <button
+                                type="button"
+                                disabled={downloadingPdfId === entry.id}
+                                onClick={() => void handleDownloadPdf(entry.id)}
+                                className="cursor-pointer rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3 py-1 font-body text-[11.5px] font-medium text-[#0F3D2E] hover:bg-[#DCE9E2] disabled:opacity-60"
+                              >
+                                {downloadingPdfId === entry.id
+                                  ? "Downloading..."
+                                  : "PDF Report"}
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            </div>
+          )}
+
+          {/* 2 & 3. EMBEDDED AI SKIN & HAIR ANALYSIS */}
+          {(activeSection === "skin-analysis" ||
+            activeSection === "hair-analysis") && (
+            <div className="rounded-2xl border border-[#E4DFD4] bg-[#FAF8F2] p-4 sm:p-6">
+              <AiAnalysisDashboard
+                key={activeSection === "hair-analysis" ? "hair" : "skin"}
+                initialUser={user}
+                initialAnalyses={storedAnalyses}
+                initialFocus={
+                  activeSection === "hair-analysis" ? "hair" : "skin"
+                }
+                embedded
+                onModeChange={(mode) =>
+                  navigateToSection(
+                    mode === "hair" ? "hair-analysis" : "skin-analysis"
+                  )
+                }
+                onAnalysisCompleted={() => {
+                  void refreshDashboard();
+                }}
+                onBackToOverview={() => navigateToSection("overview")}
+              />
+            </div>
+          )}
+
+          {/* 4. MY ANALYSIS HISTORY */}
+          {activeSection === "history" && (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center rounded-full border border-[#E4DFD4] bg-[#FFFFFF] p-1 gap-1">
+                  {(
+                    [
+                      { id: "all", label: `All (${dashboard.history.length})` },
+                      {
+                        id: "skin",
+                        label: `Skin (${stats.totalSkinAnalyses})`,
+                      },
+                      {
+                        id: "hair",
+                        label: `Hair (${stats.totalHairAnalyses})`,
+                      },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setHistoryFilter(tab.id)}
+                      className={`cursor-pointer rounded-full px-4 py-1.5 font-body text-[13px] transition-colors ${
+                        historyFilter === tab.id
+                          ? "bg-[#0F3D2E] text-[#FAF8F2]"
+                          : "text-[#5D584F] hover:text-[#27211C]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredHistory.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#D7D1C5] bg-[#FFFFFF] p-8 text-center flex flex-col items-center gap-3">
+                  <p className="font-display text-[22px] text-[#27211C]">
+                    No analysis records found
+                  </p>
+                  <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
+                    Completed AI Skin and Hair assessments are stored securely under your account so you can review observations and track changes over time.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection("skin-analysis")}
+                      className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium"
+                    >
+                      Start Skin Analysis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection("hair-analysis")}
+                      className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FFFFFF] px-5 py-2.5 font-body text-[13px] font-medium text-[#27211C]"
+                    >
+                      Start Hair Analysis
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredHistory.map((item) => (
+                    <article
+                      key={item.id}
+                      className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                            {item.domain === "hair" ? "Hair AI" : "Skin AI"} ·{" "}
+                            {item.tier}
+                          </span>
+                          <span className="font-label text-[11px] text-[#6B655D]">
+                            {formatDateTime(item.createdAt)}
+                          </span>
+                        </div>
+
+                        <h3 className="font-display text-[20px] text-[#27211C]">
+                          {item.title}
+                        </h3>
+                        <p className="font-body text-[13.5px] leading-relaxed text-[#4D4840] line-clamp-3">
+                          {item.summary || "Assessment saved to your account."}
+                        </p>
+
+                        {item.detectedConcerns.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {item.detectedConcerns.slice(0, 4).map((c) => (
+                              <span
+                                key={c}
+                                className="rounded-full bg-[#FAF8F2] border border-[#E4DFD4] px-2.5 py-0.5 font-body text-[11.5px] text-[#5D584F]"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={detailLoadingId === item.id}
+                            onClick={() => void handleInspectItem(item)}
+                            className="cursor-pointer rounded-full border border-[#27211C] bg-[#FFFFFF] px-3.5 py-1.5 font-body text-[12.5px] font-medium text-[#27211C] hover:bg-[#FAF8F2]"
+                          >
+                            {detailLoadingId === item.id
+                              ? "Loading..."
+                              : "View Report"}
+                          </button>
+                          {item.hasPdfAccess && (
+                            <button
+                              type="button"
+                              disabled={downloadingPdfId === item.id}
+                              onClick={() => void handleDownloadPdf(item.id)}
+                              className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-3.5 py-1.5 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                            >
+                              {downloadingPdfId === item.id
+                                ? "Preparing PDF..."
+                                : "Download PDF"}
+                            </button>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={deletingId === item.id}
+                          onClick={() => void handleDeleteAnalysis(item.id)}
+                          className="cursor-pointer rounded-full border border-[#E5C9C9] px-3 py-1.5 font-body text-[12px] text-[#8E2A2A] hover:bg-[#FBF2F2] disabled:opacity-60"
+                        >
+                          {deletingId === item.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 5. MY PDF REPORTS */}
+          {activeSection === "reports" && (
+            <div className="flex flex-col gap-5">
+              <div className="rounded-2xl border border-[#D9E2DC] bg-[#EAF2EE]/70 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Official Digitally Issued Reports
+                  </p>
+                  <p className="font-body text-[14px] text-[#27211C] mt-1">
+                    Download your verified Advanced AI Assessment PDF reports directly from secure storage.
+                  </p>
+                </div>
+                <span className="font-label text-[11px] uppercase tracking-[0.08em] text-[#0F3D2E] shrink-0">
+                  {dashboard.history.filter((i) => i.hasPdfAccess).length} Ready
+                </span>
+              </div>
+
+              {dashboard.history.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#D7D1C5] bg-[#FFFFFF] p-8 text-center flex flex-col items-center gap-3">
+                  <p className="font-display text-[22px] text-[#27211C]">
+                    No PDF reports available yet
+                  </p>
+                  <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
+                    Complete an Advanced AI Skin or Hair Analysis to generate an official Skinbeauty4u PDF consultancy report with verification ID.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("skin-analysis")}
+                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium"
+                  >
+                    Generate Your First Report
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {dashboard.history.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div className="flex flex-col gap-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                            Report #{item.id.slice(0, 8).toUpperCase()}
+                          </span>
+                          <span className="text-[#D7D1C5]">·</span>
+                          <span className="font-label text-[11px] text-[#6B655D]">
+                            {formatDateTime(item.createdAt)}
+                          </span>
+                          <span className="rounded-full bg-[#FAF8F2] border border-[#E4DFD4] px-2.5 py-0.5 font-label text-[10px] uppercase text-[#5D584F]">
+                            {item.tier}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-[20px] text-[#27211C]">
+                          {item.title}
+                        </h3>
+                        <p className="font-body text-[13px] text-[#5D584F] line-clamp-2">
+                          {item.summary}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleInspectItem(item)}
+                          className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FAF8F2] px-4 py-2 font-body text-[12.5px] text-[#27211C] hover:border-[#0F3D2E]"
+                        >
+                          Preview &amp; Verify
+                        </button>
+                        {item.hasPdfAccess ? (
+                          <button
+                            type="button"
+                            disabled={downloadingPdfId === item.id}
+                            onClick={() => void handleDownloadPdf(item.id)}
+                            className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                          >
+                            {downloadingPdfId === item.id
+                              ? "Preparing PDF..."
+                              : "Download Official PDF Report"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigateToSection("payments")}
+                            className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FFFFFF] px-4 py-2 font-body text-[12.5px] text-[#7A6448]"
+                          >
+                            Requires Advanced Plan / Credit
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 6. PAYMENTS & PLANS */}
+          {activeSection === "payments" && (
+            <div className="flex flex-col gap-6">
+              {/* Current Account Membership & Credits */}
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 rounded-2xl border border-[#D9E2DC] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                        Active Account Plan
+                      </span>
+                      <h2 className="font-display text-[28px] text-[#27211C]">
+                        {membershipLabel}
+                      </h2>
+                    </div>
+                    <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3.5 py-1 font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                      Active
+                    </span>
+                  </div>
+
+                  <p className="font-body text-[14px] text-[#5D584F]">
+                    {hasUnlimited
+                      ? "Your account holds full complimentary unlimited access to all Basic & Advanced Skin and Hair AI analyses and official PDF reports without credit deductions."
+                      : "Free accounts include 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) with separate counters verified securely on the backend."}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
+                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                        Basic AI Credits
+                      </span>
+                      <p className="font-display text-[24px] text-[#27211C] mt-0.5">
+                        {hasUnlimited
+                          ? "Unlimited"
+                          : user.plan === "free"
+                            ? `${user.basicCredits}/2`
+                            : user.basicCredits}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
+                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                        Advanced AI Credits
+                      </span>
+                      <p className="font-display text-[24px] text-[#27211C] mt-0.5">
+                        {hasUnlimited
+                          ? "Unlimited"
+                          : user.plan === "free"
+                            ? `${user.advancedCredits}/2`
+                            : user.advancedCredits}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ₹129 One-Time Consultancy Card */}
+                <div className="lg:col-span-5 rounded-2xl border border-[#C5A477]/70 bg-gradient-to-br from-[#FAF8F2] to-[#F3EBE0] p-6 flex flex-col justify-between gap-4">
+                  <div className="flex flex-col gap-2">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                      Personal Consultancy
+                    </span>
+                    <h3 className="font-display text-[24px] text-[#27211C]">
+                      {dashboard.consultancyOffer.title}
+                    </h3>
+                    <p className="font-body text-[13.5px] text-[#5D584F] leading-relaxed">
+                      {dashboard.consultancyOffer.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#DFD2C0]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+                        One-Time Fee
+                      </span>
+                      <p className="font-display text-[24px] text-[#27211C]">
+                        {hasUnlimited
+                          ? "Complimentary"
+                          : `₹${dashboard.consultancyOffer.priceInr}`}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowConsultancyFlow((prev) => !prev)}
+                      className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium hover:bg-[#3A352E] transition-colors"
+                    >
+                      {showConsultancyFlow
+                        ? "Hide Request Form"
+                        : hasUnlimited
+                          ? "Request Report"
+                          : "Book Consultancy — ₹129"}
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {showConsultancyFlow && (
+                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] overflow-hidden">
+                  <ConsultSection />
+                </section>
+              )}
+
+              {/* Existing Plans Overview */}
+              {!hasUnlimited && (
+                <section className="flex flex-col gap-3">
+                  <h3 className="font-display text-[22px] text-[#27211C]">
+                    Available Membership Plans
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                    {SUBSCRIPTION_PLANS.map((plan) => {
+                      const isCurrent = user.plan === plan.id;
+                      return (
+                        <div
+                          key={plan.id}
+                          className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 bg-[#FFFFFF] ${
+                            isCurrent
+                              ? "border-[#0F3D2E] ring-1 ring-[#0F3D2E]"
+                              : "border-[#E4DFD4]"
+                          }`}
+                        >
+                          <div className="flex flex-col gap-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-display text-[20px] text-[#27211C]">
+                                {plan.name}
+                              </span>
+                              {isCurrent ? (
+                                <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2.5 py-0.5 font-label text-[9.5px] uppercase text-[#0F3D2E]">
+                                  Current
+                                </span>
+                              ) : (
+                                plan.badge && (
+                                  <span className="rounded-full bg-[#F5EFE4] border border-[#C5A477] px-2.5 py-0.5 font-label text-[9.5px] uppercase text-[#7A6448]">
+                                    {plan.badge}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                            <p className="font-display text-[26px] text-[#0F3D2E]">
+                              {plan.price}
+                            </p>
+                            <p className="font-body text-[12.5px] text-[#5D584F]">
+                              {plan.description}
+                            </p>
+                            <ul className="flex flex-col gap-1.5 pt-2 border-t border-[#EFECE4]">
+                              {plan.features.map((f) => (
+                                <li
+                                  key={f}
+                                  className="font-body text-[12px] text-[#4D4840]"
+                                >
+                                  • {f}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isCurrent}
+                            onClick={() =>
+                              setAlbaDialog({ type: "plan", plan })
+                            }
+                            className={`cursor-pointer w-full rounded-full px-4 py-2 font-body text-[12.5px] font-medium transition-colors ${
+                              isCurrent
+                                ? "bg-[#EAF2EE] text-[#0F3D2E] cursor-default"
+                                : "border border-[#27211C] text-[#27211C] hover:bg-[#27211C] hover:text-[#FAF8F2]"
+                            }`}
+                          >
+                            {isCurrent ? "Current Plan" : plan.ctaLabel}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Payment History */}
+              <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EFECE4]">
+                  <div>
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#6B655D]">
+                      Billing Ledger
+                    </span>
+                    <h3 className="font-display text-[22px] text-[#27211C]">
+                      Payment History
+                    </h3>
+                  </div>
+                </div>
+
+                {dashboard.paymentHistory.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-[#FAF8F2] p-5">
+                    <p className="font-body text-[13.5px] text-[#5D584F]">
+                      No completed payment transactions found for your account. Your current allowance ({membershipLabel}) is active with ₹0 billed.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#E4DFD4] font-label text-[10.5px] uppercase tracking-[0.1em] text-[#6B655D]">
+                          <th className="py-2.5 pr-4">Date</th>
+                          <th className="py-2.5 pr-4">Description</th>
+                          <th className="py-2.5 pr-4">Amount</th>
+                          <th className="py-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dashboard.paymentHistory.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="border-b border-[#EFECE4] font-body text-[13.5px] text-[#27211C]"
+                          >
+                            <td className="py-3 pr-4">
+                              {formatShortDate(row.createdAt)}
+                            </td>
+                            <td className="py-3 pr-4">{row.description}</td>
+                            <td className="py-3 pr-4">₹{row.amountInr}</td>
+                            <td className="py-3 capitalize">{row.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* 7. MY PROFILE */}
+          {activeSection === "profile" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <section className="lg:col-span-4 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4 h-fit">
+                <div>
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Verified Identity
+                  </span>
+                  <h2 className="font-display text-[24px] text-[#27211C] mt-0.5">
+                    {user.name}
+                  </h2>
+                  <p className="font-body text-[13.5px] text-[#5D584F] break-all">
+                    {user.email}
+                  </p>
+                </div>
+
+                <dl className="flex flex-col gap-3 pt-3 border-t border-[#EFECE4] font-body text-[13.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Account Tier</dt>
+                    <dd className="font-medium text-[#0F3D2E]">
+                      {membershipLabel}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Member Since</dt>
+                    <dd className="font-medium text-[#27211C]">
+                      {formatShortDate(user.createdAt)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Analyses Completed</dt>
+                    <dd className="font-medium text-[#27211C]">
+                      {stats.totalAnalyses}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="lg:col-span-8 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+                <div className="pb-4 border-b border-[#EFECE4]">
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Personal Care Preferences
+                  </span>
+                  <h3 className="font-display text-[24px] text-[#27211C] mt-0.5">
+                    Skin &amp; Hair Profile
+                  </h3>
+                  <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
+                    Save your personal baseline preferences so AI analyses can tailor routine guidance to your goals.
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={(e) => void handleSaveProfile(e)}
+                  className="pt-5 grid grid-cols-1 md:grid-cols-2 gap-4"
+                >
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Primary Goal
+                    </span>
+                    <select
+                      value={primaryGoal}
+                      onChange={(e) => setPrimaryGoal(e.target.value)}
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                    >
+                      {PROFILE_GOAL_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Skin Type
+                    </span>
+                    <select
+                      value={skinType}
+                      onChange={(e) => setSkinType(e.target.value)}
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                    >
+                      {PROFILE_SKIN_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Hair &amp; Scalp Type
+                    </span>
+                    <select
+                      value={hairType}
+                      onChange={(e) => setHairType(e.target.value)}
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                    >
+                      {PROFILE_HAIR_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Skin Sensitivity
+                    </span>
+                    <select
+                      value={sensitivity}
+                      onChange={(e) => setSensitivity(e.target.value)}
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                    >
+                      {PROFILE_SENSITIVITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="md:col-span-2 flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Current Routine Level
+                    </span>
+                    <select
+                      value={currentRoutine}
+                      onChange={(e) => setCurrentRoutine(e.target.value)}
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                    >
+                      {PROFILE_ROUTINE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="md:col-span-2 flex flex-col gap-1.5">
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                      Personal Notes &amp; Known Sensitivities
+                    </span>
+                    <textarea
+                      rows={3}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Optional details about climate, sensitivities, or products you currently use..."
+                      className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C] resize-y"
+                    />
+                  </label>
+
+                  {profileError && (
+                    <p
+                      role="alert"
+                      className="md:col-span-2 font-body text-[13px] text-[#8E2A2A]"
+                    >
+                      {profileError}
+                    </p>
+                  )}
+
+                  {profileNotice && (
+                    <p
+                      aria-live="polite"
+                      className="md:col-span-2 font-body text-[13px] text-[#0F3D2E]"
+                    >
+                      {profileNotice}
+                    </p>
+                  )}
+
+                  <div className="md:col-span-2 flex items-center justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                    >
+                      {savingProfile ? "Saving Profile..." : "Save Profile"}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* 8. SETTINGS */}
+          {activeSection === "settings" && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                <div>
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Security &amp; Credentials
+                  </span>
+                  <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                    Account Access &amp; Password
+                  </h3>
+                  <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
+                    Signed in securely as{" "}
+                    <strong className="text-[#27211C]">{user.email}</strong>.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Link
+                    href="/forgot-password"
+                    className="rounded-full border border-[#27211C] bg-[#FFFFFF] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:bg-[#FAF8F2]"
+                  >
+                    Reset Password
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                    className="cursor-pointer rounded-full border border-[#D8C5B8] bg-[#FDF3F2] px-4 py-2 font-body text-[13px] font-medium text-[#7D2B2B] hover:bg-[#F9E3E1] disabled:opacity-60"
+                  >
+                    {signingOut ? "Signing Out..." : "Sign Out of Account"}
+                  </button>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                <div>
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                    Privacy &amp; Data Control
+                  </span>
+                  <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                    Private Analysis Storage
+                  </h3>
+                  <p className="font-body text-[13.5px] text-[#5D584F] mt-1 leading-relaxed">
+                    Uploaded face and hair images are isolated strictly to your authenticated user ID and are never shared publicly. You can permanently delete any past analysis and its stored image from My Analysis History at any time.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("history")}
+                    className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FAF8F2] px-4 py-2 font-body text-[13px] text-[#27211C] hover:border-[#0F3D2E]"
+                  >
+                    Manage Saved Analyses
+                  </button>
+                  <Link
+                    href="/about"
+                    className="font-body text-[13px] text-[#0F3D2E] hover:underline"
+                  >
+                    How We Use Your Data
+                  </Link>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* 9. HELP & SUPPORT */}
+          {activeSection === "support" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <section className="lg:col-span-7 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                <div>
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                    Direct Assistance
+                  </span>
+                  <h2 className="font-display text-[24px] text-[#27211C] mt-0.5">
+                    Send a Support Enquiry
+                  </h2>
+                  <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
+                    Need help with an AI report, consultancy booking, or your account? Reach our support team directly at skinbeauty.support@gmail.com.
+                  </p>
+                </div>
+
+                <SupportEnquiryForm
+                  defaultName={user.name}
+                  defaultEmail={user.email}
+                  onSubmittedSuccess={() => void refreshDashboard()}
+                />
+              </section>
+
+              <section className="lg:col-span-5 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6 flex flex-col gap-4 h-fit">
+                <div className="pb-3 border-b border-[#EFECE4]">
+                  <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#6B655D]">
+                    Support History
+                  </span>
+                  <h3 className="font-display text-[22px] text-[#27211C]">
+                    Your Submitted Enquiries
+                  </h3>
+                </div>
+
+                {dashboard.supportEnquiries.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-[#FAF8F2] p-5">
+                    <p className="font-body text-[13.5px] text-[#5D584F]">
+                      No support enquiries recorded under your account yet.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {dashboard.supportEnquiries.map((enquiry) => (
+                      <li
+                        key={enquiry.id}
+                        className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3.5 flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-label text-[10.5px] uppercase tracking-[0.08em] text-[#0F3D2E]">
+                            {enquiry.category}
+                          </span>
+                          <span className="font-label text-[10.5px] text-[#6B655D]">
+                            {formatShortDate(enquiry.createdAt)}
+                          </span>
+                        </div>
+                        <p className="font-body text-[13px] text-[#27211C] line-clamp-3">
+                          {enquiry.message}
+                        </p>
+                        <span className="font-label text-[10px] uppercase tracking-[0.08em] text-[#7A6448]">
+                          Status: {enquiry.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Assessment Detail & Verification Modal */}
+      {selectedItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Assessment Report Details"
+          className="fixed inset-0 z-50 bg-[#1B1916]/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-[820px] max-h-[88vh] overflow-y-auto rounded-2xl border border-[#E4DFD4] bg-[#FAF8F2] p-6 sm:p-8 flex flex-col gap-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E4DFD4]">
+              <div>
+                <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                  {selectedItem.domain === "hair" ? "Hair & Scalp AI" : "Skin AI"} ·{" "}
+                  {selectedItem.tier} · Report #{selectedItem.id.slice(0, 8).toUpperCase()}
+                </span>
+                <h2 className="font-display text-[26px] text-[#27211C] mt-1">
+                  {selectedItem.title}
+                </h2>
+                <p className="font-label text-[11px] text-[#6B655D]">
+                  Generated {formatDateTime(selectedItem.createdAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3.5 py-1.5 font-body text-[12.5px] text-[#27211C]"
+              >
+                Close
+              </button>
+            </div>
+
+            <p className="font-body text-[14.5px] leading-relaxed text-[#27211C]">
+              {selectedItem.summary}
+            </p>
+
+            {selectedItem.markers.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {selectedItem.markers.map((m) => (
+                  <div
+                    key={`${m.index}-${m.label}`}
+                    className="rounded-xl border border-[#E4DFD4] bg-[#FFFFFF] p-3.5"
+                  >
+                    <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                      {m.index} · {m.label}
+                    </span>
+                    <p className="font-body text-[14px] font-medium text-[#27211C] mt-0.5">
+                      {m.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {selectedItem.recommendations.length > 0 && (
+              <div className="rounded-xl border border-[#D9E2DC] bg-[#FFFFFF] p-4 flex flex-col gap-2">
+                <h3 className="font-display text-[19px] text-[#0F3D2E]">
+                  Personalized Care Recommendations
+                </h3>
+                <ul className="flex flex-col gap-1.5">
+                  {selectedItem.recommendations.map((rec, idx) => (
+                    <li
+                      key={`${idx}-${rec.slice(0, 16)}`}
+                      className="font-body text-[13.5px] text-[#4D4840]"
+                    >
+                      • {rec}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {selectedItem.hasPdfAccess && (
+              <DigitalVerificationCard
+                reportId={selectedItem.id}
+                generationDate={selectedItem.createdAt}
+              />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E4DFD4]">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {selectedItem.hasPdfAccess && (
+                  <button
+                    type="button"
+                    disabled={downloadingPdfId === selectedItem.id}
+                    onClick={() => void handleDownloadPdf(selectedItem.id)}
+                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                  >
+                    {downloadingPdfId === selectedItem.id
+                      ? "Preparing PDF..."
+                      : "Download Official PDF Report"}
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2 font-body text-[13px] text-[#27211C]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <AlbaModal dialog={albaDialog} onClose={() => setAlbaDialog(null)} />
+    </div>
+  );
+}

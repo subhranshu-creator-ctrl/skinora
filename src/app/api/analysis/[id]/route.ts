@@ -1,21 +1,113 @@
-import { proxyJsonToFastApi } from "@/lib/backendProxy";
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
+import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
+import { deleteAnalysisForUser, findAnalysisForUser } from "@/lib/serverStore";
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
-  return proxyJsonToFastApi(`/api/analysis/${encodeURIComponent(id)}`, {
-    method: "GET",
-  });
+  const authHeaders = await getForwardedAuthHeaders();
+
+  try {
+    const res = await fetch(
+      `${getFastApiBaseUrl()}/api/analysis/${encodeURIComponent(id)}`,
+      {
+        method: "GET",
+        headers: authHeaders,
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    if (res.ok) {
+      const payload = await res.json();
+      return NextResponse.json(payload, { status: 200 });
+    }
+  } catch {
+    // Fall back to Next.js StoredAnalysis when FastAPI is unavailable
+  }
+
+  const stored = await findAnalysisForUser(sessionUser.id, id);
+  if (!stored) {
+    return NextResponse.json(
+      { error: "Analysis record not found or access denied." },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      id: stored.id,
+      domain: stored.focus === "hair-and-scalp" ? "hair" : "skin",
+      tier: stored.tier,
+      created_at: stored.createdAt,
+      summary: stored.summary,
+      result: {
+        summary: stored.summary,
+        detected_concerns: stored.detectedConcerns ?? [],
+        markers: stored.markers,
+        recommendations: stored.recommendations,
+        suggested_routine: stored.suggestedRoutine ?? [],
+        advancedReport: stored.advancedReport ?? null,
+      },
+      storedAnalysis: stored,
+    },
+    { status: 200 }
+  );
 }
 
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
-  return proxyJsonToFastApi(`/api/analysis/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  const authHeaders = await getForwardedAuthHeaders();
+
+  let fastApiDeleted = false;
+  try {
+    const res = await fetch(
+      `${getFastApiBaseUrl()}/api/analysis/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: authHeaders,
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    if (res.ok) {
+      fastApiDeleted = true;
+    }
+  } catch {
+    // FastAPI unreachable: still attempt local owned cleanup
+  }
+
+  const nextDeleted = await deleteAnalysisForUser(sessionUser.id, id);
+  if (!fastApiDeleted && !nextDeleted) {
+    return NextResponse.json(
+      { error: "Analysis record not found or access denied." },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.json(
+    { deleted: true, id, backendDeleted: fastApiDeleted, storeDeleted: nextDeleted },
+    { status: 200 }
+  );
 }

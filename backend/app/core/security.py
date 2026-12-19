@@ -36,6 +36,14 @@ def is_ceo_email(email: str | None) -> bool:
 def has_unlimited_access_email(email: str | None) -> bool:
     return is_founder_email(email) or is_ceo_email(email)
 
+
+def compute_report_verification_code(report_id: str, issued_at_iso: str) -> str:
+    """Computes a verifiable HMAC-SHA256 authenticity tag for an issued consultation report."""
+    secret = _resolve_auth_secret() or "skinbeauty4u-report-integrity-key"
+    msg = f"skinbeauty4u|{report_id}|{issued_at_iso[:19]}|Subhranshu Sekhar".encode("utf-8")
+    digest = hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return f"SB4U-{digest[:16].upper()}"
+
 # Simple sliding-window in-memory rate limiter per client key
 _rate_window: dict[str, deque[float]] = defaultdict(deque)
 _jwks_client_cache: dict[str, jwt.PyJWKClient] = {}
