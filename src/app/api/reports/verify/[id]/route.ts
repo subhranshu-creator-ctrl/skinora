@@ -1,13 +1,11 @@
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getFastApiBaseUrl } from "@/lib/backendProxy";
 import {
   buildVerificationStatement,
   computeNextReportVerificationCode,
 } from "@/lib/officialPdf";
-import type { StoredAnalysis } from "@/lib/serverStore";
+import { findAnalysisById } from "@/lib/serverStore";
 
 export async function GET(
   request: Request,
@@ -36,10 +34,7 @@ export async function GET(
   }
 
   try {
-    const storePath = path.join(process.cwd(), ".data", "skinbeauty-store.json");
-    const raw = await fs.readFile(storePath, "utf8");
-    const parsed = JSON.parse(raw) as { analyses?: StoredAnalysis[] };
-    const found = (parsed.analyses ?? []).find((a) => a.id === id);
+    const found = await findAnalysisById(id);
     if (!found) {
       return NextResponse.json(
         { error: "Report ID not found in verified issuance registry." },

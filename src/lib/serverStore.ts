@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import {
@@ -84,9 +85,27 @@ interface StoreShape {
   analyses: StoredAnalysis[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const PRIVATE_IMAGE_DIR = path.join(DATA_DIR, "private_images");
-const STORE_PATH = path.join(DATA_DIR, "skinbeauty-store.json");
+function getStoragePaths() {
+  const explicitDir = process.env.SKINBEAUTY_DATA_DIR?.trim();
+  const isServerless = Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  const dataDir = explicitDir
+    ? explicitDir
+    : isServerless
+      ? path.join(os.tmpdir(), "skinbeauty-data")
+      : path.join(process.cwd(), ".data");
+  return {
+    dataDir,
+    privateImageDir: path.join(dataDir, "private_images"),
+    storePath: path.join(dataDir, "skinbeauty-store.json"),
+  };
+}
+
+const memoryStoreFallback = new Map<string, StoreShape>();
+const READ_ONLY_FS_CODES = new Set(["EROFS", "EACCES", "EPERM"]);
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 
@@ -100,26 +119,70 @@ function withStoreLock<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 async function readStore(): Promise<StoreShape> {
+  const { storePath } = getStoragePaths();
   try {
-    const raw = await fs.readFile(STORE_PATH, "utf8");
+    const raw = await fs.readFile(/*turbopackIgnore: true*/ storePath, "utf8");
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
-    return {
+    const normalized: StoreShape = {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [],
     };
+    memoryStoreFallback.set(storePath, normalized);
+    return normalized;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { users: [], analyses: [] };
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (code === "ENOENT" || READ_ONLY_FS_CODES.has(code)) {
+      return memoryStoreFallback.get(storePath) ?? { users: [], analyses: [] };
     }
     throw error;
   }
 }
 
+async function writeStoreToPath(targetDir: string, targetPath: string, payload: string): Promise<void> {
+  await fs.mkdir(targetDir, { recursive: true });
+  const tempPath = `${targetPath}.${crypto.randomUUID()}.tmp`;
+  await fs.writeFile(tempPath, payload, "utf8");
+  await fs.rename(tempPath, targetPath);
+}
+
 async function writeStore(store: StoreShape): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(store, null, 2), "utf8");
-  await fs.rename(tempPath, STORE_PATH);
+  const { dataDir, storePath } = getStoragePaths();
+  memoryStoreFallback.set(storePath, store);
+  const payload = JSON.stringify(store, null, 2);
+
+  try {
+    await writeStoreToPath(dataDir, storePath, payload);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (!READ_ONLY_FS_CODES.has(code)) {
+      throw error;
+    }
+
+    const tmpDir = path.join(os.tmpdir(), "skinbeauty-data");
+    const tmpStorePath = path.join(tmpDir, "skinbeauty-store.json");
+    if (targetIsDifferent(dataDir, tmpDir)) {
+      try {
+        await writeStoreToPath(tmpDir, tmpStorePath, payload);
+        memoryStoreFallback.set(tmpStorePath, store);
+        return;
+      } catch (tmpError) {
+        console.warn(
+          "[serverStore] Filesystem is read-only; retaining store in memory:",
+          (tmpError as Error).message
+        );
+        return;
+      }
+    }
+
+    console.warn(
+      "[serverStore] Filesystem is read-only; retaining store in memory:",
+      (error as Error).message
+    );
+  }
+}
+
+function targetIsDifferent(a: string, b: string): boolean {
+  return path.resolve(a) !== path.resolve(b);
 }
 
 export function isFounderEmail(
@@ -223,6 +286,13 @@ export async function findAnalysisForUser(
   );
 }
 
+export async function findAnalysisById(
+  analysisId: string
+): Promise<StoredAnalysis | null> {
+  const store = await readStore();
+  return store.analyses.find((a) => a.id === analysisId) ?? null;
+}
+
 export async function deleteAnalysisForUser(
   userId: string,
   analysisId: string
@@ -241,13 +311,14 @@ export async function deleteAnalysisForUser(
   });
 
   if (removed && storageKeyToRemove) {
-    const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
-    const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, storageKeyToRemove);
+    const { privateImageDir } = getStoragePaths();
+    const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
+    const resolvedTarget = path.resolve(privateImageDir, storageKeyToRemove);
     if (resolvedTarget.startsWith(safeUserDir + path.sep)) {
       try {
         await fs.unlink(resolvedTarget);
       } catch {
-        // Ignore missing image file on disk
+        // Ignore missing or read-only image file cleanup
       }
     }
   }
@@ -412,9 +483,17 @@ export async function storePrivateAnalysisImage(params: {
   const safeUserDir = path.basename(params.userId);
   const safeFile = `${path.basename(params.analysisId)}${ext}`;
   const storageKey = `${safeUserDir}/${safeFile}`;
-  const userDirPath = path.join(PRIVATE_IMAGE_DIR, safeUserDir);
-  await fs.mkdir(userDirPath, { recursive: true });
-  await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
+  const { privateImageDir } = getStoragePaths();
+  const userDirPath = path.join(privateImageDir, safeUserDir);
+  try {
+    await fs.mkdir(userDirPath, { recursive: true });
+    await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
+  } catch (error) {
+    console.warn(
+      "[serverStore] Unable to persist private analysis image to disk:",
+      (error as Error).message
+    );
+  }
   return { storageKey, mimeType: params.mimeType || "image/jpeg" };
 }
 
@@ -425,13 +504,14 @@ export async function loadOwnedAnalysisImageBytes(
   if (analysis.userId !== userId || analysis.imageRetained === false || !analysis.imageStorageKey) {
     return null;
   }
-  const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
-  const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, analysis.imageStorageKey);
+  const { privateImageDir } = getStoragePaths();
+  const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
+  const resolvedTarget = path.resolve(privateImageDir, analysis.imageStorageKey);
   if (!resolvedTarget.startsWith(safeUserDir + path.sep)) {
     return null;
   }
   try {
-    return await fs.readFile(resolvedTarget);
+    return await fs.readFile(/*turbopackIgnore: true*/ resolvedTarget);
   } catch {
     return null;
   }
