@@ -17,10 +17,13 @@ import type { AdminReviewItem } from "@/lib/reviews/service";
 import type {
   CeoAuditLogRecord,
   CreditTransactionRecord,
+  PlanMigrationPolicy,
   PublicUser,
   StoredContactEnquiry,
   StoredPaymentRecord,
+  StoredSubscriptionPlanRecord,
   StoredSubscriptionRecord,
+  SubscriptionPlanHistoryRecord,
   SubscriptionPlanId,
   WebsiteSettingsConfig,
 } from "@/lib/serverStore";
@@ -256,6 +259,31 @@ export function CeoControlCentre({
   >("active");
   const [subReason, setSubReason] = useState("");
 
+  // Dynamic Pricing & Plan Studio state
+  const [managedPlans, setManagedPlans] = useState<StoredSubscriptionPlanRecord[]>([]);
+  const [planHistory, setPlanHistory] = useState<SubscriptionPlanHistoryRecord[]>([]);
+  const [subscriberCounts, setSubscriberCounts] = useState<Record<string, number>>({});
+  const [creatingNewPlan, setCreatingNewPlan] = useState(false);
+  const [planDraft, setPlanDraft] = useState<{
+    id: string;
+    name: string;
+    description: string;
+    monthlyPriceInr: string;
+    yearlyPriceInr: string;
+    badge: string;
+    highlighted: boolean;
+    ctaLabel: string;
+    isActive: boolean;
+    sortOrder: string;
+    basicAnalysesLimit: string;
+    advancedAnalysesLimit: string;
+    features: string[];
+  } | null>(null);
+  const [newFeatureInput, setNewFeatureInput] = useState("");
+  const [planMigrationPolicy, setPlanMigrationPolicy] =
+    useState<PlanMigrationPolicy>("grandfather_existing");
+  const [planChangeReason, setPlanChangeReason] = useState("");
+
   // Messages state
   const [messages, setMessages] = useState<StoredContactEnquiry[]>([]);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(
@@ -373,9 +401,10 @@ export function CeoControlCentre({
           if (!res.ok) throw new Error(data.error || "Failed to load reviews");
           setReviews(data.reviews ?? []);
         } else if (section === "payments" || section === "subscriptions") {
-          const [payRes, usersRes] = await Promise.all([
+          const [payRes, usersRes, plansRes] = await Promise.all([
             fetch("/api/ceo/payments", { cache: "no-store" }),
             fetch("/api/ceo/users?page=1&pageSize=100", { cache: "no-store" }),
+            fetch("/api/ceo/plans", { cache: "no-store" }),
           ]);
           const payData = await payRes.json();
           if (!payRes.ok) throw new Error(payData.error || "Failed to load payments");
@@ -387,6 +416,12 @@ export function CeoControlCentre({
             const list = (uData.users ?? []) as CeoManagedUserRow[];
             setCreditAccounts(list);
             setSubTargetUserId((prev) => prev || list[0]?.id || "");
+          }
+          if (plansRes.ok) {
+            const pData = await plansRes.json();
+            setManagedPlans(pData.plans ?? []);
+            setPlanHistory(pData.history ?? []);
+            setSubscriberCounts(pData.subscriberCounts ?? {});
           }
         } else if (section === "messages") {
           const params = new URLSearchParams({
@@ -1658,32 +1693,498 @@ export function CeoControlCentre({
           </section>
         )}
 
-        {/* 8. SUBSCRIPTION MANAGEMENT */}
+        {/* 8. SUBSCRIPTION & DYNAMIC PRICING MANAGEMENT */}
         {activeSection === "subscriptions" && (
           <section className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { name: "Free Plan", price: "₹0", note: "2 Basic + 2 Advanced credits" },
-                { name: "Starter Plan", price: "₹99/mo", note: "Preserved active tier" },
-                { name: "Progress Plan", price: "₹349/mo", note: "Preserved active tier" },
-                { name: "Premium / Consultancy", price: "₹749/mo · ₹129", note: "Full report unlock" },
-              ].map((tier) => (
-                <div
-                  key={tier.name}
-                  className="rounded-2xl border border-[#E4DFD4] bg-white p-4"
-                >
-                  <p className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
-                    {tier.name}
-                  </p>
-                  <p className="font-display text-[22px] font-medium mt-0.5">
-                    {tier.price}
-                  </p>
-                  <p className="font-body text-[12px] text-[#6B655D] mt-1">
-                    {tier.note}
+            <div className="rounded-2xl border border-[#E4DFD4] bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[21px] font-medium text-[#27211C]">
+                    Published Plans &amp; Dynamic Pricing Control
+                  </h2>
+                  <p className="font-body text-[13px] text-[#6B655D]">
+                    Changes publish globally to Supabase and update homepage, checkout, ARIA, and dashboards. Existing subscribers retain agreed pricing unless migrated.
                   </p>
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatingNewPlan(true);
+                    setPlanDraft({
+                      id: "",
+                      name: "",
+                      description: "",
+                      monthlyPriceInr: "499",
+                      yearlyPriceInr: "4999",
+                      badge: "",
+                      highlighted: false,
+                      ctaLabel: "Choose Plan",
+                      isActive: true,
+                      sortOrder: String(managedPlans.length + 1),
+                      basicAnalysesLimit: "20",
+                      advancedAnalysesLimit: "10",
+                      features: [
+                        "20 Basic AI analyses per month",
+                        "10 Advanced AI analyses per month",
+                      ],
+                    });
+                    setPlanMigrationPolicy("grandfather_existing");
+                    setPlanChangeReason("");
+                  }}
+                  className="cursor-pointer rounded-full bg-[#27211C] px-4 py-2 font-body text-[13px] font-medium text-[#FAF8F2] hover:bg-[#3E352D]"
+                >
+                  + Introduce New Plan
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                {managedPlans.map((plan) => (
+                  <div
+                    key={plan.id}
+                    className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                      plan.isActive
+                        ? "border-[#D8D0BE] bg-[#FAF8F2]"
+                        : "border-dashed border-[#D8D0BE] bg-[#F5F2EC] opacity-80"
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-[20px] font-medium text-[#27211C]">
+                          {plan.name}
+                        </span>
+                        <StatusBadge tone={plan.isActive ? "emerald" : "rose"}>
+                          {plan.isActive ? `Active · v${plan.version}` : "Inactive"}
+                        </StatusBadge>
+                      </div>
+                      <p className="font-display text-[22px] text-[#0F3D2E]">
+                        ₹{plan.monthlyPriceInr}
+                        <span className="text-[12px] font-body text-[#6B655D]">/mo</span>
+                        {plan.yearlyPriceInr != null && (
+                          <span className="text-[12px] font-body text-[#7A6448] ml-2">
+                            · ₹{plan.yearlyPriceInr}/yr
+                          </span>
+                        )}
+                      </p>
+                      <p className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+                        {plan.basicAnalysesLimit} Basic · {plan.advancedAnalysesLimit} Adv · {subscriberCounts[plan.id] ?? 0} Subscribers
+                      </p>
+                      <p className="font-body text-[12px] text-[#5D584F] line-clamp-2">
+                        {plan.description}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E4DFD4]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreatingNewPlan(false);
+                          setPlanDraft({
+                            id: plan.id,
+                            name: plan.name,
+                            description: plan.description,
+                            monthlyPriceInr: String(plan.monthlyPriceInr),
+                            yearlyPriceInr:
+                              plan.yearlyPriceInr !== null &&
+                              plan.yearlyPriceInr !== undefined
+                                ? String(plan.yearlyPriceInr)
+                                : "",
+                            badge: plan.badge ?? "",
+                            highlighted: plan.highlighted,
+                            ctaLabel: plan.ctaLabel,
+                            isActive: plan.isActive,
+                            sortOrder: String(plan.sortOrder),
+                            basicAnalysesLimit: String(plan.basicAnalysesLimit),
+                            advancedAnalysesLimit: String(plan.advancedAnalysesLimit),
+                            features: [...plan.features],
+                          });
+                          setPlanMigrationPolicy("grandfather_existing");
+                          setPlanChangeReason("");
+                        }}
+                        className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1.5 font-body text-[12px] font-medium hover:border-[#C5A477]"
+                      >
+                        Edit Plan &amp; Pricing
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
+
+            {planDraft && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const monthlyNum = Number.parseInt(planDraft.monthlyPriceInr, 10);
+                  const yearlyNum =
+                    planDraft.yearlyPriceInr.trim() === ""
+                      ? null
+                      : Number.parseInt(planDraft.yearlyPriceInr, 10);
+                  const basicLimit = Number.parseInt(planDraft.basicAnalysesLimit, 10);
+                  const advLimit = Number.parseInt(planDraft.advancedAnalysesLimit, 10);
+                  const sortOrd = Number.parseInt(planDraft.sortOrder, 10) || 10;
+
+                  if (!planDraft.id.trim() || !planDraft.name.trim()) {
+                    notifyError("Plan ID slug and Plan Name are required.");
+                    return;
+                  }
+                  if (!Number.isInteger(monthlyNum) || monthlyNum < 0) {
+                    notifyError("Monthly price must be a non-negative integer.");
+                    return;
+                  }
+                  if (
+                    yearlyNum !== null &&
+                    (!Number.isInteger(yearlyNum) || yearlyNum < 0)
+                  ) {
+                    notifyError("Yearly price must be blank or a non-negative integer.");
+                    return;
+                  }
+                  if (!planChangeReason.trim()) {
+                    notifyError(
+                      "Enter a change reason before publishing pricing updates."
+                    );
+                    return;
+                  }
+
+                  openConfirmation({
+                    title: creatingNewPlan
+                      ? `Publish New Plan "${planDraft.name}"?`
+                      : `Publish Changes to "${planDraft.name}"?`,
+                    description: `Monthly: ₹${monthlyNum}${yearlyNum !== null ? ` · Yearly: ₹${yearlyNum}` : ""} · Status: ${planDraft.isActive ? "Active" : "Inactive"} · Policy: ${planMigrationPolicy.replaceAll("_", " ")}. Previous configuration will be archived cleanly in history.`,
+                    confirmLabel: "Confirm & Publish Globally",
+                    tone: "primary",
+                    requireReason: false,
+                    onConfirm: async () => {
+                      const method = creatingNewPlan ? "POST" : "PATCH";
+                      const res = await fetch("/api/ceo/plans", {
+                        method,
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          id: planDraft.id.trim().toLowerCase(),
+                          name: planDraft.name.trim(),
+                          description: planDraft.description.trim(),
+                          monthlyPriceInr: monthlyNum,
+                          yearlyPriceInr: yearlyNum,
+                          badge: planDraft.badge.trim() || null,
+                          highlighted: planDraft.highlighted,
+                          ctaLabel: planDraft.ctaLabel.trim(),
+                          isActive: planDraft.isActive,
+                          sortOrder: sortOrd,
+                          basicAnalysesLimit: basicLimit,
+                          advancedAnalysesLimit: advLimit,
+                          features: planDraft.features,
+                          migrationPolicy: planMigrationPolicy,
+                          changeReason: planChangeReason.trim(),
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        throw new Error(data.error || "Unable to publish plan.");
+                      }
+                      setPlanDraft(null);
+                      setPlanChangeReason("");
+                      notifySuccess(
+                        `Published plan "${planDraft.name}" globally across homepage, checkout, ARIA & dashboards.`
+                      );
+                      await fetchSectionData("subscriptions");
+                    },
+                  });
+                }}
+                className="rounded-2xl border border-[#C5A477] bg-white p-6 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-[20px] font-medium text-[#27211C]">
+                    {creatingNewPlan
+                      ? "Introduce New Subscription Plan"
+                      : `Edit Plan: ${planDraft.name} (${planDraft.id})`}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setPlanDraft(null)}
+                    className="cursor-pointer rounded-lg border border-[#D8D0BE] px-3 py-1 font-body text-[12px]"
+                  >
+                    Close Editor
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Plan ID Slug
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!creatingNewPlan}
+                      value={planDraft.id}
+                      onChange={(e) =>
+                        setPlanDraft({ ...planDraft, id: e.target.value })
+                      }
+                      placeholder="e.g., glow-elite"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px] disabled:opacity-65"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Plan Name
+                    </label>
+                    <input
+                      type="text"
+                      value={planDraft.name}
+                      onChange={(e) =>
+                        setPlanDraft({ ...planDraft, name: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Badge Label (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={planDraft.badge}
+                      onChange={(e) =>
+                        setPlanDraft({ ...planDraft, badge: e.target.value })
+                      }
+                      placeholder="MOST POPULAR"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Monthly Price (₹ INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={planDraft.monthlyPriceInr}
+                      onChange={(e) =>
+                        setPlanDraft({
+                          ...planDraft,
+                          monthlyPriceInr: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Yearly Price (₹ INR, Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={planDraft.yearlyPriceInr}
+                      onChange={(e) =>
+                        setPlanDraft({
+                          ...planDraft,
+                          yearlyPriceInr: e.target.value,
+                        })
+                      }
+                      placeholder="Leave empty for monthly-only"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                        Basic AI Limit
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={planDraft.basicAnalysesLimit}
+                        onChange={(e) =>
+                          setPlanDraft({
+                            ...planDraft,
+                            basicAnalysesLimit: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                        Adv AI Limit
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={planDraft.advancedAnalysesLimit}
+                        onChange={(e) =>
+                          setPlanDraft({
+                            ...planDraft,
+                            advancedAnalysesLimit: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Plan Description
+                    </label>
+                    <input
+                      type="text"
+                      value={planDraft.description}
+                      onChange={(e) =>
+                        setPlanDraft({ ...planDraft, description: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Button Label
+                    </label>
+                    <input
+                      type="text"
+                      value={planDraft.ctaLabel}
+                      onChange={(e) =>
+                        setPlanDraft({ ...planDraft, ctaLabel: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                    Included Services &amp; Features
+                  </label>
+                  <div className="space-y-2">
+                    {planDraft.features.map((feat, idx) => (
+                      <div key={idx} className="flex gap-2">
+                        <input
+                          type="text"
+                          value={feat}
+                          onChange={(e) => {
+                            const updated = [...planDraft.features];
+                            updated[idx] = e.target.value;
+                            setPlanDraft({ ...planDraft, features: updated });
+                          }}
+                          className="flex-1 rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-1.5 font-body text-[13px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPlanDraft({
+                              ...planDraft,
+                              features: planDraft.features.filter(
+                                (_, i) => i !== idx
+                              ),
+                            })
+                          }
+                          className="cursor-pointer rounded-lg border border-[#E8C5BF] bg-[#FBECEA] px-3 py-1 font-body text-[12px] text-[#8E352B]"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={newFeatureInput}
+                      onChange={(e) => setNewFeatureInput(e.target.value)}
+                      placeholder="Add new service or benefit..."
+                      className="flex-1 rounded-xl border border-[#D8D0BE] bg-white px-3 py-1.5 font-body text-[13px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = newFeatureInput.trim();
+                        if (!clean) return;
+                        setPlanDraft({
+                          ...planDraft,
+                          features: [...planDraft.features, clean],
+                        });
+                        setNewFeatureInput("");
+                      }}
+                      className="cursor-pointer rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-4 py-1.5 font-body text-[12.5px] font-medium"
+                    >
+                      + Add Feature
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#EFECE4]">
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Existing Subscribers Policy
+                    </label>
+                    <select
+                      value={planMigrationPolicy}
+                      onChange={(e) =>
+                        setPlanMigrationPolicy(
+                          e.target.value as PlanMigrationPolicy
+                        )
+                      }
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    >
+                      <option value="grandfather_existing">
+                        Preserve existing agreed pricing &amp; benefits (Recommended)
+                      </option>
+                      <option value="apply_on_renewal">
+                        Apply new pricing on future new terms / renewals
+                      </option>
+                      <option value="immediate_migration">
+                        Migrate active subscribers to new terms immediately
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448] mb-1">
+                      Mandatory Change Reason (Audited)
+                    </label>
+                    <input
+                      type="text"
+                      value={planChangeReason}
+                      onChange={(e) => setPlanChangeReason(e.target.value)}
+                      placeholder="e.g., Added yearly tier & updated quarterly pricing"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-4 font-body text-[13px]">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={planDraft.isActive}
+                        onChange={(e) =>
+                          setPlanDraft({ ...planDraft, isActive: e.target.checked })
+                        }
+                      />
+                      Active &amp; Published Publicly
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={planDraft.highlighted}
+                        onChange={(e) =>
+                          setPlanDraft({
+                            ...planDraft,
+                            highlighted: e.target.checked,
+                          })
+                        }
+                      />
+                      Highlight Tier Card
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    className="cursor-pointer rounded-full bg-[#27211C] px-6 py-2.5 font-body text-[13.5px] font-medium text-[#FAF8F2] hover:bg-[#3E352D]"
+                  >
+                    Review &amp; Publish Plan
+                  </button>
+                </div>
+              </form>
+            )}
 
             <form
               onSubmit={async (e) => {
@@ -1735,10 +2236,11 @@ export function CeoControlCentre({
                   }
                   className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
                 >
-                  <option value="free">Free (₹0)</option>
-                  <option value="starter">Starter (₹99/mo)</option>
-                  <option value="progress">Progress (₹349/mo)</option>
-                  <option value="premium">Premium (₹749/mo)</option>
+                  {managedPlans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (₹{p.monthlyPriceInr}/mo)
+                    </option>
+                  ))}
                 </select>
                 <select
                   value={subStatus}
@@ -1814,6 +2316,60 @@ export function CeoControlCentre({
                         <td className="py-3 px-4 capitalize">{s.billingCycle}</td>
                         <td className="py-3 px-4 text-[12px] text-[#6B655D]">
                           {formatDateTime(s.updatedAt)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rounded-2xl border border-[#E4DFD4] bg-white overflow-x-auto">
+              <div className="px-4 py-3 border-b border-[#EFECE4] bg-[#FAF8F2]">
+                <h3 className="font-display text-[17px] font-medium text-[#27211C]">
+                  Plan &amp; Price Configuration History
+                </h3>
+              </div>
+              <table className="w-full text-left border-collapse font-body text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-[#E4DFD4] bg-[#FAF8F2] text-[#7A6448] font-label text-[10px] uppercase tracking-[0.12em]">
+                    <th className="py-2.5 px-4">Plan &amp; Version</th>
+                    <th className="py-2.5 px-4">Snapshot Pricing</th>
+                    <th className="py-2.5 px-4">Policy</th>
+                    <th className="py-2.5 px-4">Reason &amp; Actor</th>
+                    <th className="py-2.5 px-4">Recorded</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFECE4]">
+                  {planHistory.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-[#6B655D]">
+                        Historical price &amp; feature snapshots appear here automatically whenever a plan is published or updated.
+                      </td>
+                    </tr>
+                  ) : (
+                    planHistory.slice(0, 40).map((h) => (
+                      <tr key={h.id}>
+                        <td className="py-2.5 px-4 font-medium">
+                          {h.snapshot.name} ({h.planId}) · v{h.version}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          ₹{h.snapshot.monthlyPriceInr}/mo
+                          {h.snapshot.yearlyPriceInr != null
+                            ? ` · ₹${h.snapshot.yearlyPriceInr}/yr`
+                            : ""}
+                        </td>
+                        <td className="py-2.5 px-4 capitalize">
+                          {h.migrationPolicy.replaceAll("_", " ")}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <p>{h.changeReason}</p>
+                          <p className="text-[11px] text-[#6B655D]">
+                            {h.changedByEmail ?? "CEO"}
+                          </p>
+                        </td>
+                        <td className="py-2.5 px-4 text-[#6B655D]">
+                          {formatDateTime(h.createdAt)}
                         </td>
                       </tr>
                     ))

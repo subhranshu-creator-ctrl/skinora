@@ -103,6 +103,13 @@ function FloatingPricingCard({
               )}
             </div>
 
+            {(plan.basicAnalysesLimit !== undefined ||
+              plan.advancedAnalysesLimit !== undefined) && (
+              <p className="font-label text-[10.5px] uppercase tracking-[0.11em] text-[#6E5634]">
+                {plan.basicAnalysesLimit ?? 0} Basic · {plan.advancedAnalysesLimit ?? 0} Advanced AI Scans
+              </p>
+            )}
+
             <p className="font-inter text-[14px] leading-[1.6] text-[#292721]/80 text-pretty">
               {plan.description}
             </p>
@@ -151,6 +158,8 @@ function FloatingPricingCard({
 
 export function PricingSection({ onOpenDialog }: PricingSectionProps) {
   const [privilegedRole, setPrivilegedRole] = useState<"none" | "founder" | "ceo">("none");
+  const [livePlans, setLivePlans] = useState<SubscriptionPlan[]>(SUBSCRIPTION_PLANS);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
 
   useEffect(() => {
     let active = true;
@@ -176,10 +185,49 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
       .catch(() => {
         if (active) setPrivilegedRole("none");
       });
+
+    fetch("/api/pricing", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { plans?: SubscriptionPlan[] } | null) => {
+        if (active && Array.isArray(data?.plans) && data.plans.length > 0) {
+          setLivePlans(data.plans);
+        }
+      })
+      .catch(() => undefined);
+
     return () => {
       active = false;
     };
   }, []);
+
+  const supportsYearly = livePlans.some(
+    (p) => p.yearlyPriceInr !== null && p.yearlyPriceInr !== undefined
+  );
+
+  const displayedPlans = livePlans.map((plan) => {
+    const useYearly =
+      billingCycle === "yearly" &&
+      plan.yearlyPriceInr !== null &&
+      plan.yearlyPriceInr !== undefined;
+    const priceAmount = useYearly
+      ? Number(plan.yearlyPriceInr)
+      : plan.monthlyPriceInr ?? plan.priceAmount;
+    const pricePeriod =
+      priceAmount === 0 ? null : useYearly ? "/year" : "/month";
+    return {
+      ...plan,
+      priceAmount,
+      pricePeriod,
+      price: pricePeriod ? `₹${priceAmount}${pricePeriod}` : `₹${priceAmount}`,
+    };
+  });
+
+  const gridColsClass =
+    displayedPlans.length <= 3
+      ? "xl:grid-cols-3"
+      : displayedPlans.length === 4
+        ? "xl:grid-cols-4"
+        : "xl:grid-cols-4";
 
   return (
     <section
@@ -218,33 +266,63 @@ export function PricingSection({ onOpenDialog }: PricingSectionProps) {
               spread={0.28}
               className="font-inter text-[15.5px] leading-[1.65] text-[#292721]/78 text-pretty max-w-[46ch]"
             />
-            <ScrollRevealBlock delayMs={90} offsetY={8}>
-              <div className="inline-flex items-center gap-2.5 self-start rounded-full border border-[#C5A477]/70 bg-[#EDE5D8]/80 px-4 py-1.5">
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-[#C5A477]"
-                />
-                <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#6E5634]">
-                  {privilegedRole === "ceo"
-                    ? "Premium Membership Active · Unlimited Access"
-                    : privilegedRole === "founder"
-                      ? "Founder Access Active · Unlimited Testing"
-                      : "Payment system is coming soon."}
-                </span>
-              </div>
-            </ScrollRevealBlock>
+            <div className="flex flex-wrap items-center gap-3">
+              <ScrollRevealBlock delayMs={90} offsetY={8}>
+                <div className="inline-flex items-center gap-2.5 self-start rounded-full border border-[#C5A477]/70 bg-[#EDE5D8]/80 px-4 py-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-[#C5A477]"
+                  />
+                  <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#6E5634]">
+                    {privilegedRole === "ceo"
+                      ? "Premium Membership Active · Unlimited Access"
+                      : privilegedRole === "founder"
+                        ? "Founder Access Active · Unlimited Testing"
+                        : "Live Published Pricing"}
+                  </span>
+                </div>
+              </ScrollRevealBlock>
+
+              {supportsYearly && (
+                <div
+                  role="group"
+                  aria-label="Billing Cycle Toggle"
+                  className="inline-flex rounded-full border border-[#C5A477]/75 bg-[#EDE5D8] p-1"
+                >
+                  {(["monthly", "yearly"] as const).map((cycle) => {
+                    const activeCycle = billingCycle === cycle;
+                    return (
+                      <button
+                        key={cycle}
+                        type="button"
+                        onClick={() => setBillingCycle(cycle)}
+                        className={`cursor-pointer rounded-full px-3.5 py-1 font-label text-[10.5px] uppercase tracking-[0.12em] transition ${
+                          activeCycle
+                            ? "bg-[#292721] text-[#F5F1E8]"
+                            : "text-[#6E5634] hover:text-[#292721]"
+                        }`}
+                      >
+                        {cycle}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Floating 3D Cards Stage */}
-        <div className="xl:py-6 xl:px-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 md:gap-7 xl:gap-0 items-stretch [perspective:1600px]">
-          {SUBSCRIPTION_PLANS.map((plan, index) => (
+        <div
+          className={`xl:py-6 xl:px-2 grid grid-cols-1 md:grid-cols-2 ${gridColsClass} gap-6 md:gap-7 xl:gap-y-10 xl:gap-x-0 items-stretch [perspective:1600px]`}
+        >
+          {displayedPlans.map((plan, index) => (
             <FloatingPricingCard
               key={plan.id}
               plan={plan}
               index={index}
               onSelect={(selected) =>
-                onOpenDialog({ type: "plan", plan: selected })
+                onOpenDialog({ type: "plan", plan: selected, billingCycle })
               }
             />
           ))}

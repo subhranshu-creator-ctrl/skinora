@@ -103,11 +103,8 @@ export async function PATCH(request: Request) {
         );
       }
       if (
-        planId !== "free" &&
-        planId !== "starter" &&
-        planId !== "progress" &&
-        planId !== "premium" &&
-        planId !== "founder"
+        typeof planId !== "string" ||
+        !/^[a-z0-9][a-z0-9_-]{1,40}$/.test(planId)
       ) {
         return NextResponse.json({ error: "Invalid planId." }, { status: 400 });
       }

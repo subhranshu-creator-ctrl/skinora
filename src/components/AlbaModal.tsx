@@ -19,10 +19,25 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
 
   const [isFounderUser, setIsFounderUser] = useState(false);
   const [isCeoUser, setIsCeoUser] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutConfirmation, setCheckoutConfirmation] = useState<{
+    referenceCode: string;
+    serverCalculatedAmountInr: number;
+    billingCycle: string;
+    grandfatheredApplied: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (dialog?.type !== "plan") return;
     let active = true;
+    const resetTimer = window.setTimeout(() => {
+      if (active) {
+        setCheckoutError(null);
+        setCheckoutConfirmation(null);
+      }
+    }, 0);
     fetch("/api/auth/me", { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
       .then(
@@ -33,6 +48,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
           } | null
         ) => {
           if (active) {
+            setIsAuthenticated(Boolean(payload?.authenticated));
             setIsFounderUser(Boolean(payload?.authenticated && payload?.user?.isFounder));
             setIsCeoUser(Boolean(payload?.authenticated && payload?.user?.isCeo));
           }
@@ -40,12 +56,14 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
       )
       .catch(() => {
         if (active) {
+          setIsAuthenticated(false);
           setIsFounderUser(false);
           setIsCeoUser(false);
         }
       });
     return () => {
       active = false;
+      window.clearTimeout(resetTimer);
     };
   }, [dialog]);
   const handleClose = useCallback(() => {
@@ -175,16 +193,37 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               <div className="rounded-lg border border-[#C5A47A] bg-[#F7F1E6] px-4 py-3 text-body-md text-[#5C4932]">
                 <span className="font-semibold">Premium Membership Active</span> — Unlimited Basic &amp; Premium Skin Analysis, Hair Analysis, Consultancy Reports, and all Premium features are unlocked with no subscription payment or credit deductions.
               </div>
+            ) : checkoutConfirmation ? (
+              <div className="rounded-lg border border-[#0F3D2E]/35 bg-[#EAF2EE] px-4 py-3 text-body-md text-[#0F3D2E] space-y-1">
+                <p className="font-semibold">
+                  Order Registered — Ref {checkoutConfirmation.referenceCode}
+                </p>
+                <p className="text-[13px]">
+                  Server-verified amount: <strong>₹{checkoutConfirmation.serverCalculatedAmountInr}</strong> ({checkoutConfirmation.billingCycle}
+                  {checkoutConfirmation.grandfatheredApplied
+                    ? ", grandfathered subscriber pricing applied"
+                    : ""}
+                  ). Complete payment verification in your Member Dashboard.
+                </p>
+              </div>
             ) : (
               <p className="font-body text-body-md text-on-surface text-pretty">
-                Subscription launching soon. Payment processing is not available
-                yet—no charge or enrollment has been made.
+                Pricing and plan allowances are calculated dynamically by the server from the latest published catalog.
+              </p>
+            )}
+
+            {checkoutError && (
+              <p className="rounded-lg border border-[#E8C5BF] bg-[#FBECEA] px-3.5 py-2 font-body text-[13px] text-[#8E352B]">
+                {checkoutError}
               </p>
             )}
 
             <div className="flex flex-col gap-2">
               <span className="font-label text-mono-xs uppercase text-on-surface-variant">
                 Included in {dialog.plan.name}
+                {(dialog.plan.basicAnalysesLimit !== undefined ||
+                  dialog.plan.advancedAnalysesLimit !== undefined) &&
+                  ` · ${dialog.plan.basicAnalysesLimit ?? 0} Basic / ${dialog.plan.advancedAnalysesLimit ?? 0} Advanced AI Scans`}
               </span>
               <ul className="flex flex-col gap-1.5 font-body text-body-md text-on-surface-variant">
                 {dialog.plan.features.map((feature) => (
@@ -202,20 +241,74 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
             </div>
 
             <div className="pt-4 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
-              <Link
-                href={isFounderUser || isCeoUser ? "/dashboard" : "/ai-analysis"}
-                onClick={handleClose}
-                className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <span>
-                  {isFounderUser
-                    ? "Open Founder Dashboard"
-                    : isCeoUser
-                      ? "Open Premium Dashboard"
-                      : "Explore AI Analysis"}
-                </span>
-                <ArrowForwardIcon className="h-4 w-4" />
-              </Link>
+              {isFounderUser || isCeoUser ? (
+                <Link
+                  href="/dashboard"
+                  onClick={handleClose}
+                  className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span>
+                    {isFounderUser
+                      ? "Open Founder Dashboard"
+                      : "Open Premium Dashboard"}
+                  </span>
+                  <ArrowForwardIcon className="h-4 w-4" />
+                </Link>
+              ) : isAuthenticated ? (
+                <button
+                  type="button"
+                  disabled={checkoutBusy || Boolean(checkoutConfirmation)}
+                  onClick={async () => {
+                    setCheckoutBusy(true);
+                    setCheckoutError(null);
+                    try {
+                      const res = await fetch("/api/checkout", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          planId: dialog.plan.id,
+                          billingCycle: dialog.billingCycle ?? "monthly",
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) {
+                        throw new Error(data.error || "Unable to create order.");
+                      }
+                      setCheckoutConfirmation({
+                        referenceCode: data.payment?.referenceCode ?? "PENDING",
+                        serverCalculatedAmountInr: data.serverCalculatedAmountInr,
+                        billingCycle: data.billingCycle,
+                        grandfatheredApplied: Boolean(data.grandfatheredApplied),
+                      });
+                    } catch (err) {
+                      setCheckoutError(
+                        err instanceof Error ? err.message : "Checkout failed."
+                      );
+                    } finally {
+                      setCheckoutBusy(false);
+                    }
+                  }}
+                  className="cursor-pointer inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary disabled:opacity-55"
+                >
+                  <span>
+                    {checkoutConfirmation
+                      ? "Order Submitted"
+                      : checkoutBusy
+                        ? "Calculating Server Total..."
+                        : `Proceed to Checkout (${dialog.plan.price})`}
+                  </span>
+                  <ArrowForwardIcon className="h-4 w-4" />
+                </button>
+              ) : (
+                <Link
+                  href="/signin?next=%2Fdashboard%3Ftab%3Dpayments"
+                  onClick={handleClose}
+                  className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md transition-colors duration-[220ms] hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span>Sign In to Select Plan</span>
+                  <ArrowForwardIcon className="h-4 w-4" />
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={handleClose}

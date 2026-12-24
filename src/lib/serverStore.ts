@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import { SUBSCRIPTION_PLANS, type AnalysisFocusId, type AnalysisTierId } from "@/data/alba";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {
   hasUnlimitedAccessEmail,
@@ -19,7 +19,8 @@ export type SubscriptionPlanId =
   | "starter"
   | "progress"
   | "premium"
-  | "founder";
+  | "founder"
+  | (string & {});
 
 export interface UserConcerns {
   primaryGoal: string;
@@ -182,7 +183,7 @@ export interface StoredPaymentRecord {
   userEmail?: string;
   userName?: string;
   referenceCode: string;
-  planId: "free" | "starter" | "progress" | "premium" | "consultancy_report";
+  planId: SubscriptionPlanId | "consultancy_report";
   paymentType: "subscription" | "consultancy_report" | "credit_pack" | "manual_upi";
   amountInr: number;
   currency: string;
@@ -193,6 +194,8 @@ export interface StoredPaymentRecord {
     | "failed"
     | "refunded";
   gatewayStatus: string;
+  billingCycle?: "monthly" | "yearly" | "one_time" | "manual";
+  planVersion?: number;
   notes: string | null;
   verifiedBy: string | null;
   verifiedAt: string | null;
@@ -207,14 +210,83 @@ export interface StoredSubscriptionRecord {
   userName?: string;
   planId: SubscriptionPlanId;
   status: "active" | "trialing" | "past_due" | "cancelled" | "expired";
-  billingCycle: "monthly" | "one_time" | "manual";
+  billingCycle: "monthly" | "yearly" | "one_time" | "manual";
   startedAt: string;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  agreedMonthlyPriceInr?: number | null;
+  agreedYearlyPriceInr?: number | null;
+  agreedBillingCycle?: "monthly" | "yearly" | "one_time" | "manual";
+  agreedPlanVersion?: number;
+  agreedFeatures?: string[];
+  agreedBasicLimit?: number | null;
+  agreedAdvancedLimit?: number | null;
+  grandfathered?: boolean;
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PlanMigrationPolicy =
+  | "grandfather_existing"
+  | "apply_on_renewal"
+  | "immediate_migration";
+
+export interface StoredSubscriptionPlanRecord {
+  id: string;
+  name: string;
+  description: string;
+  monthlyPriceInr: number;
+  yearlyPriceInr: number | null;
+  currency: "INR";
+  badge: string | null;
+  highlighted: boolean;
+  ctaLabel: string;
+  isActive: boolean;
+  sortOrder: number;
+  basicAnalysesLimit: number;
+  advancedAnalysesLimit: number;
+  features: string[];
+  version: number;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionPlanHistoryRecord {
+  id: string;
+  planId: string;
+  version: number;
+  snapshot: StoredSubscriptionPlanRecord;
+  migrationPolicy: PlanMigrationPolicy;
+  changeReason: string;
+  changedBy: string | null;
+  changedByEmail: string | null;
+  createdAt: string;
+}
+
+export const DEFAULT_LOCAL_PLANS: StoredSubscriptionPlanRecord[] = SUBSCRIPTION_PLANS.map(
+  (p, idx) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    monthlyPriceInr: p.monthlyPriceInr ?? p.priceAmount,
+    yearlyPriceInr: p.yearlyPriceInr ?? null,
+    currency: "INR",
+    badge: p.badge ?? null,
+    highlighted: Boolean(p.highlighted),
+    ctaLabel: p.ctaLabel,
+    isActive: true,
+    sortOrder: p.sortOrder ?? idx + 1,
+    basicAnalysesLimit: p.basicAnalysesLimit ?? 2,
+    advancedAnalysesLimit: p.advancedAnalysesLimit ?? 2,
+    features: [...p.features],
+    version: 1,
+    updatedBy: null,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  })
+);
 
 export interface WebsiteSettingsConfig {
   announcementEnabled: boolean;
@@ -267,6 +339,8 @@ interface StoreShape {
   subscriptions: StoredSubscriptionRecord[];
   websiteSettings: WebsiteSettingsConfig;
   auditLogs: CeoAuditLogRecord[];
+  subscriptionPlans: StoredSubscriptionPlanRecord[];
+  subscriptionPlanHistory: SubscriptionPlanHistoryRecord[];
 }
 
 function getStoragePaths() {
@@ -321,6 +395,13 @@ async function readStore(): Promise<StoreShape> {
           ? { ...DEFAULT_WEBSITE_SETTINGS, ...parsed.websiteSettings }
           : { ...DEFAULT_WEBSITE_SETTINGS },
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      subscriptionPlans:
+        Array.isArray(parsed.subscriptionPlans) && parsed.subscriptionPlans.length > 0
+          ? parsed.subscriptionPlans
+          : DEFAULT_LOCAL_PLANS.map((p) => ({ ...p, features: [...p.features] })),
+      subscriptionPlanHistory: Array.isArray(parsed.subscriptionPlanHistory)
+        ? parsed.subscriptionPlanHistory
+        : [],
     };
     memoryStoreFallback.set(storePath, normalized);
     return normalized;
@@ -337,6 +418,11 @@ async function readStore(): Promise<StoreShape> {
           subscriptions: [],
           websiteSettings: { ...DEFAULT_WEBSITE_SETTINGS },
           auditLogs: [],
+          subscriptionPlans: DEFAULT_LOCAL_PLANS.map((p) => ({
+            ...p,
+            features: [...p.features],
+          })),
+          subscriptionPlanHistory: [],
         }
       );
     }
@@ -1977,6 +2063,7 @@ export async function updateLocalSubscriptionRecord(input: {
       throw new Error("USER_NOT_FOUND");
     }
     const now = new Date().toISOString();
+    const matchedPlan = store.subscriptionPlans.find((p) => p.id === input.planId);
     let row = store.subscriptions.find(
       (s) => s.userId === input.targetUserId
     );
@@ -1992,6 +2079,14 @@ export async function updateLocalSubscriptionRecord(input: {
         startedAt: now,
         currentPeriodEnd: null,
         cancelAtPeriodEnd: input.status === "cancelled",
+        agreedMonthlyPriceInr: matchedPlan?.monthlyPriceInr ?? 0,
+        agreedYearlyPriceInr: matchedPlan?.yearlyPriceInr ?? null,
+        agreedBillingCycle: "monthly",
+        agreedPlanVersion: matchedPlan?.version ?? 1,
+        agreedFeatures: matchedPlan ? [...matchedPlan.features] : [],
+        agreedBasicLimit: matchedPlan?.basicAnalysesLimit ?? 2,
+        agreedAdvancedLimit: matchedPlan?.advancedAnalysesLimit ?? 2,
+        grandfathered: true,
         updatedBy: input.actorUserId,
         createdAt: now,
         updatedAt: now,
@@ -2001,6 +2096,13 @@ export async function updateLocalSubscriptionRecord(input: {
       row.planId = input.planId;
       row.status = input.status;
       row.cancelAtPeriodEnd = input.status === "cancelled";
+      row.agreedMonthlyPriceInr = matchedPlan?.monthlyPriceInr ?? row.agreedMonthlyPriceInr ?? 0;
+      row.agreedYearlyPriceInr = matchedPlan?.yearlyPriceInr ?? row.agreedYearlyPriceInr ?? null;
+      row.agreedPlanVersion = matchedPlan?.version ?? row.agreedPlanVersion ?? 1;
+      row.agreedFeatures = matchedPlan ? [...matchedPlan.features] : row.agreedFeatures ?? [];
+      row.agreedBasicLimit = matchedPlan?.basicAnalysesLimit ?? row.agreedBasicLimit ?? 2;
+      row.agreedAdvancedLimit = matchedPlan?.advancedAnalysesLimit ?? row.agreedAdvancedLimit ?? 2;
+      row.grandfathered = true;
       row.updatedBy = input.actorUserId;
       row.updatedAt = now;
     }
@@ -2064,5 +2166,303 @@ export async function updateLocalWebsiteSettings(input: {
     });
     await writeStore(store);
     return store.websiteSettings;
+  });
+}
+
+// ============================================================================
+// Dynamic Subscription Plans, History & Server Checkout (Local Store Helpers)
+// ============================================================================
+
+export async function listLocalSubscriptionPlans(options?: {
+  includeInactive?: boolean;
+}): Promise<StoredSubscriptionPlanRecord[]> {
+  const store = await readStore();
+  const plans =
+    store.subscriptionPlans.length > 0
+      ? store.subscriptionPlans
+      : DEFAULT_LOCAL_PLANS;
+  const filtered = options?.includeInactive
+    ? plans
+    : plans.filter((p) => p.isActive);
+  return [...filtered]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((p) => ({ ...p, features: [...p.features] }));
+}
+
+export async function listLocalSubscriptionPlanHistory(
+  planId?: string
+): Promise<SubscriptionPlanHistoryRecord[]> {
+  const store = await readStore();
+  const rows = planId
+    ? store.subscriptionPlanHistory.filter((h) => h.planId === planId)
+    : store.subscriptionPlanHistory;
+  return [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveLocalSubscriptionPlan(input: {
+  id: string;
+  name: string;
+  description: string;
+  monthlyPriceInr: number;
+  yearlyPriceInr: number | null;
+  badge: string | null;
+  highlighted: boolean;
+  ctaLabel: string;
+  isActive: boolean;
+  sortOrder: number;
+  basicAnalysesLimit: number;
+  advancedAnalysesLimit: number;
+  features: string[];
+  migrationPolicy: PlanMigrationPolicy;
+  changeReason: string;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<{
+  plan: StoredSubscriptionPlanRecord;
+  historyEntry: SubscriptionPlanHistoryRecord;
+  auditLog: CeoAuditLogRecord;
+}> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const now = new Date().toISOString();
+    const cleanId = input.id.trim().toLowerCase();
+    const idx = store.subscriptionPlans.findIndex((p) => p.id === cleanId);
+    const existing = idx >= 0 ? store.subscriptionPlans[idx] : null;
+
+    let savedPlan: StoredSubscriptionPlanRecord;
+    let historyEntry: SubscriptionPlanHistoryRecord;
+
+    if (existing) {
+      historyEntry = {
+        id: crypto.randomUUID(),
+        planId: existing.id,
+        version: existing.version,
+        snapshot: { ...existing, features: [...existing.features] },
+        migrationPolicy: input.migrationPolicy,
+        changeReason: input.changeReason,
+        changedBy: input.actorUserId,
+        changedByEmail: input.actorEmail,
+        createdAt: now,
+      };
+      store.subscriptionPlanHistory.unshift(historyEntry);
+
+      savedPlan = {
+        ...existing,
+        name: input.name,
+        description: input.description,
+        monthlyPriceInr: input.monthlyPriceInr,
+        yearlyPriceInr: input.yearlyPriceInr,
+        badge: input.badge,
+        highlighted: input.highlighted,
+        ctaLabel: input.ctaLabel,
+        isActive: input.isActive,
+        sortOrder: input.sortOrder,
+        basicAnalysesLimit: input.basicAnalysesLimit,
+        advancedAnalysesLimit: input.advancedAnalysesLimit,
+        features: [...input.features],
+        version: existing.version + 1,
+        updatedBy: input.actorUserId,
+        updatedAt: now,
+      };
+      store.subscriptionPlans[idx] = savedPlan;
+
+      if (input.migrationPolicy === "immediate_migration") {
+        for (const sub of store.subscriptions) {
+          if (
+            sub.planId === cleanId &&
+            (sub.status === "active" || sub.status === "trialing")
+          ) {
+            sub.agreedMonthlyPriceInr = savedPlan.monthlyPriceInr;
+            sub.agreedYearlyPriceInr = savedPlan.yearlyPriceInr;
+            sub.agreedPlanVersion = savedPlan.version;
+            sub.agreedFeatures = [...savedPlan.features];
+            sub.agreedBasicLimit = savedPlan.basicAnalysesLimit;
+            sub.agreedAdvancedLimit = savedPlan.advancedAnalysesLimit;
+            sub.grandfathered = false;
+            sub.updatedBy = input.actorUserId;
+            sub.updatedAt = now;
+          }
+        }
+      }
+    } else {
+      savedPlan = {
+        id: cleanId,
+        name: input.name,
+        description: input.description,
+        monthlyPriceInr: input.monthlyPriceInr,
+        yearlyPriceInr: input.yearlyPriceInr,
+        currency: "INR",
+        badge: input.badge,
+        highlighted: input.highlighted,
+        ctaLabel: input.ctaLabel,
+        isActive: input.isActive,
+        sortOrder: input.sortOrder,
+        basicAnalysesLimit: input.basicAnalysesLimit,
+        advancedAnalysesLimit: input.advancedAnalysesLimit,
+        features: [...input.features],
+        version: 1,
+        updatedBy: input.actorUserId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.subscriptionPlans.push(savedPlan);
+
+      historyEntry = {
+        id: crypto.randomUUID(),
+        planId: savedPlan.id,
+        version: 1,
+        snapshot: { ...savedPlan, features: [...savedPlan.features] },
+        migrationPolicy: input.migrationPolicy,
+        changeReason: input.changeReason,
+        changedBy: input.actorUserId,
+        changedByEmail: input.actorEmail,
+        createdAt: now,
+      };
+      store.subscriptionPlanHistory.unshift(historyEntry);
+    }
+
+    const auditLog: CeoAuditLogRecord = {
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: existing
+        ? "subscription_plan_updated"
+        : "subscription_plan_created",
+      targetType: "subscription_plan",
+      targetId: savedPlan.id,
+      reason: input.changeReason,
+      details: {
+        version: savedPlan.version,
+        monthlyPriceInr: savedPlan.monthlyPriceInr,
+        yearlyPriceInr: savedPlan.yearlyPriceInr,
+        isActive: savedPlan.isActive,
+        migrationPolicy: input.migrationPolicy,
+        previousMonthlyPriceInr: existing ? existing.monthlyPriceInr : null,
+        previousYearlyPriceInr: existing ? existing.yearlyPriceInr : null,
+      },
+      createdAt: now,
+    };
+    store.auditLogs.unshift(auditLog);
+    await writeStore(store);
+
+    return { plan: savedPlan, historyEntry, auditLog };
+  });
+}
+
+export async function listUserPaymentRecordsLocal(
+  userId: string
+): Promise<StoredPaymentRecord[]> {
+  const store = await readStore();
+  return store.payments
+    .filter((p) => p.userId === userId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function findUserSubscriptionLocal(
+  userId: string
+): Promise<StoredSubscriptionRecord | null> {
+  const store = await readStore();
+  return store.subscriptions.find((s) => s.userId === userId) ?? null;
+}
+
+export async function createLocalValidatedCheckout(input: {
+  userId: string;
+  userEmail: string;
+  userName: string;
+  planId: string;
+  billingCycle: "monthly" | "yearly";
+  paymentMethod?: string;
+  notes?: string | null;
+}): Promise<{
+  payment: StoredPaymentRecord;
+  planName: string;
+  serverCalculatedAmountInr: number;
+  billingCycle: "monthly" | "yearly";
+  planVersion: number;
+  grandfatheredApplied: boolean;
+}> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const cleanId = input.planId.trim().toLowerCase();
+    const plan = store.subscriptionPlans.find(
+      (p) => p.id === cleanId && p.isActive
+    );
+    if (!plan) {
+      throw new Error("PLAN_NOT_FOUND_OR_INACTIVE");
+    }
+
+    const activeSub = store.subscriptions.find(
+      (s) =>
+        s.userId === input.userId &&
+        s.planId === cleanId &&
+        (s.status === "active" || s.status === "trialing") &&
+        s.grandfathered !== false
+    );
+
+    let amountInr: number;
+    let planVersion: number;
+    const grandfatheredApplied = Boolean(activeSub);
+
+    if (input.billingCycle === "yearly") {
+      if (activeSub && activeSub.agreedYearlyPriceInr != null) {
+        amountInr = activeSub.agreedYearlyPriceInr;
+        planVersion = activeSub.agreedPlanVersion ?? plan.version;
+      } else if (plan.yearlyPriceInr != null) {
+        amountInr = plan.yearlyPriceInr;
+        planVersion = plan.version;
+      } else {
+        throw new Error("YEARLY_BILLING_NOT_AVAILABLE_FOR_PLAN");
+      }
+    } else {
+      if (activeSub && activeSub.agreedMonthlyPriceInr != null) {
+        amountInr = activeSub.agreedMonthlyPriceInr;
+        planVersion = activeSub.agreedPlanVersion ?? plan.version;
+      } else {
+        amountInr = plan.monthlyPriceInr;
+        planVersion = plan.version;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const ref = `SB4U-${now.slice(2, 10).replaceAll("-", "")}-${crypto
+      .randomBytes(3)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const payment: StoredPaymentRecord = {
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      userEmail: input.userEmail,
+      userName: input.userName,
+      referenceCode: ref,
+      planId: plan.id,
+      paymentType: "subscription",
+      amountInr,
+      currency: "INR",
+      paymentMethod: input.paymentMethod?.trim() || "upi_manual",
+      verificationStatus:
+        amountInr === 0 ? "verified" : "pending_manual_verification",
+      gatewayStatus:
+        amountInr === 0 ? "free_tier_confirmed" : "awaiting_payment_verification",
+      billingCycle: input.billingCycle,
+      planVersion,
+      notes: input.notes?.trim() || null,
+      verifiedBy: null,
+      verifiedAt: amountInr === 0 ? now : null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    store.payments.unshift(payment);
+    await writeStore(store);
+
+    return {
+      payment,
+      planName: plan.name,
+      serverCalculatedAmountInr: amountInr,
+      billingCycle: input.billingCycle,
+      planVersion,
+      grandfatheredApplied,
+    };
   });
 }

@@ -9,7 +9,7 @@ import { AlbaModal } from "@/components/AlbaModal";
 import { ConsultSection } from "@/components/ConsultSection";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import { SUBSCRIPTION_PLANS, type AlbaDialogState } from "@/data/alba";
+import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
 import type {
   DashboardAnalysisItem,
   DashboardPayload,
@@ -2159,14 +2159,24 @@ export function UserDashboardShell({
                 </section>
               )}
 
-              {/* Existing Plans Overview */}
+              {/* Dynamic Published Plans Overview */}
               {!hasUnlimited && (
                 <section className="flex flex-col gap-3">
-                  <h3 className="font-display text-[22px] text-[#27211C]">
-                    Available Membership Plans
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-display text-[22px] text-[#27211C]">
+                      Available Membership Plans
+                    </h3>
+                    {dashboard.agreedSubscription &&
+                      dashboard.agreedSubscription.grandfathered && (
+                        <span className="inline-flex items-center rounded-full border border-[#B8D0C3] bg-[#EAF2EE] px-3 py-1 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                          Agreed Plan Locked: {dashboard.agreedSubscription.planId} (₹
+                          {dashboard.agreedSubscription.agreedMonthlyPriceInr ?? 0}/mo · v
+                          {dashboard.agreedSubscription.agreedPlanVersion ?? 1})
+                        </span>
+                      )}
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {SUBSCRIPTION_PLANS.map((plan) => {
+                    {(dashboard.availablePlans as SubscriptionPlan[]).map((plan) => {
                       const isCurrent = user.plan === plan.id;
                       return (
                         <div
@@ -2197,6 +2207,11 @@ export function UserDashboardShell({
                             <p className="font-display text-[26px] text-[#0F3D2E]">
                               {plan.price}
                             </p>
+                            {plan.yearlyPriceInr != null && (
+                              <p className="font-label text-[10.5px] text-[#7A6448]">
+                                Or ₹{plan.yearlyPriceInr}/year
+                              </p>
+                            )}
                             <p className="font-body text-[12.5px] text-[#5D584F]">
                               {plan.description}
                             </p>

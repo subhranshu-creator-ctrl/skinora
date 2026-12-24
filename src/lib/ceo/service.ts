@@ -1,5 +1,5 @@
 import type { AnalysisTierId } from "@/data/alba";
-import { SUBSCRIPTION_PLANS } from "@/data/alba";
+import { getPublishedPricingPlans } from "@/lib/pricing/service";
 import { getRecentDiagnosticEvents } from "@/lib/ai/diagnostics";
 import {
   resolveConfiguredGeminiKey,
@@ -696,9 +696,11 @@ export async function listCeoPaymentsAndSubscriptions() {
     userName: s.userName ?? userMap.get(s.userId)?.name ?? "Member",
   }));
 
+  const pricingRes = await getPublishedPricingPlans({ includeInactive: true });
+
   return {
     source,
-    configuredPlans: SUBSCRIPTION_PLANS,
+    configuredPlans: pricingRes.plans,
     payments: enrichedPayments,
     subscriptions: enrichedSubscriptions,
     totals: {
