@@ -112,6 +112,14 @@ export async function ensureAuthoritativeCreditAccount(params: {
           const plan = (row.plan as SubscriptionPlanId) || "free";
           const basicCredits = Number(row.basic_credits ?? 0);
           const advancedCredits = Number(row.advanced_credits ?? 0);
+          const role =
+            row.role === "ceo" || row.role === "founder" || row.role === "customer"
+              ? row.role
+              : undefined;
+          const accountStatus =
+            row.account_status === "suspended" || row.account_status === "active"
+              ? row.account_status
+              : undefined;
           const user = await ensureSupabaseUserRecord({
             id: params.userId,
             email: params.email,
@@ -121,6 +129,8 @@ export async function ensureAuthoritativeCreditAccount(params: {
               plan,
               basicCredits,
               advancedCredits,
+              role,
+              accountStatus,
             },
           });
           return {

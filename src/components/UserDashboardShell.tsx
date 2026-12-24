@@ -576,6 +576,17 @@ export function UserDashboardShell({
           </button>
         );
       })}
+      {user.isCeo && user.role === "ceo" && (
+        <Link
+          href="/ceo"
+          className="mt-2 w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 font-body text-[13.5px] font-medium border border-[#C5A477] bg-[#FBF4E6] text-[#27211C] hover:bg-[#F5E9D0] transition"
+        >
+          <span>CEO Control Centre</span>
+          <span className="font-label text-[9.5px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Private
+          </span>
+        </Link>
+      )}
     </nav>
   );
 

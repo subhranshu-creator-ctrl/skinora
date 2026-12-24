@@ -6,8 +6,11 @@ import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {
   hasUnlimitedAccessEmail,
+  hasVerifiedCeoRole,
   isCeoEmail,
   isFounderEmail as isConfiguredFounderEmail,
+  type AccountRole,
+  type AccountStatus,
 } from "@/lib/founder";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,6 +53,9 @@ export interface StoredUser {
   emailVerified?: boolean;
   passwordHash: string;
   plan: SubscriptionPlanId;
+  role?: AccountRole;
+  accountStatus?: AccountStatus;
+  lastSignInAt?: string | null;
   basicCredits: number;
   advancedCredits: number;
   freeAllowanceVersion?: number;
@@ -63,6 +69,8 @@ export interface PublicUser {
   name: string;
   email: string;
   plan: SubscriptionPlanId;
+  role: AccountRole;
+  accountStatus: AccountStatus;
   isFounder: boolean;
   isCeo: boolean;
   unlimitedAccess: boolean;
@@ -151,10 +159,114 @@ export interface CreditTransactionRecord {
   updatedAt: string;
 }
 
+export interface StoredContactEnquiry {
+  id: string;
+  userId: string | null;
+  name: string;
+  email: string;
+  category: string;
+  message: string;
+  status: "received" | "emailed" | "email_failed";
+  isRead: boolean;
+  responseStatus: "new" | "in_progress" | "resolved" | "archived";
+  adminResponseNote: string | null;
+  respondedBy: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredPaymentRecord {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  referenceCode: string;
+  planId: "free" | "starter" | "progress" | "premium" | "consultancy_report";
+  paymentType: "subscription" | "consultancy_report" | "credit_pack" | "manual_upi";
+  amountInr: number;
+  currency: string;
+  paymentMethod: string;
+  verificationStatus:
+    | "pending_manual_verification"
+    | "verified"
+    | "failed"
+    | "refunded";
+  gatewayStatus: string;
+  notes: string | null;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredSubscriptionRecord {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  planId: SubscriptionPlanId;
+  status: "active" | "trialing" | "past_due" | "cancelled" | "expired";
+  billingCycle: "monthly" | "one_time" | "manual";
+  startedAt: string;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebsiteSettingsConfig {
+  announcementEnabled: boolean;
+  announcementText: string;
+  maintenanceNoticeEnabled: boolean;
+  maintenanceNoticeText: string;
+  homepageNoticeText: string;
+  aboutTagline: string;
+  aboutIntroNote: string;
+  contactEmail: string;
+  supportHours: string;
+  publicReviewsVisible: boolean;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
+export interface CeoAuditLogRecord {
+  id: string;
+  actorUserId: string;
+  actorEmail: string;
+  actionType: string;
+  targetType: string;
+  targetId: string | null;
+  reason: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettingsConfig = {
+  announcementEnabled: false,
+  announcementText: "",
+  maintenanceNoticeEnabled: false,
+  maintenanceNoticeText: "",
+  homepageNoticeText: "",
+  aboutTagline: "YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+  aboutIntroNote: "",
+  contactEmail: "skinbeauty.support@gmail.com",
+  supportHours: "Mon-Sat, 10:00 AM - 6:00 PM IST",
+  publicReviewsVisible: true,
+  updatedBy: null,
+  updatedAt: "2026-12-24T00:00:00.000Z",
+};
+
 interface StoreShape {
   users: StoredUser[];
   analyses: StoredAnalysis[];
   creditTransactions: CreditTransactionRecord[];
+  enquiries: StoredContactEnquiry[];
+  payments: StoredPaymentRecord[];
+  subscriptions: StoredSubscriptionRecord[];
+  websiteSettings: WebsiteSettingsConfig;
+  auditLogs: CeoAuditLogRecord[];
 }
 
 function getStoragePaths() {
@@ -201,6 +313,14 @@ async function readStore(): Promise<StoreShape> {
       creditTransactions: Array.isArray(parsed.creditTransactions)
         ? parsed.creditTransactions
         : [],
+      enquiries: Array.isArray(parsed.enquiries) ? parsed.enquiries : [],
+      payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+      subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
+      websiteSettings:
+        parsed.websiteSettings && typeof parsed.websiteSettings === "object"
+          ? { ...DEFAULT_WEBSITE_SETTINGS, ...parsed.websiteSettings }
+          : { ...DEFAULT_WEBSITE_SETTINGS },
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
     };
     memoryStoreFallback.set(storePath, normalized);
     return normalized;
@@ -212,6 +332,11 @@ async function readStore(): Promise<StoreShape> {
           users: [],
           analyses: [],
           creditTransactions: [],
+          enquiries: [],
+          payments: [],
+          subscriptions: [],
+          websiteSettings: { ...DEFAULT_WEBSITE_SETTINGS },
+          auditLogs: [],
         }
       );
     }
@@ -275,9 +400,25 @@ export function isFounderEmail(
 
 export function toPublicUser(user: StoredUser): PublicUser {
   const verified = Boolean(user.emailVerified);
-  const founder = isFounderEmail(user.email, verified);
-  const ceo = isCeoEmail(user.email, verified);
-  const unlimitedAccess = founder || ceo;
+  const accountStatus: AccountStatus =
+    user.accountStatus === "suspended" ? "suspended" : "active";
+  const isActive = accountStatus === "active";
+  const founder = isActive && isFounderEmail(user.email, verified);
+  const ceo = hasVerifiedCeoRole({
+    email: user.email,
+    emailVerified: verified,
+    role: user.role,
+    accountStatus,
+  });
+  const role: AccountRole =
+    user.role === "ceo" || user.role === "founder" || user.role === "customer"
+      ? user.role
+      : ceo
+        ? "ceo"
+        : founder
+          ? "founder"
+          : "customer";
+  const unlimitedAccess = isActive && (founder || ceo);
   const safePlan: SubscriptionPlanId = founder
     ? "founder"
     : ceo
@@ -290,6 +431,8 @@ export function toPublicUser(user: StoredUser): PublicUser {
     name: user.name,
     email: user.email,
     plan: safePlan,
+    role,
+    accountStatus,
     isFounder: founder,
     isCeo: ceo,
     unlimitedAccess,
@@ -495,6 +638,8 @@ export async function ensureSupabaseUserRecord(input: {
     plan: SubscriptionPlanId;
     basicCredits: number;
     advancedCredits: number;
+    role?: AccountRole;
+    accountStatus?: AccountStatus;
   } | null;
 }): Promise<PublicUser> {
   return withStoreLock(async () => {
@@ -531,6 +676,20 @@ export async function ensureSupabaseUserRecord(input: {
           byId.advancedCredits = input.authoritativeAccount.advancedCredits;
           dirty = true;
         }
+        if (
+          input.authoritativeAccount.role &&
+          byId.role !== input.authoritativeAccount.role
+        ) {
+          byId.role = input.authoritativeAccount.role;
+          dirty = true;
+        }
+        if (
+          input.authoritativeAccount.accountStatus &&
+          byId.accountStatus !== input.authoritativeAccount.accountStatus
+        ) {
+          byId.accountStatus = input.authoritativeAccount.accountStatus;
+          dirty = true;
+        }
       }
       const founder = isFounderEmail(byId.email, verified);
       if (founder && byId.plan !== "founder") {
@@ -562,6 +721,12 @@ export async function ensureSupabaseUserRecord(input: {
         byEmail.plan = input.authoritativeAccount.plan;
         byEmail.basicCredits = input.authoritativeAccount.basicCredits;
         byEmail.advancedCredits = input.authoritativeAccount.advancedCredits;
+        if (input.authoritativeAccount.role) {
+          byEmail.role = input.authoritativeAccount.role;
+        }
+        if (input.authoritativeAccount.accountStatus) {
+          byEmail.accountStatus = input.authoritativeAccount.accountStatus;
+        }
       }
       if (isFounderEmail(byEmail.email, verified) && byEmail.plan !== "founder") {
         byEmail.plan = "founder";
@@ -587,8 +752,17 @@ export async function ensureSupabaseUserRecord(input: {
     }
 
     const founder = isFounderEmail(normalizedEmail, verified);
-    const ceo = isCeoEmail(normalizedEmail, verified);
+    const hasExplicitNonCeoRole =
+      Boolean(input.authoritativeAccount?.role) &&
+      input.authoritativeAccount?.role !== "ceo";
+    const ceo =
+      !hasExplicitNonCeoRole && isCeoEmail(normalizedEmail, verified);
     const unlimited = founder || ceo;
+    const resolvedRole: AccountRole =
+      input.authoritativeAccount?.role ??
+      (ceo ? "ceo" : founder ? "founder" : "customer");
+    const resolvedStatus: AccountStatus =
+      input.authoritativeAccount?.accountStatus ?? "active";
     const now = new Date().toISOString();
     const user: StoredUser = {
       id: input.id,
@@ -601,6 +775,8 @@ export async function ensureSupabaseUserRecord(input: {
         : ceo
           ? "premium"
           : (input.authoritativeAccount?.plan ?? "free"),
+      role: resolvedRole,
+      accountStatus: resolvedStatus,
       basicCredits: unlimited
         ? 999999
         : (input.authoritativeAccount?.basicCredits ?? FREE_BASIC_ALLOWANCE),
@@ -1351,5 +1527,542 @@ export async function updateLocalReviewInvitationStatus(
     user.reviewInvitation = rec;
     await writeStore(store);
     return rec;
+  });
+}
+
+// ============================================================================
+// CEO Control Centre Store Helpers (used locally & for test/fallback resilience)
+// ============================================================================
+
+export async function appendLocalCeoAuditLog(entry: {
+  actorUserId: string;
+  actorEmail: string;
+  actionType: string;
+  targetType: string;
+  targetId?: string | null;
+  reason?: string | null;
+  details?: Record<string, unknown>;
+}): Promise<CeoAuditLogRecord> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const record: CeoAuditLogRecord = {
+      id: crypto.randomUUID(),
+      actorUserId: entry.actorUserId,
+      actorEmail: entry.actorEmail,
+      actionType: entry.actionType,
+      targetType: entry.targetType,
+      targetId: entry.targetId ?? null,
+      reason: entry.reason ?? null,
+      details: entry.details ?? {},
+      createdAt: new Date().toISOString(),
+    };
+    store.auditLogs.unshift(record);
+    if (store.auditLogs.length > 500) {
+      store.auditLogs.length = 500;
+    }
+    await writeStore(store);
+    return record;
+  });
+}
+
+export async function listLocalCeoAuditLogs(limit = 100): Promise<CeoAuditLogRecord[]> {
+  const store = await readStore();
+  return [...store.auditLogs]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+}
+
+export async function listLocalUsersWithStats() {
+  const store = await readStore();
+  return store.users
+    .map((u) => {
+      const pub = toPublicUser(u);
+      const userAnalyses = store.analyses.filter((a) => a.userId === u.id);
+      const lastAnalysis = userAnalyses.reduce<string | null>((latest, item) => {
+        if (!latest || item.createdAt > latest) return item.createdAt;
+        return latest;
+      }, null);
+      return {
+        ...pub,
+        emailVerified: Boolean(u.emailVerified),
+        totalAnalyses: userAnalyses.length,
+        lastAnalysisAt: lastAnalysis,
+        lastSignInAt: u.lastSignInAt ?? null,
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function updateLocalUserStatus(input: {
+  targetUserId: string;
+  accountStatus: AccountStatus;
+  reason: string;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<{ user: PublicUser; auditLog: CeoAuditLogRecord }> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === input.targetUserId);
+    if (!user) {
+      throw new Error("USER_NOT_FOUND");
+    }
+    const pub = toPublicUser(user);
+    if (pub.isCeo && input.accountStatus === "suspended") {
+      throw new Error("CANNOT_SUSPEND_CEO");
+    }
+    user.accountStatus = input.accountStatus;
+    const auditLog: CeoAuditLogRecord = {
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType:
+        input.accountStatus === "suspended" ? "user_suspended" : "user_reactivated",
+      targetType: "user",
+      targetId: user.id,
+      reason: input.reason,
+      details: { targetEmail: user.email, newStatus: input.accountStatus },
+      createdAt: new Date().toISOString(),
+    };
+    store.auditLogs.unshift(auditLog);
+    await writeStore(store);
+    return { user: toPublicUser(user), auditLog };
+  });
+}
+
+export async function listAllLocalAnalysesMetadata(): Promise<StoredAnalysis[]> {
+  const store = await readStore();
+  return store.analyses
+    .map(sanitizeAnalysisForClient)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function findLocalAnalysisRecordById(
+  analysisId: string
+): Promise<StoredAnalysis | null> {
+  const store = await readStore();
+  const found =
+    store.analyses.find(
+      (a) =>
+        a.id === analysisId || a.reportVerification?.reportId === analysisId
+    ) ?? null;
+  return found ? sanitizeAnalysisForClient(found) : null;
+}
+
+export async function listAllLocalCreditTransactions(): Promise<CreditTransactionRecord[]> {
+  const store = await readStore();
+  return [...store.creditTransactions]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((tx) => {
+      const copy = { ...tx };
+      delete copy.reservationTokenHash;
+      return copy;
+    });
+}
+
+export async function adjustLocalCreditsByCeo(input: {
+  targetUserId: string;
+  creditTier: AnalysisTierId;
+  action: "add" | "deduct" | "refund";
+  amount: number;
+  reason: string;
+  idempotencyKey?: string | null;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<{
+  replayed: boolean;
+  user: PublicUser;
+  transaction: CreditTransactionRecord;
+  auditLog?: CeoAuditLogRecord;
+}> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === input.targetUserId);
+    if (!user) {
+      throw new Error("USER_NOT_FOUND");
+    }
+
+    const cleanKey = input.idempotencyKey?.trim() || null;
+    if (cleanKey) {
+      const existing = store.creditTransactions.find(
+        (tx) =>
+          tx.userId === input.targetUserId && tx.idempotencyKey === cleanKey
+      );
+      if (existing) {
+        return {
+          replayed: true,
+          user: toPublicUser(user),
+          transaction: existing,
+        };
+      }
+    }
+
+    const prevBalance =
+      input.creditTier === "basic" ? user.basicCredits : user.advancedCredits;
+    let newBalance = prevBalance;
+    let creditAmount = input.amount;
+    let txType: CreditTransactionType = "allocation";
+    let txStatus: CreditTransactionStatus = "completed";
+
+    if (input.action === "deduct") {
+      if (prevBalance < input.amount) {
+        throw new Error("INSUFFICIENT_CREDITS_FOR_DEDUCTION");
+      }
+      newBalance = prevBalance - input.amount;
+      creditAmount = -input.amount;
+      txType = "charge";
+    } else if (input.action === "refund") {
+      newBalance = prevBalance + input.amount;
+      creditAmount = input.amount;
+      txType = "refund";
+      txStatus = "refunded";
+    } else {
+      newBalance = prevBalance + input.amount;
+      creditAmount = input.amount;
+      txType = "allocation";
+    }
+
+    if (input.creditTier === "basic") {
+      user.basicCredits = newBalance;
+    } else {
+      user.advancedCredits = newBalance;
+    }
+
+    const now = new Date().toISOString();
+    const tx: CreditTransactionRecord = {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      analysisId: null,
+      idempotencyKey: cleanKey,
+      creditTier: input.creditTier,
+      transactionType: txType,
+      creditAmount,
+      previousBalance: prevBalance,
+      newBalance,
+      status: txStatus,
+      reason: `CEO adjustment (${input.action}): ${input.reason}`,
+      metadata: {
+        adjustedByUserId: input.actorUserId,
+        adjustedByEmail: input.actorEmail,
+        ceoAction: input.action,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.creditTransactions.unshift(tx);
+
+    const auditLog: CeoAuditLogRecord = {
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: `credit_${input.action}`,
+      targetType: "credit_account",
+      targetId: user.id,
+      reason: input.reason,
+      details: {
+        creditTier: input.creditTier,
+        amount: input.amount,
+        previousBalance: prevBalance,
+        newBalance,
+        transactionId: tx.id,
+      },
+      createdAt: now,
+    };
+    store.auditLogs.unshift(auditLog);
+    await writeStore(store);
+
+    return {
+      replayed: false,
+      user: toPublicUser(user),
+      transaction: tx,
+      auditLog,
+    };
+  });
+}
+
+export async function recordLocalSupportEnquiry(input: {
+  id: string;
+  userId: string | null;
+  name: string;
+  email: string;
+  category: string;
+  message: string;
+  status: "received" | "emailed" | "email_failed";
+  createdAt: string;
+}): Promise<StoredContactEnquiry> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const existing = store.enquiries.find((e) => e.id === input.id);
+    if (existing) {
+      existing.status = input.status;
+      existing.updatedAt = new Date().toISOString();
+      await writeStore(store);
+      return existing;
+    }
+    const row: StoredContactEnquiry = {
+      id: input.id,
+      userId: input.userId,
+      name: input.name,
+      email: input.email,
+      category: input.category,
+      message: input.message,
+      status: input.status,
+      isRead: false,
+      responseStatus: "new",
+      adminResponseNote: null,
+      respondedBy: null,
+      respondedAt: null,
+      createdAt: input.createdAt,
+      updatedAt: input.createdAt,
+    };
+    store.enquiries.unshift(row);
+    await writeStore(store);
+    return row;
+  });
+}
+
+export async function listLocalSupportEnquiries(): Promise<StoredContactEnquiry[]> {
+  const store = await readStore();
+  return [...store.enquiries].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+export async function updateLocalSupportEnquiry(input: {
+  id: string;
+  isRead?: boolean;
+  responseStatus: "new" | "in_progress" | "resolved" | "archived";
+  adminResponseNote?: string | null;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<StoredContactEnquiry> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const row = store.enquiries.find((e) => e.id === input.id);
+    if (!row) {
+      throw new Error("ENQUIRY_NOT_FOUND");
+    }
+    if (typeof input.isRead === "boolean") {
+      row.isRead = input.isRead;
+    }
+    row.responseStatus = input.responseStatus;
+    if (input.adminResponseNote !== undefined) {
+      row.adminResponseNote = input.adminResponseNote?.trim() || null;
+    }
+    row.respondedBy = input.actorUserId;
+    if (
+      input.responseStatus === "resolved" ||
+      input.responseStatus === "in_progress"
+    ) {
+      row.respondedAt = new Date().toISOString();
+    }
+    row.updatedAt = new Date().toISOString();
+
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: "enquiry_updated",
+      targetType: "contact_enquiry",
+      targetId: row.id,
+      reason: `Updated enquiry status to ${input.responseStatus}`,
+      details: { isRead: row.isRead, responseStatus: row.responseStatus },
+      createdAt: row.updatedAt,
+    });
+
+    await writeStore(store);
+    return row;
+  });
+}
+
+export async function listLocalPayments(): Promise<StoredPaymentRecord[]> {
+  const store = await readStore();
+  return [...store.payments].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+export async function updateLocalPaymentStatus(input: {
+  paymentId: string;
+  verificationStatus:
+    | "pending_manual_verification"
+    | "verified"
+    | "failed"
+    | "refunded";
+  notes?: string | null;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<StoredPaymentRecord> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const row = store.payments.find((p) => p.id === input.paymentId);
+    if (!row) {
+      throw new Error("PAYMENT_RECORD_NOT_FOUND");
+    }
+    row.verificationStatus = input.verificationStatus;
+    row.gatewayStatus =
+      input.verificationStatus === "verified"
+        ? "manually_verified"
+        : input.verificationStatus === "refunded"
+          ? "refunded"
+          : input.verificationStatus === "failed"
+            ? "verification_failed"
+            : "manual_review_required";
+    if (input.notes) {
+      row.notes = input.notes.trim();
+    }
+    row.verifiedBy = input.actorUserId;
+    if (input.verificationStatus === "verified") {
+      row.verifiedAt = new Date().toISOString();
+    }
+    row.updatedAt = new Date().toISOString();
+
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: "payment_status_updated",
+      targetType: "payment_record",
+      targetId: row.id,
+      reason:
+        input.notes?.trim() ||
+        `Payment verification updated to ${input.verificationStatus}`,
+      details: {
+        verificationStatus: row.verificationStatus,
+        amountInr: row.amountInr,
+      },
+      createdAt: row.updatedAt,
+    });
+    await writeStore(store);
+    return row;
+  });
+}
+
+export async function createLocalPaymentRecord(
+  input: Omit<StoredPaymentRecord, "id" | "createdAt" | "updatedAt">
+): Promise<StoredPaymentRecord> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const now = new Date().toISOString();
+    const row: StoredPaymentRecord = {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.payments.unshift(row);
+    await writeStore(store);
+    return row;
+  });
+}
+
+export async function listLocalSubscriptions(): Promise<StoredSubscriptionRecord[]> {
+  const store = await readStore();
+  return [...store.subscriptions].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+}
+
+export async function updateLocalSubscriptionRecord(input: {
+  targetUserId: string;
+  planId: SubscriptionPlanId;
+  status: "active" | "trialing" | "past_due" | "cancelled" | "expired";
+  reason?: string;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<StoredSubscriptionRecord> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === input.targetUserId);
+    if (!user) {
+      throw new Error("USER_NOT_FOUND");
+    }
+    const now = new Date().toISOString();
+    let row = store.subscriptions.find(
+      (s) => s.userId === input.targetUserId
+    );
+    if (!row) {
+      row = {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        userEmail: user.email,
+        userName: user.name,
+        planId: input.planId,
+        status: input.status,
+        billingCycle: input.planId === "free" ? "manual" : "monthly",
+        startedAt: now,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: input.status === "cancelled",
+        updatedBy: input.actorUserId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.subscriptions.unshift(row);
+    } else {
+      row.planId = input.planId;
+      row.status = input.status;
+      row.cancelAtPeriodEnd = input.status === "cancelled";
+      row.updatedBy = input.actorUserId;
+      row.updatedAt = now;
+    }
+
+    user.plan =
+      input.status === "cancelled" || input.status === "expired"
+        ? "free"
+        : input.planId;
+
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: "subscription_updated",
+      targetType: "user_subscription",
+      targetId: user.id,
+      reason: input.reason?.trim() || "CEO subscription update",
+      details: { planId: input.planId, status: input.status },
+      createdAt: now,
+    });
+
+    await writeStore(store);
+    return row;
+  });
+}
+
+export async function getLocalWebsiteSettings(): Promise<WebsiteSettingsConfig> {
+  const store = await readStore();
+  return store.websiteSettings ?? { ...DEFAULT_WEBSITE_SETTINGS };
+}
+
+export async function updateLocalWebsiteSettings(input: {
+  settings: Partial<WebsiteSettingsConfig>;
+  actorUserId: string;
+  actorEmail: string;
+}): Promise<WebsiteSettingsConfig> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const now = new Date().toISOString();
+    store.websiteSettings = {
+      ...DEFAULT_WEBSITE_SETTINGS,
+      ...store.websiteSettings,
+      ...input.settings,
+      updatedBy: input.actorUserId,
+      updatedAt: now,
+    };
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail,
+      actionType: "website_settings_updated",
+      targetType: "website_settings",
+      targetId: "default",
+      reason: "Updated public website controls",
+      details: {
+        announcementEnabled: store.websiteSettings.announcementEnabled,
+        maintenanceNoticeEnabled: store.websiteSettings.maintenanceNoticeEnabled,
+        publicReviewsVisible: store.websiteSettings.publicReviewsVisible,
+      },
+      createdAt: now,
+    });
+    await writeStore(store);
+    return store.websiteSettings;
   });
 }

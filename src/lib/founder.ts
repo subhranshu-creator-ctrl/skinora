@@ -3,6 +3,9 @@ const DEFAULT_FOUNDER_EMAIL = "jenakanhucharan20@gmail.com";
 export const FOUNDER_EMAIL = DEFAULT_FOUNDER_EMAIL;
 export const CEO_EMAIL = "skinbeauty.support@gmail.com";
 
+export type AccountRole = "customer" | "founder" | "ceo";
+export type AccountStatus = "active" | "suspended";
+
 function normalizeEmail(email: string | null | undefined): string {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
@@ -46,6 +49,24 @@ export function isCeoEmail(
   if (!emailVerified) return false;
   const normalized = normalizeEmail(email);
   return normalized === CEO_EMAIL;
+}
+
+export function hasVerifiedCeoRole(params: {
+  email: string | null | undefined;
+  emailVerified?: boolean;
+  role?: string | null;
+  accountStatus?: string | null;
+}): boolean {
+  if (!isCeoEmail(params.email, Boolean(params.emailVerified))) {
+    return false;
+  }
+  if (params.accountStatus === "suspended") {
+    return false;
+  }
+  if (params.role && params.role !== "ceo") {
+    return false;
+  }
+  return true;
 }
 
 export function hasUnlimitedAccessEmail(

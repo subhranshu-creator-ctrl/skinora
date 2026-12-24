@@ -100,6 +100,18 @@ export async function POST(request: Request) {
     );
   }
 
+  if (sessionUser.accountStatus === "suspended") {
+    return NextResponse.json(
+      {
+        error:
+          "Your account has been temporarily suspended. Please contact Skinbeauty4u support.",
+        code: "ACCOUNT_SUSPENDED",
+        requestId,
+      },
+      { status: 403 }
+    );
+  }
+
   let latestQuota = {
     basicCredits: sessionUser.basicCredits,
     advancedCredits: sessionUser.advancedCredits,

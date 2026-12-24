@@ -74,6 +74,7 @@ export function CustomerReviewsCarousel() {
   const [averageRating, setAverageRating] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [fetchError, setFetchError] = useState(false);
+  const [publicVisible, setPublicVisible] = useState(true);
 
   const [cardsPerView, setCardsPerView] = useState(1);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -106,6 +107,15 @@ export function CustomerReviewsCarousel() {
         .finally(() => {
           if (active) setLoaded(true);
         });
+
+      fetch("/api/site-settings", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { settings?: { publicReviewsVisible?: boolean } } | null) => {
+          if (active && typeof data?.settings?.publicReviewsVisible === "boolean") {
+            setPublicVisible(data.settings.publicReviewsVisible);
+          }
+        })
+        .catch(() => undefined);
     };
 
     load();
@@ -181,6 +191,10 @@ export function CustomerReviewsCarousel() {
   };
 
   const totalDots = maxIndex + 1;
+
+  if (!publicVisible) {
+    return null;
+  }
 
   return (
     <section
