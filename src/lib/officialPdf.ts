@@ -585,7 +585,6 @@ function buildStandardHeaderFooter(params: {
   reportId: string;
   tier: string;
   logoImg: EmbeddedPdfImage | null;
-  sigImg: EmbeddedPdfImage | null;
 }): { ops: TextOp[]; shapes: string } {
   const tierUpper =
     String(params.tier || "basic").toUpperCase() === "ADVANCED"
@@ -609,20 +608,6 @@ function buildStandardHeaderFooter(params: {
     ops.push({ x: 36, y: 807, size: 15, font: "F3", color: "1 1 1 rg", text: "Skinbeauty4u" });
   }
 
-  if (params.sigImg) {
-    shapes.push(
-      drawAspectFitImageCmd(params.sigImg, { x: 364, y: 19, w: 86, h: 28 })
-    );
-    ops.push({
-      x: 356,
-      y: 10,
-      size: 6.3,
-      font: "F2",
-      color: EMERALD_TEXT,
-      text: "CEO Signature: Subhranshu Sekhar",
-    });
-  }
-
   ops.push(
     {
       x: 344,
@@ -643,18 +628,10 @@ function buildStandardHeaderFooter(params: {
     {
       x: 36,
       y: 35,
-      size: 7.4,
+      size: 7.6,
       font: "F1",
       color: MUTED_TEXT,
-      text: `Report ID: ${params.reportId} | Skinbeauty4u Official Report`,
-    },
-    {
-      x: 36,
-      y: 23,
-      size: 6.7,
-      font: "F1",
-      color: MUTED_TEXT,
-      text: "Confidential - Informational Cosmetic Assessment Only",
+      text: `Report ID: ${params.reportId} | Confidential - Informational Cosmetic Assessment Only`,
     },
     {
       x: 500,
@@ -1035,7 +1012,6 @@ export function generateOfficialStoredAnalysisPdf(
     reportId: analysis.id,
     tier: analysis.tier,
     logoImg: logoPdfImg,
-    sigImg: sigPdfImg,
   });
   const coverShapes: string[] = [
     p1Header.shapes,
@@ -1183,7 +1159,6 @@ export function generateOfficialStoredAnalysisPdf(
       reportId: analysis.id,
       tier: analysis.tier,
       logoImg: logoPdfImg,
-      sigImg: sigPdfImg,
     });
     streams.push(
       renderStream([...hf.ops, ...secPage.ops], [hf.shapes, secPage.shapes].filter(Boolean).join("\n"))
@@ -1198,7 +1173,6 @@ export function generateOfficialStoredAnalysisPdf(
     reportId: analysis.id,
     tier: analysis.tier,
     logoImg: logoPdfImg,
-    sigImg: sigPdfImg,
   });
   const boxTop = 530;
   const finalShapesList = [

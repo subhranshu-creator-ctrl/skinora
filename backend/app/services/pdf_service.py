@@ -435,36 +435,18 @@ def generate_skin_analysis_pdf(
             ha="right",
         )
 
-        # Consistent Deep Emerald Footer (includes CEO Signature across every page)
+        # Consistent Deep Emerald Footer
         ax.plot([0.06, 0.94], [0.058, 0.058], color=EMERALD, linewidth=1.1)
         ax.text(
             0.06,
-            0.039,
-            f"Report ID: {report_id}",
-            fontsize=7.3,
+            0.036,
+            f"Report ID: {report_id}  |  Confidential — Informational Cosmetic Assessment Only",
+            fontsize=7.5,
             color=MUTED,
         )
-        ax.text(
-            0.06,
-            0.025,
-            "Confidential — Informational Cosmetic Assessment Only",
-            fontsize=6.6,
-            color=MUTED,
-        )
-        if ceo_sig_img is not None:
-            _draw_aspect_preserved_image(fig, ax, (0.58, 0.017, 0.16, 0.036), ceo_sig_img, draw_frame=False)
-            ax.text(
-                0.66,
-                0.007,
-                "CEO Signature · Subhranshu Sekhar",
-                fontsize=5.8,
-                fontweight="bold",
-                color=EMERALD,
-                ha="center",
-            )
         ax.text(
             0.94,
-            0.034,
+            0.036,
             f"Page {page_num} of {total_pages}",
             fontsize=8.0,
             fontweight="bold",

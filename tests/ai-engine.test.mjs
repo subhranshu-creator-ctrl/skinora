@@ -479,10 +479,11 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
     assert.equal(text.includes("AI-Generated & Digitally Verified Skin Consultancy Report"), true);
     assert.equal(text.includes("/ImSig"), true, `${tier} PDF must embed CEO signature image`);
     assert.equal(
-      (text.match(/CEO Signature: Subhranshu Sekhar/g) || []).length,
-      6,
-      `${tier} PDF must maintain CEO signature across all 6 pages`
+      (text.match(/\/ImSig Do/g) || []).length,
+      1,
+      `${tier} PDF must draw CEO signature only once on the last page`
     );
+    assert.equal(text.includes("CEO Signature: Subhranshu Sekhar"), false);
     assert.equal(text.includes("Authorized CEO Signature"), true);
   }
 
