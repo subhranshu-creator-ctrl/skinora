@@ -212,6 +212,8 @@ test("Sliding footer reviews carousel renders below Consultancy Form without fak
   );
   assert.equal(footerSrc.includes("CustomerReviewsCarousel"), true);
   assert.equal(footerSrc.includes("showReviewsCarousel = true"), true);
+  assert.equal(footerSrc.includes("https://www.instagram.com/care.skinbeauty4u/"), true);
+  assert.equal(footerSrc.includes("@care.skinbeauty4u"), true);
 
   const carouselSrc = fs.readFileSync(
     path.join(projectRoot, "src/components/CustomerReviewsCarousel.tsx"),

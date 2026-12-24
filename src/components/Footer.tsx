@@ -4,8 +4,7 @@ import { AlbaLogoMark, InstagramIcon } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
-const INSTAGRAM_URL =
-  "https://www.instagram.com/care.skinbeauty4u?jplx=cWRmcWR3czRmMnFm";
+const INSTAGRAM_URL = "https://www.instagram.com/care.skinbeauty4u/";
 const FEEDBACK_FORM_URL = "https://forms.gle/N1cLABqRguDVvVKe8";
 
 interface FooterProps {
@@ -150,15 +149,20 @@ export function Footer({
                 Instagram · Journal
               </button>
             </nav>
-            <div className="pt-2 flex items-center gap-3">
+            <div className="pt-2 flex items-center">
               <a
                 href={INSTAGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="group inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-on-dark-surface/20 text-on-dark-surface/85 transition-all duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-accent hover:text-accent hover:bg-on-dark-surface/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent active:scale-95 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                aria-label="Instagram @care.skinbeauty4u"
+                className="group inline-flex items-center gap-2.5 rounded-full border border-accent/45 bg-on-dark-surface/[0.03] pl-1.5 pr-3.5 py-1 text-on-dark-surface/90 transition-all duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-accent hover:text-accent hover:bg-on-dark-surface/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent active:scale-[0.98] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
               >
-                <InstagramIcon className="h-[18px] w-[18px] sm:h-5 sm:w-5 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+                <span className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full border border-on-dark-surface/20 text-accent transition-colors group-hover:border-accent/70">
+                  <InstagramIcon className="h-[16px] w-[16px] sm:h-[17px] sm:w-[17px] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+                </span>
+                <span className="font-body text-[13.5px] sm:text-[14px] tracking-[0.01em] text-on-dark-surface group-hover:text-accent whitespace-nowrap">
+                  @care.skinbeauty4u
+                </span>
               </a>
             </div>
           </div>
