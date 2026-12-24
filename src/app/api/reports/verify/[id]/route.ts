@@ -4,6 +4,7 @@ import { getFastApiBaseUrl } from "@/lib/backendProxy";
 import {
   buildVerificationStatement,
   computeNextReportVerificationCode,
+  resolveCeoSignaturePath,
 } from "@/lib/officialPdf";
 import { findAnalysisById } from "@/lib/serverStore";
 
@@ -62,6 +63,7 @@ export async function GET(
       verified_by: "Subhranshu Sekhar",
       designation: "Chief Executive Officer",
       organization: "Skinbeauty4u",
+      signature_asset_available: resolveCeoSignaturePath() !== null,
       verification_code_prefix: `${expected.slice(0, 11)}...`,
       verification_statement: buildVerificationStatement(),
     });

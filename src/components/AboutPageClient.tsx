@@ -36,13 +36,13 @@ export function AboutPageClient() {
             </h2>
 
             <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
-              CEO – Subhranshu Sekhar Panda
+              CEO – Subhranshu Sekhar
             </p>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
               <strong className="font-semibold text-on-surface">
-                Subhranshu Sekhar Panda, Chief Executive Officer (CEO) of{" "}
+                Subhranshu Sekhar, Chief Executive Officer (CEO) of{" "}
                 <em className="font-display italic font-medium text-[1.08em]">
                   Skinbeauty4u
                 </em>

@@ -435,18 +435,36 @@ def generate_skin_analysis_pdf(
             ha="right",
         )
 
-        # Consistent Deep Emerald Footer
+        # Consistent Deep Emerald Footer (includes CEO Signature across every page)
         ax.plot([0.06, 0.94], [0.058, 0.058], color=EMERALD, linewidth=1.1)
         ax.text(
             0.06,
-            0.036,
-            f"Report ID: {report_id}  |  Confidential — Informational Cosmetic Assessment Only",
-            fontsize=7.5,
+            0.039,
+            f"Report ID: {report_id}",
+            fontsize=7.3,
             color=MUTED,
         )
         ax.text(
+            0.06,
+            0.025,
+            "Confidential — Informational Cosmetic Assessment Only",
+            fontsize=6.6,
+            color=MUTED,
+        )
+        if ceo_sig_img is not None:
+            _draw_aspect_preserved_image(fig, ax, (0.58, 0.017, 0.16, 0.036), ceo_sig_img, draw_frame=False)
+            ax.text(
+                0.66,
+                0.007,
+                "CEO Signature · Subhranshu Sekhar",
+                fontsize=5.8,
+                fontweight="bold",
+                color=EMERALD,
+                ha="center",
+            )
+        ax.text(
             0.94,
-            0.036,
+            0.034,
             f"Page {page_num} of {total_pages}",
             fontsize=8.0,
             fontweight="bold",
@@ -806,7 +824,7 @@ def generate_skin_analysis_pdf(
         # Authentic signature image IF supplied; else Emerald & Gold geometric Digital Verification Seal
         if ceo_sig_img is not None:
             _draw_aspect_preserved_image(fig, ax, (0.58, 0.375, 0.31, 0.135), ceo_sig_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
-            ax.text(0.735, 0.355, "Authorized CEO Signature", fontsize=8.0, color=EMERALD, ha="center")
+            ax.text(0.735, 0.355, "Authorized CEO Signature · Subhranshu Sekhar", fontsize=8.0, color=EMERALD, ha="center")
         else:
             seal_w = 0.21
             seal_h = seal_w * (8.27 / 11.69)

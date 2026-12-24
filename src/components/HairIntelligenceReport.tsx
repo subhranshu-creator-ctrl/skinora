@@ -1,6 +1,10 @@
 "use client";
 
+import {
+  DigitalVerificationCard,
+} from "@/components/DigitalVerificationCard";
 import type {
+  CeoVerificationData,
   ProgressComparisonData,
   VisionCharacteristicFindingData,
   VisionStatusMeta,
@@ -58,6 +62,7 @@ export interface HairIntelligenceReportPayload {
   detailed_findings?: VisionCharacteristicFindingData[];
   hair_consultation?: HairConsultationData | null;
   progress_comparison?: ProgressComparisonData | null;
+  ceo_verification?: CeoVerificationData | null;
   vision_status?: VisionStatusMeta;
   recommendations: {
     morning_routine: string[];
@@ -440,6 +445,25 @@ export function HairIntelligenceReport({ report }: HairIntelligenceReportProps) 
           )}
         </div>
       )}
+
+      <DigitalVerificationCard
+        reportId={report.ceo_verification?.report_id ?? report.analysis_id}
+        generationDate={
+          report.ceo_verification?.verification_date ?? report.created_at ?? ""
+        }
+        issuedBy={report.ceo_verification?.issued_by}
+        authorizedBy={
+          report.ceo_verification?.authorized_by ??
+          report.ceo_verification?.verified_by
+        }
+        designation={report.ceo_verification?.designation}
+        organization={report.ceo_verification?.organization}
+        verificationCode={report.ceo_verification?.verification_code}
+        signatureAssetAvailable={
+          report.ceo_verification?.signature_asset_available ?? true
+        }
+        verificationStatement={report.ceo_verification?.verification_statement}
+      />
 
       <p className="font-label text-mono-xs text-on-surface-variant/85">
         {report.recommendations.disclaimer}

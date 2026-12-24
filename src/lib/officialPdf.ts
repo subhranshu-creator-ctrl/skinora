@@ -585,6 +585,7 @@ function buildStandardHeaderFooter(params: {
   reportId: string;
   tier: string;
   logoImg: EmbeddedPdfImage | null;
+  sigImg: EmbeddedPdfImage | null;
 }): { ops: TextOp[]; shapes: string } {
   const tierUpper =
     String(params.tier || "basic").toUpperCase() === "ADVANCED"
@@ -608,6 +609,20 @@ function buildStandardHeaderFooter(params: {
     ops.push({ x: 36, y: 807, size: 15, font: "F3", color: "1 1 1 rg", text: "Skinbeauty4u" });
   }
 
+  if (params.sigImg) {
+    shapes.push(
+      drawAspectFitImageCmd(params.sigImg, { x: 364, y: 19, w: 86, h: 28 })
+    );
+    ops.push({
+      x: 356,
+      y: 10,
+      size: 6.3,
+      font: "F2",
+      color: EMERALD_TEXT,
+      text: "CEO Signature: Subhranshu Sekhar",
+    });
+  }
+
   ops.push(
     {
       x: 344,
@@ -628,10 +643,18 @@ function buildStandardHeaderFooter(params: {
     {
       x: 36,
       y: 35,
-      size: 7.6,
+      size: 7.4,
       font: "F1",
       color: MUTED_TEXT,
-      text: `Report ID: ${params.reportId} | Confidential - Informational Cosmetic Assessment Only`,
+      text: `Report ID: ${params.reportId} | Skinbeauty4u Official Report`,
+    },
+    {
+      x: 36,
+      y: 23,
+      size: 6.7,
+      font: "F1",
+      color: MUTED_TEXT,
+      text: "Confidential - Informational Cosmetic Assessment Only",
     },
     {
       x: 500,
@@ -663,11 +686,29 @@ export function generateOfficialStoredAnalysisPdf(
     logoBytes = null;
   }
 
+  let sigBytes: Buffer | null = null;
+  try {
+    sigBytes = fs.readFileSync(
+      path.join(process.cwd(), "public", "images", "ceo-signature.png")
+    );
+  } catch {
+    const fallbackSig = resolveCeoSignaturePath();
+    if (fallbackSig) {
+      try {
+        sigBytes = fs.readFileSync(/*turbopackIgnore: true*/ fallbackSig);
+      } catch {
+        sigBytes = null;
+      }
+    }
+  }
+
   const logoPdfImg = decodeImageForPdf("ImLogo", logoBytes);
   const userPdfImg = decodeImageForPdf("ImUser", options?.userImageBytes);
+  const sigPdfImg = decodeImageForPdf("ImSig", sigBytes);
   const embeddedImages: EmbeddedPdfImage[] = [];
   if (logoPdfImg) embeddedImages.push(logoPdfImg);
   if (userPdfImg) embeddedImages.push(userPdfImg);
+  if (sigPdfImg) embeddedImages.push(sigPdfImg);
 
   const adv = (analysis.advancedReport ?? {}) as AdvRecord;
   const skinIndex = (adv.skin_index ?? null) as AdvRecord | null;
@@ -698,7 +739,7 @@ export function generateOfficialStoredAnalysisPdf(
     analysis.id,
     analysis.createdAt
   );
-  const sigExists = resolveCeoSignaturePath() !== null;
+  const sigExists = sigPdfImg !== null || resolveCeoSignaturePath() !== null;
   const createdDisplay = analysis.createdAt.slice(0, 19).replace("T", " ");
 
   const tierUpper =
@@ -994,6 +1035,7 @@ export function generateOfficialStoredAnalysisPdf(
     reportId: analysis.id,
     tier: analysis.tier,
     logoImg: logoPdfImg,
+    sigImg: sigPdfImg,
   });
   const coverShapes: string[] = [
     p1Header.shapes,
@@ -1141,6 +1183,7 @@ export function generateOfficialStoredAnalysisPdf(
       reportId: analysis.id,
       tier: analysis.tier,
       logoImg: logoPdfImg,
+      sigImg: sigPdfImg,
     });
     streams.push(
       renderStream([...hf.ops, ...secPage.ops], [hf.shapes, secPage.shapes].filter(Boolean).join("\n"))
@@ -1155,9 +1198,10 @@ export function generateOfficialStoredAnalysisPdf(
     reportId: analysis.id,
     tier: analysis.tier,
     logoImg: logoPdfImg,
+    sigImg: sigPdfImg,
   });
   const boxTop = 530;
-  const finalShapes = [
+  const finalShapesList = [
     finalHf.shapes,
     `${WHITE_FILL} 36 558 523 166 re f`,
     `${GOLD_STROKE} 0.9 w 36 558 523 166 re S`,
@@ -1166,7 +1210,13 @@ export function generateOfficialStoredAnalysisPdf(
     `${WHITE_FILL} 352 ${boxTop - 165} 186 90 re f`,
     `${EMERALD_STROKE} 1.5 w 352 ${boxTop - 165} 186 90 re S`,
     `${GOLD_STROKE} 0.8 w 357 ${boxTop - 160} 176 80 re S`,
-  ].join("\n");
+  ];
+  if (sigPdfImg) {
+    finalShapesList.push(
+      drawAspectFitImageCmd(sigPdfImg, { x: 364, y: boxTop - 134, w: 162, h: 52 })
+    );
+  }
+  const finalShapes = finalShapesList.join("\n");
 
   const finalOps: TextOp[] = [
     ...finalHf.ops,
@@ -1191,9 +1241,16 @@ export function generateOfficialStoredAnalysisPdf(
     { x: 52, y: boxTop - 142, size: 14.5, font: "F2", color: EMERALD_TEXT, text: "Subhranshu Sekhar" },
     { x: 52, y: boxTop - 158, size: 9.5, font: "F1", color: INK_TEXT, text: "Chief Executive Officer" },
     { x: 52, y: boxTop - 172, size: 10.8, font: "F3", color: GOLD_TEXT, text: "Skinbeauty4u" },
-    { x: 382, y: boxTop - 108, size: 10.5, font: "F3", color: EMERALD_TEXT, text: sigExists ? "Authorized Signature" : "Skinbeauty4u" },
-    { x: 376, y: boxTop - 126, size: 8.8, font: "F2", color: INK_TEXT, text: sigExists ? "Verified Asset" : "DIGITALLY VERIFIED" },
-    { x: 392, y: boxTop - 142, size: 7.2, font: "F1", color: MUTED_TEXT, text: `${verificationCode.slice(0, 14)}...` },
+    ...((sigPdfImg
+      ? [
+          { x: 396, y: boxTop - 146, size: 8.2, font: "F2", color: EMERALD_TEXT, text: "Authorized CEO Signature" },
+          { x: 412, y: boxTop - 157, size: 7.4, font: "F1", color: MUTED_TEXT, text: "Subhranshu Sekhar" },
+        ]
+      : [
+          { x: 382, y: boxTop - 108, size: 10.5, font: "F3", color: EMERALD_TEXT, text: sigExists ? "Authorized Signature" : "Skinbeauty4u" },
+          { x: 376, y: boxTop - 126, size: 8.8, font: "F2", color: INK_TEXT, text: sigExists ? "Verified Asset" : "DIGITALLY VERIFIED" },
+          { x: 392, y: boxTop - 142, size: 7.2, font: "F1", color: MUTED_TEXT, text: `${verificationCode.slice(0, 14)}...` },
+        ]) satisfies TextOp[]),
     { x: 52, y: boxTop - 208, size: 8.8, font: "F1", color: INK_TEXT, text: `Unique Report ID: ${analysis.id}` },
     { x: 52, y: boxTop - 224, size: 8.8, font: "F1", color: INK_TEXT, text: `Generation Date (UTC): ${createdDisplay}` },
     { x: 52, y: boxTop - 240, size: 8.8, font: "F2", color: EMERALD_TEXT, text: `Verification Code: ${verificationCode}` },

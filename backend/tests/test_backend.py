@@ -1292,7 +1292,7 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
     assert ceo["organization"] == "Skinbeauty4u"
     assert ceo["report_id"] == body["analysis_id"]
     assert ceo["verification_code"].startswith("SB4U-")
-    assert ceo["signature_asset_available"] is False
+    assert ceo["signature_asset_available"] is True
 
     # 4. Multi-page PDF export includes cover, photo thumbnail, and CEO verification page
     pdf_res = client.get(f"/api/analysis/{body['analysis_id']}/pdf", headers=headers)

@@ -1303,19 +1303,19 @@ export function SkinIntelligenceReport({
       )}
 
       {/* 10. AI-GENERATED & DIGITALLY VERIFIED SKIN CONSULTANCY REPORT */}
-      {ceoMeta && (
-        <DigitalVerificationCard
-          reportId={ceoMeta.report_id}
-          generationDate={ceoMeta.verification_date}
-          issuedBy={ceoMeta.issued_by}
-          authorizedBy={ceoMeta.authorized_by ?? ceoMeta.verified_by}
-          designation={ceoMeta.designation}
-          organization={ceoMeta.organization}
-          verificationCode={ceoMeta.verification_code}
-          signatureAssetAvailable={ceoMeta.signature_asset_available}
-          verificationStatement={ceoMeta.verification_statement}
-        />
-      )}
+      <DigitalVerificationCard
+        reportId={ceoMeta?.report_id ?? report.analysis_id}
+        generationDate={
+          ceoMeta?.verification_date ?? report.created_at ?? ""
+        }
+        issuedBy={ceoMeta?.issued_by}
+        authorizedBy={ceoMeta?.authorized_by ?? ceoMeta?.verified_by}
+        designation={ceoMeta?.designation}
+        organization={ceoMeta?.organization}
+        verificationCode={ceoMeta?.verification_code}
+        signatureAssetAvailable={ceoMeta?.signature_asset_available ?? true}
+        verificationStatement={ceoMeta?.verification_statement}
+      />
 
       <p className="font-label text-mono-xs text-on-surface-variant/85">
         {report.recommendations.disclaimer}

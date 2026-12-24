@@ -477,5 +477,19 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
     assert.equal(text.includes("NEVER measures biological scalp health"), true);
     assert.equal(text.includes("Jawline: Not assessable"), true, "Non-visible region must remain Not assessable");
     assert.equal(text.includes("AI-Generated & Digitally Verified Skin Consultancy Report"), true);
+    assert.equal(text.includes("/ImSig"), true, `${tier} PDF must embed CEO signature image`);
+    assert.equal(
+      (text.match(/CEO Signature: Subhranshu Sekhar/g) || []).length,
+      6,
+      `${tier} PDF must maintain CEO signature across all 6 pages`
+    );
+    assert.equal(text.includes("Authorized CEO Signature"), true);
   }
+
+  const aboutSrc = await fs.readFile(
+    path.join(process.cwd(), "src/components/AboutPageClient.tsx"),
+    "utf8"
+  );
+  assert.equal(aboutSrc.includes("Subhranshu Sekhar"), true);
+  assert.equal(aboutSrc.includes("Subhranshu Sekhar Panda"), false);
 });

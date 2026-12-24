@@ -25,12 +25,13 @@ export function DigitalVerificationCard({
   designation = "Chief Executive Officer",
   organization = "Skinbeauty4u",
   verificationCode,
-  signatureAssetAvailable = false,
+  signatureAssetAvailable = true,
   verificationStatement = DEFAULT_VERIFICATION_STATEMENT,
 }: DigitalVerificationProps) {
   const [verifying, setVerifying] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [verifiedState, setVerifiedState] = useState<"idle" | "valid" | "invalid">("idle");
+  const [sigImgFailed, setSigImgFailed] = useState(false);
 
   const formattedDate = (() => {
     const d = new Date(generationDate);
@@ -93,17 +94,18 @@ export function DigitalVerificationCard({
           </h3>
         </div>
 
-        {/* Authentic CEO Signature image IF supplied, otherwise geometric Digital Verification Seal */}
-        {signatureAssetAvailable ? (
-          <div className="rounded-xl border border-[#C5A477] bg-[#FAF8F4] px-3 py-2 flex flex-col items-center gap-1">
+        {/* Authentic CEO Signature image IF available, otherwise geometric Digital Verification Seal */}
+        {signatureAssetAvailable && !sigImgFailed ? (
+          <div className="rounded-xl border border-[#C5A477] bg-[#FAF8F4] px-4 py-2.5 flex flex-col items-center gap-1">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/ceo-signature.png"
-              alt="Authorized CEO Signature"
-              className="h-10 w-auto object-contain"
+              alt="Authorized CEO Signature — Subhranshu Sekhar"
+              onError={() => setSigImgFailed(true)}
+              className="h-11 w-auto object-contain"
             />
             <span className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-              Authorized CEO Signature
+              Authorized CEO Signature · {authorizedBy}
             </span>
           </div>
         ) : (
