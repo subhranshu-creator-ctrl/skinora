@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import { registerHooks } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 
 const projectRoot = process.cwd();
+const tmpInvDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb4u-rev-inv-"));
+process.env.SKINBEAUTY_DATA_DIR = tmpInvDir;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -21,6 +25,9 @@ registerHooks({
         shortCircuit: true,
       };
     }
+    if (specifier === "server-only") {
+      return { url: "data:text/javascript,export {};", shortCircuit: true };
+    }
     if (specifier.startsWith("@/")) {
       const targetNoExt = path.join(projectRoot, "src", specifier.slice(2));
       return { url: pathToFileURL(targetNoExt + ".ts").href, shortCircuit: true };
@@ -35,6 +42,13 @@ const {
   isValidReviewId,
   ReviewServiceError,
 } = await import("../src/lib/reviews/service.ts");
+const {
+  triggerReviewInvitationOnAnalysisSuccess,
+  dismissReviewInvitationForUser,
+  markReviewInvitationSubmittedForUser,
+  resolveDashboardReviewState,
+} = await import("../src/lib/reviews/invitations.ts");
+const { createFreePlanUser } = await import("../src/lib/serverStore.ts");
 const { sanitizeNextPath, buildSignInRedirectHref } = await import(
   "../src/lib/safeRedirect.ts"
 );
@@ -105,4 +119,60 @@ test("Supabase user_reviews migration defines required columns, RLS policies, an
   ]) {
     assert.equal(sql.includes(token), true, `Missing SQL clause: ${token}`);
   }
+
+  const invSql = fs.readFileSync(
+    path.join(projectRoot, "supabase/migrations/20261224_review_invitations.sql"),
+    "utf8"
+  );
+  assert.equal(invSql.includes("CREATE TABLE IF NOT EXISTS public.review_invitations"), true);
+  assert.equal(invSql.includes("ENABLE ROW LEVEL SECURITY"), true);
+});
+
+test("Dashboard review invitation lifecycle is idempotent, respects Maybe Later & submitted state, and footer holds /reviews link", async () => {
+  // 1. Verify no floating review button on layout & footer links to /reviews
+  const layoutSrc = fs.readFileSync(path.join(projectRoot, "src/app/layout.tsx"), "utf8");
+  assert.equal(layoutSrc.includes("FloatingReviewsButton"), false);
+  assert.equal(
+    fs.existsSync(path.join(projectRoot, "src/components/FloatingReviewsButton.tsx")),
+    false
+  );
+  const footerSrc = fs.readFileSync(path.join(projectRoot, "src/components/Footer.tsx"), "utf8");
+  assert.equal(footerSrc.includes('href="/reviews"'), true);
+
+  // 2. Fresh user with no analysis has status "none"
+  const u1 = await createFreePlanUser({
+    name: "Fresh Member",
+    email: `fresh_${Date.now()}@example.com`,
+    passwordHash: "hash",
+  });
+  const initialState = await resolveDashboardReviewState(u1.id, false);
+  assert.equal(initialState.status, "none");
+
+  // 3. Successful analysis triggers "pending" idempotently (subsequent triggers do not duplicate or reset)
+  const firstTrigger = await triggerReviewInvitationOnAnalysisSuccess(u1.id, "analysis-001");
+  assert.equal(firstTrigger, "pending");
+  const repeatTrigger = await triggerReviewInvitationOnAnalysisSuccess(u1.id, "analysis-002");
+  assert.equal(repeatTrigger, "pending");
+
+  const afterAnalysisState = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterAnalysisState.status, "pending");
+  assert.equal(afterAnalysisState.triggeredByAnalysisId, "analysis-001");
+
+  // 4. Maybe Later dismisses cleanly and subsequent analyses do not keep popping up
+  await dismissReviewInvitationForUser(u1.id);
+  const afterDismiss = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterDismiss.status, "dismissed");
+  const triggerAfterDismiss = await triggerReviewInvitationOnAnalysisSuccess(u1.id, "analysis-003");
+  assert.equal(triggerAfterDismiss, "dismissed");
+
+  // 5. Submitted review stays submitted permanently across refreshes & further scans
+  await markReviewInvitationSubmittedForUser(u1.id);
+  const afterSubmit = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterSubmit.status, "submitted");
+  await dismissReviewInvitationForUser(u1.id); // Must not downgrade submitted -> dismissed
+  const afterLaterDismissAttempt = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterLaterDismissAttempt.status, "submitted");
+
+  // Clean unused import warning prevention check
+  await fsp.access(tmpInvDir);
 });

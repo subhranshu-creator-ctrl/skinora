@@ -22,6 +22,12 @@ import {
   validateAndInspectImageBytes,
 } from "@/lib/ai/imagePrep";
 import {
+  encodeInvitationCookie,
+  getInvitationCookieOptions,
+  REVIEW_INVITATION_COOKIE,
+  triggerReviewInvitationOnAnalysisSuccess,
+} from "@/lib/reviews/invitations";
+import {
   consumeCreditAndRecordAnalysis,
   findAnalysisByIdempotencyKey,
   storePrivateAnalysisImage,
@@ -447,6 +453,15 @@ export async function POST(request: Request) {
       result = await executePipeline();
     }
 
+    let reviewInvitationStatus: "pending" | "dismissed" | "submitted" | null =
+      null;
+    if (focus !== "hair-and-scalp") {
+      reviewInvitationStatus = await triggerReviewInvitationOnAnalysisSuccess(
+        sessionUser.id,
+        result.analysis.id
+      );
+    }
+
     recordDiagnosticEvent({
       requestId,
       timestamp: new Date().toISOString(),
@@ -470,7 +485,21 @@ export async function POST(request: Request) {
           : "deducted",
     });
 
-    return NextResponse.json(result, { status: 200 });
+    const response = NextResponse.json(
+      {
+        ...result,
+        reviewInvitationStatus,
+      },
+      { status: 200 }
+    );
+    if (reviewInvitationStatus === "pending") {
+      response.cookies.set(
+        REVIEW_INVITATION_COOKIE,
+        encodeInvitationCookie(sessionUser.id, "pending", result.analysis.id),
+        getInvitationCookieOptions()
+      );
+    }
+    return response;
   } catch (error) {
     if (error instanceof ImageValidationError) {
       const category =

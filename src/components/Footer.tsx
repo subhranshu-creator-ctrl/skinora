@@ -116,6 +116,12 @@ export function Footer({ onOpenDialog }: FooterProps) {
               >
                 Feedback &amp; Experience
               </a>
+              <Link
+                href="/reviews"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Customer Reviews
+              </Link>
               <button
                 type="button"
                 onClick={() => onOpenDialog({ type: "privacy" })}

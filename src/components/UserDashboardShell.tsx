@@ -259,6 +259,21 @@ export function UserDashboardShell({
   const [moderatingReviewId, setModeratingReviewId] = useState<string | null>(
     null
   );
+
+  // Dashboard review invitation & submission state
+  const [reviewState, setReviewState] = useState(initialData.reviewState);
+  const [inviteStarHover, setInviteStarHover] = useState<number>(0);
+  const [inviteSelectedRating, setInviteSelectedRating] = useState<number>(
+    initialData.reviewState.ownReview?.rating ?? 5
+  );
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewDraftText, setReviewDraftText] = useState(
+    initialData.reviewState.ownReview?.reviewText ?? ""
+  );
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewDismissing, setReviewDismissing] = useState(false);
+  const [reviewFormError, setReviewFormError] = useState("");
+  const [reviewFormNotice, setReviewFormNotice] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfActionMessage, setPdfActionMessage] = useState("");
@@ -353,6 +368,9 @@ export function UserDashboardShell({
       }
       const nextData = (await res.json()) as DashboardPayload;
       setDashboard(nextData);
+      if (nextData.reviewState) {
+        setReviewState(nextData.reviewState);
+      }
     } catch {
       setGlobalError("Network error while loading dashboard records.");
     } finally {
@@ -794,6 +812,174 @@ export function UserDashboardShell({
           {/* 1. DASHBOARD OVERVIEW */}
           {activeSection === "overview" && (
             <div className="flex flex-col gap-6">
+              {/* Review Invitation Card — triggered idempotently after a successful skin analysis */}
+              {reviewState.status === "pending" && !reviewState.ownReview && (
+                <section
+                  aria-labelledby="dashboard-review-invite-heading"
+                  className="animate-gentle-float rounded-2xl border border-[#C5A477]/80 bg-gradient-to-br from-[#FBF9F3] via-[#FFFFFF] to-[#F7F1E3] p-6 sm:p-7 shadow-[0_18px_40px_-18px_rgba(145,121,88,0.28)] flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-all"
+                >
+                  <div className="flex flex-col gap-2 max-w-[58ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                      Your Feedback Matters ·{" "}
+                      <em className="font-display italic normal-case text-[13px] tracking-normal text-[#27211C]">
+                        Skinbeauty4u
+                      </em>
+                    </span>
+                    <h2
+                      id="dashboard-review-invite-heading"
+                      className="font-display text-[25px] sm:text-[29px] leading-tight text-[#27211C]"
+                    >
+                      How was your Skinbeauty4u experience?
+                    </h2>
+                    <p className="font-body text-[14px] text-[#5D584F] leading-relaxed">
+                      Your feedback helps us improve our AI skin analysis and personalised skincare experience.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div
+                      role="radiogroup"
+                      aria-label="Rate your Skinbeauty4u experience"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#DFD5BE] px-3.5 py-2"
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const active =
+                          star <= (inviteStarHover || inviteSelectedRating);
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            role="radio"
+                            aria-checked={inviteSelectedRating === star}
+                            aria-label={`${star} ${star === 1 ? "star" : "stars"}`}
+                            onMouseEnter={() => setInviteStarHover(star)}
+                            onMouseLeave={() => setInviteStarHover(0)}
+                            onClick={() => {
+                              setInviteSelectedRating(star);
+                              setReviewFormError("");
+                            }}
+                            className={`cursor-pointer p-1 rounded-full transition-transform hover:scale-110 ${
+                              active ? "text-[#B69A69]" : "text-[#D4CCB9]"
+                            }`}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill={active ? "currentColor" : "none"}
+                              stroke="currentColor"
+                              strokeWidth={active ? "1.2" : "1.6"}
+                              aria-hidden="true"
+                              className="h-5 w-5"
+                            >
+                              <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                            </svg>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewDraftText("");
+                          setReviewFormError("");
+                          setReviewFormNotice("");
+                          setReviewModalOpen(true);
+                        }}
+                        className="btn-3d-tactile cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2.5 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] transition-colors whitespace-nowrap"
+                      >
+                        Write a Review
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewDismissing}
+                        onClick={() => {
+                          setReviewDismissing(true);
+                          void fetch("/api/reviews/invitation", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            credentials: "same-origin",
+                            body: JSON.stringify({ action: "dismiss" }),
+                          })
+                            .then((res) => {
+                              if (res.ok) {
+                                setReviewState((prev) => ({
+                                  ...prev,
+                                  status: "dismissed",
+                                }));
+                              }
+                            })
+                            .finally(() => setReviewDismissing(false));
+                        }}
+                        className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2.5 font-body text-[12.5px] text-[#5D584F] hover:border-[#8D6E42] hover:text-[#27211C] transition-colors disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {reviewDismissing ? "Saving..." : "Maybe Later"}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {reviewFormNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span>{reviewFormNotice}</span>
+                  <Link
+                    href="/reviews"
+                    className="font-medium underline underline-offset-4 hover:text-[#27211C]"
+                  >
+                    View Public Reviews
+                  </Link>
+                </div>
+              )}
+
+              {/* Subtle access to review submission/editing after dismissal or prior submission */}
+              {(reviewState.status === "dismissed" ||
+                reviewState.ownReview !== null) && (
+                <div className="rounded-xl border border-[#E5DEC9] bg-[#FBF9F3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-body text-[13px] text-[#5D584F]">
+                    {reviewState.ownReview
+                      ? `Your review (${reviewState.ownReview.rating}/5 stars · ${
+                          reviewState.ownReview.status === "approved"
+                            ? "Published"
+                            : reviewState.ownReview.status === "rejected"
+                              ? "Not published"
+                              : "Pending approval"
+                        })`
+                      : "Want to share feedback about your AI skin analysis later?"}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInviteSelectedRating(
+                          reviewState.ownReview?.rating ?? 5
+                        );
+                        setReviewDraftText(
+                          reviewState.ownReview?.reviewText ?? ""
+                        );
+                        setReviewFormError("");
+                        setReviewFormNotice("");
+                        setReviewModalOpen(true);
+                      }}
+                      className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
+                    >
+                      {reviewState.ownReview
+                        ? "Edit Your Review"
+                        : "Write a Review"}
+                    </button>
+                    <Link
+                      href="/reviews"
+                      className="font-body text-[12.5px] text-[#0F3D2E] hover:underline"
+                    >
+                      Customer Reviews
+                    </Link>
+                  </div>
+                </div>
+              )}
+
               {/* Personalized Welcome Banner */}
               <section className="rounded-2xl border border-[#D9E2DC] bg-gradient-to-br from-[#FFFFFF] via-[#FAF8F2] to-[#EEF4F1] p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-[0_10px_28px_-18px_rgba(15,61,46,0.18)]">
                 <div className="flex flex-col gap-2 max-w-[60ch]">
@@ -2497,6 +2683,202 @@ export function UserDashboardShell({
       )}
 
       <AlbaModal dialog={albaDialog} onClose={() => setAlbaDialog(null)} />
+
+      {/* Dashboard Review Submission & Edit Modal */}
+      {reviewModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dashboard-review-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#27211C]/45 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-[540px] rounded-2xl border border-[#C5A477]/80 bg-[#FBF9F3] p-6 sm:p-7 shadow-[0_28px_64px_-16px_rgba(39,33,28,0.42)] flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E5DEC9]">
+              <div>
+                <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                  Skinbeauty4u Feedback
+                </span>
+                <h3
+                  id="dashboard-review-modal-title"
+                  className="font-display text-[26px] leading-tight text-[#27211C] mt-0.5"
+                >
+                  {reviewState.ownReview
+                    ? "Edit Your Review"
+                    : "Share Your Experience"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close review modal"
+                onClick={() => setReviewModalOpen(false)}
+                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3 py-1 font-body text-[12px] text-[#4A433D] hover:border-[#27211C]"
+              >
+                Close
+              </button>
+            </div>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setReviewFormError("");
+                const trimmed = reviewDraftText.trim();
+                if (trimmed.length < 10) {
+                  setReviewFormError(
+                    "Please write at least 10 characters sharing your experience."
+                  );
+                  return;
+                }
+                setReviewSubmitting(true);
+                const existingId = reviewState.ownReview?.id;
+                const endpoint = existingId
+                  ? `/api/reviews/${encodeURIComponent(existingId)}`
+                  : "/api/reviews";
+                void fetch(endpoint, {
+                  method: existingId ? "PATCH" : "POST",
+                  headers: { "Content-Type": "application/json" },
+                  credentials: "same-origin",
+                  body: JSON.stringify({
+                    rating: inviteSelectedRating,
+                    reviewText: trimmed,
+                  }),
+                })
+                  .then(async (res) => {
+                    const data = (await res.json()) as {
+                      error?: string;
+                      message?: string;
+                      review?: {
+                        id: string;
+                        authorName: string;
+                        isVerifiedUser: boolean;
+                        rating: number;
+                        reviewText: string;
+                        status: "pending" | "approved" | "rejected";
+                        createdAt: string;
+                        updatedAt: string;
+                      };
+                    };
+                    if (!res.ok || !data.review) {
+                      throw new Error(
+                        data.error ||
+                          "Unable to save your review right now. Please try again."
+                      );
+                    }
+                    setReviewState({
+                      status: "submitted",
+                      triggeredByAnalysisId: reviewState.triggeredByAnalysisId,
+                      ownReview: data.review,
+                    });
+                    setReviewFormNotice(
+                      data.message ||
+                        "Thank you! Your review has been submitted for approval."
+                    );
+                    setReviewModalOpen(false);
+                  })
+                  .catch((err) =>
+                    setReviewFormError(
+                      err instanceof Error
+                        ? err.message
+                        : "Unable to submit review right now."
+                    )
+                  )
+                  .finally(() => setReviewSubmitting(false));
+              }}
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                  Star Rating
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const filled = star <= inviteSelectedRating;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        aria-label={`${star} stars`}
+                        onClick={() => setInviteSelectedRating(star)}
+                        className={`cursor-pointer p-1 rounded-full transition-transform hover:scale-110 ${
+                          filled ? "text-[#B69A69]" : "text-[#D4CCB9]"
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill={filled ? "currentColor" : "none"}
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          className="h-6 w-6"
+                        >
+                          <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                        </svg>
+                      </button>
+                    );
+                  })}
+                  <span className="ml-2 font-body text-[13px] text-[#5D584F]">
+                    {inviteSelectedRating} / 5
+                  </span>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                    Written Feedback (10–1500 chars)
+                  </span>
+                  <span className="font-mono text-[11px] text-[#7A6448]">
+                    {reviewDraftText.trim().length} / 1500
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  maxLength={1500}
+                  required
+                  value={reviewDraftText}
+                  onChange={(e) => setReviewDraftText(e.target.value)}
+                  placeholder="Share how your AI skin analysis and recommendations felt..."
+                  className="w-full rounded-xl border border-[#D8D0BE] bg-[#FFFFFF] px-4 py-3 font-body text-[14px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
+                />
+              </label>
+
+              {reviewFormError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#8E2A2A]/30 bg-[#FDF3F2] px-4 py-2.5 font-body text-[13px] text-[#8E2A2A]"
+                >
+                  {reviewFormError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="font-body text-[12px] text-[#6B655D]">
+                  Reviews publish only after admin approval.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewSubmitting}
+                    onClick={() => setReviewModalOpen(false)}
+                    className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2 font-body text-[12.5px] text-[#4A433D] hover:border-[#8D6E42]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reviewSubmitting}
+                    className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] disabled:opacity-60"
+                  >
+                    {reviewSubmitting
+                      ? "Saving..."
+                      : reviewState.ownReview
+                        ? "Update Review"
+                        : "Submit Review"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

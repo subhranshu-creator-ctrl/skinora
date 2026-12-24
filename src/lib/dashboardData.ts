@@ -1,6 +1,10 @@
 import type { AnalysisFocusId } from "@/data/alba";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
 import {
+  resolveDashboardReviewState,
+  type DashboardReviewState,
+} from "@/lib/reviews/invitations";
+import {
   listAnalysesForUser,
   type PublicUser,
   type StoredAnalysis,
@@ -67,6 +71,7 @@ export interface DashboardPayload {
     priceInr: number;
     description: string;
   };
+  reviewState: DashboardReviewState;
 }
 
 interface FastApiHistoryRow {
@@ -228,6 +233,10 @@ export async function getDashboardDataForUser(
 
   const totalSkinAnalyses = history.filter((item) => item.domain === "skin").length;
   const totalHairAnalyses = history.filter((item) => item.domain === "hair").length;
+  const reviewState = await resolveDashboardReviewState(
+    user.id,
+    totalSkinAnalyses > 0
+  );
 
   return {
     user,
@@ -254,6 +263,7 @@ export async function getDashboardDataForUser(
       description:
         "One-time personalised dermatological-grade cosmetic consultation report and custom care routine preparation.",
     },
+    reviewState,
   };
 }
 

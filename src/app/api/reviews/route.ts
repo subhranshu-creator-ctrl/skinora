@@ -3,6 +3,12 @@ import { getClientIp, MAX_TEXT_JSON_BYTES, readJsonBodyWithLimit } from "@/lib/a
 import { checkRateLimit } from "@/lib/ai/security";
 import { getSessionUser } from "@/lib/auth";
 import {
+  encodeInvitationCookie,
+  getInvitationCookieOptions,
+  markReviewInvitationSubmittedForUser,
+  REVIEW_INVITATION_COOKIE,
+} from "@/lib/reviews/invitations";
+import {
   createPendingReviewForUser,
   fetchPublicReviewsPayload,
   ReviewServiceError,
@@ -64,7 +70,8 @@ export async function POST(request: Request) {
       rating: bodyResult.data.rating,
       reviewText: bodyResult.data.reviewText,
     });
-    return NextResponse.json(
+    await markReviewInvitationSubmittedForUser(sessionUser.id);
+    const response = NextResponse.json(
       {
         review,
         message:
@@ -72,6 +79,12 @@ export async function POST(request: Request) {
       },
       { status: 201 }
     );
+    response.cookies.set(
+      REVIEW_INVITATION_COOKIE,
+      encodeInvitationCookie(sessionUser.id, "submitted", null),
+      getInvitationCookieOptions()
+    );
+    return response;
   } catch (err) {
     if (err instanceof ReviewServiceError) {
       return NextResponse.json(

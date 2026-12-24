@@ -34,6 +34,14 @@ export const FREE_BASIC_ALLOWANCE = 2;
 export const FREE_ADVANCED_ALLOWANCE = 2;
 export const FREE_ALLOWANCE_VERSION = 2;
 
+export interface ReviewInvitationRecord {
+  status: "pending" | "dismissed" | "submitted";
+  triggeredByAnalysisId: string | null;
+  dismissedAt?: string | null;
+  submittedAt?: string | null;
+  updatedAt: string;
+}
+
 export interface StoredUser {
   id: string;
   name: string;
@@ -45,6 +53,7 @@ export interface StoredUser {
   advancedCredits: number;
   freeAllowanceVersion?: number;
   concerns: UserConcerns | null;
+  reviewInvitation?: ReviewInvitationRecord | null;
   createdAt: string;
 }
 
@@ -730,5 +739,70 @@ export async function consumeCreditAndRecordAnalysis(input: {
       user: toPublicUser(user),
       analysis: sanitizeAnalysisForClient(analysis),
     };
+  });
+}
+
+export async function getLocalReviewInvitation(
+  userId: string
+): Promise<ReviewInvitationRecord | null> {
+  const store = await readStore();
+  const user = store.users.find((u) => u.id === userId);
+  return user?.reviewInvitation ?? null;
+}
+
+export async function recordPendingReviewInvitation(
+  userId: string,
+  analysisId: string
+): Promise<{ created: boolean; record: ReviewInvitationRecord | null }> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) return { created: false, record: null };
+
+    if (user.reviewInvitation) {
+      return { created: false, record: user.reviewInvitation };
+    }
+
+    const now = new Date().toISOString();
+    const rec: ReviewInvitationRecord = {
+      status: "pending",
+      triggeredByAnalysisId: analysisId,
+      dismissedAt: null,
+      submittedAt: null,
+      updatedAt: now,
+    };
+    user.reviewInvitation = rec;
+    await writeStore(store);
+    return { created: true, record: rec };
+  });
+}
+
+export async function updateLocalReviewInvitationStatus(
+  userId: string,
+  nextStatus: "dismissed" | "submitted"
+): Promise<ReviewInvitationRecord | null> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) return null;
+
+    const current = user.reviewInvitation;
+    if (current?.status === "submitted" && nextStatus === "dismissed") {
+      return current;
+    }
+
+    const now = new Date().toISOString();
+    const rec: ReviewInvitationRecord = {
+      status: nextStatus,
+      triggeredByAnalysisId: current?.triggeredByAnalysisId ?? null,
+      dismissedAt:
+        nextStatus === "dismissed" ? now : current?.dismissedAt ?? null,
+      submittedAt:
+        nextStatus === "submitted" ? now : current?.submittedAt ?? null,
+      updatedAt: now,
+    };
+    user.reviewInvitation = rec;
+    await writeStore(store);
+    return rec;
   });
 }

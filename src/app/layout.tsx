@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, DM_Mono, Inter, Manrope, Montserrat } from "next/font/google";
 import { AriaAssistant } from "@/components/AriaAssistant";
-import { FloatingReviewsButton } from "@/components/FloatingReviewsButton";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -66,7 +65,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-surface text-on-surface antialiased selection:bg-accent selection:text-on-accent overflow-x-hidden">
         {children}
-        <FloatingReviewsButton />
         <AriaAssistant />
       </body>
     </html>
