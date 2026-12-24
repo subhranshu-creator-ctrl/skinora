@@ -17,6 +17,10 @@ import {
   type StoredSubscriptionRecord,
 } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getWhatsAppDeliveryStatus,
+  type WhatsAppIntegrationStatus,
+} from "@/lib/whatsapp/service";
 
 export interface DashboardAnalysisItem {
   id: string;
@@ -74,6 +78,7 @@ export interface DashboardPayload {
   paymentHistory: DashboardPaymentRecord[];
   availablePlans: SubscriptionPlan[];
   agreedSubscription: StoredSubscriptionRecord | null;
+  whatsappIntegration: WhatsAppIntegrationStatus;
   backendStatus: "online" | "unavailable";
   consultancyOffer: {
     title: string;
@@ -282,6 +287,7 @@ export async function getDashboardDataForUser(
     paymentHistory,
     availablePlans: pricingRes.plans,
     agreedSubscription,
+    whatsappIntegration: getWhatsAppDeliveryStatus(),
     backendStatus: fastApiOutcome.reachable ? "online" : "unavailable",
     consultancyOffer: {
       title: "1-on-1 Personalised Skin Consultancy Report",

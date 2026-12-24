@@ -62,6 +62,9 @@ export interface StoredUser {
   freeAllowanceVersion?: number;
   concerns: UserConcerns | null;
   reviewInvitation?: ReviewInvitationRecord | null;
+  whatsappNumber?: string | null;
+  whatsappVerified?: boolean;
+  preferredReportDelivery?: "email" | "whatsapp";
   createdAt: string;
 }
 
@@ -78,6 +81,9 @@ export interface PublicUser {
   basicCredits: number;
   advancedCredits: number;
   concerns: UserConcerns | null;
+  whatsappNumber?: string | null;
+  whatsappVerified?: boolean;
+  preferredReportDelivery?: "email" | "whatsapp";
   createdAt: string;
 }
 
@@ -525,6 +531,9 @@ export function toPublicUser(user: StoredUser): PublicUser {
     basicCredits: unlimitedAccess ? 999999 : user.basicCredits,
     advancedCredits: unlimitedAccess ? 999999 : user.advancedCredits,
     concerns: user.concerns,
+    whatsappNumber: user.whatsappNumber ?? null,
+    whatsappVerified: Boolean(user.whatsappVerified),
+    preferredReportDelivery: user.preferredReportDelivery ?? "email",
     createdAt: user.createdAt,
   };
 }
@@ -2464,5 +2473,77 @@ export async function createLocalValidatedCheckout(input: {
       planVersion,
       grandfatheredApplied,
     };
+  });
+}
+
+// ============================================================================
+// Authenticated User Profile & Password Persistence Helpers (Local Store)
+// ============================================================================
+
+export async function updateLocalUserProfile(input: {
+  userId: string;
+  fullName: string;
+  email: string;
+  whatsappNumber: string | null;
+  preferredReportDelivery: "email" | "whatsapp";
+  whatsappVerified?: boolean;
+}): Promise<PublicUser> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === input.userId);
+    if (!user) {
+      throw new Error("USER_NOT_FOUND");
+    }
+
+    const cleanName = input.fullName.trim();
+    const cleanEmail = input.email.trim().toLowerCase();
+    const currentEmail = user.email.trim().toLowerCase();
+
+    if (cleanEmail !== currentEmail) {
+      if (
+        isFounderEmail(cleanEmail, true) ||
+        isCeoEmail(cleanEmail, true)
+      ) {
+        throw new Error("EMAIL_RESERVED");
+      }
+      const duplicate = store.users.some(
+        (other) =>
+          other.id !== user.id && other.email.trim().toLowerCase() === cleanEmail
+      );
+      if (duplicate) {
+        throw new Error("EMAIL_ALREADY_IN_USE");
+      }
+      user.email = cleanEmail;
+    }
+
+    user.name = cleanName;
+    const prevWa = user.whatsappNumber ?? null;
+    user.whatsappNumber = input.whatsappNumber;
+    if (typeof input.whatsappVerified === "boolean") {
+      user.whatsappVerified = input.whatsappVerified;
+    } else if (prevWa !== input.whatsappNumber) {
+      user.whatsappVerified = false;
+    }
+    user.preferredReportDelivery = input.preferredReportDelivery;
+
+    // Never allow updating role, plan, credits, or accountStatus here.
+    await writeStore(store);
+    return toPublicUser(user);
+  });
+}
+
+export async function updateLocalUserPassword(input: {
+  userId: string;
+  passwordHash: string;
+}): Promise<{ ok: true }> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === input.userId);
+    if (!user) {
+      throw new Error("USER_NOT_FOUND");
+    }
+    user.passwordHash = input.passwordHash;
+    await writeStore(store);
+    return { ok: true };
   });
 }

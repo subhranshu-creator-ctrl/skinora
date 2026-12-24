@@ -171,7 +171,54 @@ export async function getSessionUser(): Promise<PublicUser | null> {
       emailVerified,
     });
 
-    return authoritativeUser;
+    const metaWa =
+      typeof user.user_metadata?.whatsapp_number === "string" &&
+      user.user_metadata.whatsapp_number.trim()
+        ? user.user_metadata.whatsapp_number.trim()
+        : null;
+    const metaPref: "email" | "whatsapp" =
+      user.user_metadata?.preferred_report_delivery === "whatsapp"
+        ? "whatsapp"
+        : "email";
+
+    let hydratedUser: PublicUser = {
+      ...authoritativeUser,
+      whatsappNumber: metaWa ?? authoritativeUser.whatsappNumber ?? null,
+      whatsappVerified: Boolean(authoritativeUser.whatsappVerified),
+      preferredReportDelivery:
+        metaPref ?? authoritativeUser.preferredReportDelivery ?? "email",
+    };
+
+    try {
+      const { data: profileData, error: profileErr } = await supabase.rpc(
+        "get_own_user_profile"
+      );
+      if (!profileErr && profileData && typeof profileData === "object") {
+        const p = profileData as Record<string, unknown>;
+        hydratedUser = {
+          ...hydratedUser,
+          name:
+            typeof p.fullName === "string" && p.fullName.trim()
+              ? p.fullName.trim()
+              : hydratedUser.name,
+          email:
+            typeof p.email === "string" && p.email.trim()
+              ? p.email.trim().toLowerCase()
+              : hydratedUser.email,
+          whatsappNumber:
+            typeof p.whatsappNumber === "string" && p.whatsappNumber.trim()
+              ? p.whatsappNumber.trim()
+              : null,
+          whatsappVerified: Boolean(p.whatsappVerified),
+          preferredReportDelivery:
+            p.preferredReportDelivery === "whatsapp" ? "whatsapp" : "email",
+        };
+      }
+    } catch {
+      // Optional before profile migration is applied
+    }
+
+    return hydratedUser;
   }
 
   // Fallback when Supabase environment variables are not configured yet

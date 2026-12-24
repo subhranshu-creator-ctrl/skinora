@@ -8,6 +8,7 @@ import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { AlbaModal } from "@/components/AlbaModal";
 import { ConsultSection } from "@/components/ConsultSection";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
+import { PasswordInput } from "@/components/PasswordInput";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
 import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
 import type {
@@ -18,6 +19,7 @@ import type { DashboardSectionId } from "@/lib/dashboardSections";
 import type { StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { COMMON_COUNTRY_CODES } from "@/lib/whatsapp/service";
 
 export type { DashboardSectionId };
 
@@ -278,7 +280,45 @@ export function UserDashboardShell({
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfActionMessage, setPdfActionMessage] = useState("");
   const [pdfActionError, setPdfActionError] = useState("");
+  const [deliveringReportId, setDeliveringReportId] = useState<string | null>(
+    null
+  );
+  const [reportDeliveryNotice, setReportDeliveryNotice] = useState("");
+  const [reportDeliveryError, setReportDeliveryError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+
+  // Edit Profile (name, email, optional WhatsApp, delivery preference) state
+  const [editFullName, setEditFullName] = useState(initialData.user.name);
+  const [editEmail, setEditEmail] = useState(initialData.user.email);
+  const [editCountryCode, setEditCountryCode] = useState<string>(() => {
+    const existing = initialData.user.whatsappNumber ?? "";
+    const matched = COMMON_COUNTRY_CODES.find((c) =>
+      existing.startsWith(c.code)
+    );
+    return matched ? matched.code : "+91";
+  });
+  const [editWhatsappInput, setEditWhatsappInput] = useState(() => {
+    const existing = initialData.user.whatsappNumber ?? "";
+    if (!existing) return "";
+    const matched = COMMON_COUNTRY_CODES.find((c) =>
+      existing.startsWith(c.code)
+    );
+    return matched ? existing.slice(matched.code.length) : existing;
+  });
+  const [editPreferredDelivery, setEditPreferredDelivery] = useState<
+    "email" | "whatsapp"
+  >(initialData.user.preferredReportDelivery ?? "email");
+  const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const [identityNotice, setIdentityNotice] = useState("");
+
+  // Change Password form state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordNotice, setPasswordNotice] = useState("");
 
   // Plan & consultancy dialog
   const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
@@ -534,6 +574,128 @@ export function UserDashboardShell({
       setProfileError("Network error while updating your profile.");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleSaveIdentityProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingIdentity) return;
+    setSavingIdentity(true);
+    setIdentityError("");
+    setIdentityNotice("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: editFullName.trim(),
+          email: editEmail.trim(),
+          whatsappNumber: editWhatsappInput.trim() || null,
+          countryCodeHint: editCountryCode,
+          preferredReportDelivery: editPreferredDelivery,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        emailChanged?: boolean;
+        user?: DashboardPayload["user"];
+      };
+      if (!res.ok) {
+        setIdentityError(
+          data.error || "Unable to update your profile details right now."
+        );
+        return;
+      }
+      if (data.user) {
+        setDashboard((prev) => ({ ...prev, user: data.user! }));
+        setEditFullName(data.user.name);
+        setEditEmail(data.user.email);
+      }
+      setIdentityNotice(
+        data.emailChanged
+          ? "Profile and email address updated immediately while preserving your active session."
+          : "Your profile details have been updated."
+      );
+      router.refresh();
+    } catch {
+      setIdentityError("Network error while saving profile changes.");
+    } finally {
+      setSavingIdentity(false);
+    }
+  };
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingPassword) return;
+    setSavingPassword(true);
+    setPasswordError("");
+    setPasswordNotice("");
+
+    try {
+      const res = await fetch("/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setPasswordError(data.error || "Unable to change your password.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPasswordNotice(
+        data.message ||
+          "Password updated securely. Your active session remains signed in."
+      );
+    } catch {
+      setPasswordError("Network error while changing password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleDeliverReport = async (
+    analysisId: string,
+    channel: "email" | "whatsapp"
+  ) => {
+    if (deliveringReportId) return;
+    setDeliveringReportId(`${analysisId}:${channel}`);
+    setReportDeliveryError("");
+    setReportDeliveryNotice("");
+    try {
+      const res = await fetch(
+        `/api/reports/${encodeURIComponent(analysisId)}/deliver`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setReportDeliveryError(
+          data.error || "Unable to dispatch report via the chosen channel."
+        );
+        return;
+      }
+      setReportDeliveryNotice(data.message || "Report delivered.");
+    } catch {
+      setReportDeliveryError("Network error while attempting report delivery.");
+    } finally {
+      setDeliveringReportId(null);
     }
   };
 
@@ -2031,16 +2193,48 @@ export function UserDashboardShell({
                           Preview &amp; Verify
                         </button>
                         {item.hasPdfAccess ? (
-                          <button
-                            type="button"
-                            disabled={downloadingPdfId === item.id}
-                            onClick={() => void handleDownloadPdf(item.id)}
-                            className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
-                          >
-                            {downloadingPdfId === item.id
-                              ? "Preparing PDF..."
-                              : "Download Official PDF Report"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={downloadingPdfId === item.id}
+                              onClick={() => void handleDownloadPdf(item.id)}
+                              className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                            >
+                              {downloadingPdfId === item.id
+                                ? "Preparing PDF..."
+                                : "Download Official PDF Report"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                deliveringReportId === `${item.id}:email`
+                              }
+                              onClick={() =>
+                                void handleDeliverReport(item.id, "email")
+                              }
+                              className="cursor-pointer rounded-full border border-[#D7D1C5] bg-white px-4 py-2 font-body text-[12px] text-[#27211C] hover:border-[#0F3D2E]"
+                            >
+                              {deliveringReportId === `${item.id}:email`
+                                ? "Sending Email..."
+                                : "Email Report"}
+                            </button>
+                            {user.whatsappNumber && (
+                              <button
+                                type="button"
+                                disabled={
+                                  deliveringReportId === `${item.id}:whatsapp`
+                                }
+                                onClick={() =>
+                                  void handleDeliverReport(item.id, "whatsapp")
+                                }
+                                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-white px-4 py-2 font-body text-[12px] text-[#5D584F] hover:border-[#C5A477]"
+                              >
+                                {dashboard.whatsappIntegration.configured
+                                  ? "Send via WhatsApp"
+                                  : "WhatsApp (Unavailable)"}
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <button
                             type="button"
@@ -2053,6 +2247,22 @@ export function UserDashboardShell({
                       </div>
                     </div>
                   ))}
+                  {reportDeliveryError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-[#E8C5BF] bg-[#FBECEA] px-4 py-3 font-body text-[13px] text-[#8E352B]"
+                    >
+                      {reportDeliveryError}
+                    </div>
+                  )}
+                  {reportDeliveryNotice && (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13px] text-[#0F3D2E]"
+                    >
+                      {reportDeliveryNotice}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2335,10 +2545,241 @@ export function UserDashboardShell({
                       {stats.totalAnalyses}
                     </dd>
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">WhatsApp (Optional)</dt>
+                    <dd className="font-medium text-[#27211C] text-right">
+                      {user.whatsappNumber ? user.whatsappNumber : "Not added"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Report Delivery</dt>
+                    <dd className="font-medium text-[#0F3D2E] capitalize">
+                      {user.preferredReportDelivery ?? "email"}
+                    </dd>
+                  </div>
                 </dl>
               </section>
 
-              <section className="lg:col-span-8 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+              <div className="lg:col-span-8 flex flex-col gap-6">
+                {/* Edit Profile Identity & Optional WhatsApp */}
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+                  <div className="pb-4 border-b border-[#EFECE4]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                      Account Details
+                    </span>
+                    <h3 className="font-display text-[24px] text-[#27211C] mt-0.5">
+                      Edit Profile
+                    </h3>
+                    <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
+                      Update your full name, email address (no confirmation email required), optional WhatsApp number, and preferred report delivery channel.
+                    </p>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleSaveIdentityProfile(e)}
+                    className="pt-5 grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Full Name
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        value={editFullName}
+                        onChange={(e) => setEditFullName(e.target.value)}
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Email Address
+                      </span>
+                      <input
+                        type="email"
+                        required
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      />
+                    </label>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        WhatsApp Number (Optional)
+                      </span>
+                      <div className="flex gap-2">
+                        <select
+                          aria-label="WhatsApp Country Code"
+                          value={editCountryCode}
+                          onChange={(e) => setEditCountryCode(e.target.value)}
+                          className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-2.5 py-2.5 font-body text-[13px] text-[#27211C]"
+                        >
+                          {COMMON_COUNTRY_CODES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="tel"
+                          value={editWhatsappInput}
+                          onChange={(e) => setEditWhatsappInput(e.target.value)}
+                          placeholder="Optional phone digits or +..."
+                          className="flex-1 min-w-0 rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Preferred Report Delivery
+                      </span>
+                      <select
+                        value={editPreferredDelivery}
+                        onChange={(e) =>
+                          setEditPreferredDelivery(
+                            e.target.value === "whatsapp" ? "whatsapp" : "email"
+                          )
+                        }
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      >
+                        <option value="email">Email (Active)</option>
+                        <option value="whatsapp">
+                          {dashboard.whatsappIntegration.configured
+                            ? "WhatsApp"
+                            : "WhatsApp (Save Preference — Gateway Pending)"}
+                        </option>
+                      </select>
+                    </label>
+
+                    {!dashboard.whatsappIntegration.configured && (
+                      <p className="md:col-span-2 rounded-xl border border-[#E4D1AA] bg-[#FBF4E6] px-3.5 py-2.5 font-body text-[12.5px] text-[#7A5B2B]">
+                        {dashboard.whatsappIntegration.reason}
+                      </p>
+                    )}
+
+                    {identityError && (
+                      <p
+                        role="alert"
+                        className="md:col-span-2 font-body text-[13px] text-[#8E2A2A]"
+                      >
+                        {identityError}
+                      </p>
+                    )}
+
+                    {identityNotice && (
+                      <p
+                        aria-live="polite"
+                        className="md:col-span-2 font-body text-[13px] text-[#0F3D2E]"
+                      >
+                        {identityNotice}
+                      </p>
+                    )}
+
+                    <div className="md:col-span-2 flex items-center justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingIdentity}
+                        className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#3B352D] disabled:opacity-60"
+                      >
+                        {savingIdentity ? "Saving Details..." : "Save Profile Changes"}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                {/* Secure Password Change */}
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+                  <div className="pb-4 border-b border-[#EFECE4]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                      Password Security
+                    </span>
+                    <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                      Change Password
+                    </h3>
+                    <p className="font-body text-[13px] text-[#5D584F] mt-1">
+                      Passwords are verified and hashed securely on the server without signing out your active session.
+                    </p>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleChangePassword(e)}
+                    className="pt-5 grid grid-cols-1 md:grid-cols-3 gap-4"
+                  >
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Current Password
+                      </span>
+                      <PasswordInput
+                        required
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="Current password"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        New Password
+                      </span>
+                      <PasswordInput
+                        required
+                        minLength={8}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Min 8 chars, letter + number"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Confirm New Password
+                      </span>
+                      <PasswordInput
+                        required
+                        minLength={8}
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+
+                    {passwordError && (
+                      <p
+                        role="alert"
+                        className="md:col-span-3 font-body text-[13px] text-[#8E2A2A]"
+                      >
+                        {passwordError}
+                      </p>
+                    )}
+
+                    {passwordNotice && (
+                      <p
+                        aria-live="polite"
+                        className="md:col-span-3 font-body text-[13px] text-[#0F3D2E]"
+                      >
+                        {passwordNotice}
+                      </p>
+                    )}
+
+                    <div className="md:col-span-3 flex items-center justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="cursor-pointer rounded-full border border-[#27211C] bg-white text-[#27211C] px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#FAF8F2] disabled:opacity-60"
+                      >
+                        {savingPassword ? "Updating Password..." : "Update Password"}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
                 <div className="pb-4 border-b border-[#EFECE4]">
                   <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
                     Personal Care Preferences
@@ -2481,7 +2922,8 @@ export function UserDashboardShell({
                     </button>
                   </div>
                 </form>
-              </section>
+                </section>
+              </div>
             </div>
           )}
 
@@ -2503,6 +2945,13 @@ export function UserDashboardShell({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("profile")}
+                    className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium hover:bg-[#3A352E]"
+                  >
+                    Edit Profile &amp; Password
+                  </button>
                   <Link
                     href="/forgot-password"
                     className="rounded-full border border-[#27211C] bg-[#FFFFFF] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:bg-[#FAF8F2]"
