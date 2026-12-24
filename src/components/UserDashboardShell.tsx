@@ -239,6 +239,26 @@ export function UserDashboardShell({
   } | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState("");
+  const [adminReviews, setAdminReviews] = useState<
+    Array<{
+      id: string;
+      authorName: string;
+      rating: number;
+      reviewText: string;
+      isVerifiedUser: boolean;
+      status: "pending" | "approved" | "rejected";
+      createdAt: string;
+    }> | null
+  >(null);
+  const [adminReviewFilter, setAdminReviewFilter] = useState<
+    "all" | "pending" | "approved" | "rejected"
+  >("pending");
+  const [adminReviewsLoading, setAdminReviewsLoading] = useState(false);
+  const [adminReviewsNotice, setAdminReviewsNotice] = useState("");
+  const [adminReviewsError, setAdminReviewsError] = useState("");
+  const [moderatingReviewId, setModeratingReviewId] = useState<string | null>(
+    null
+  );
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfActionMessage, setPdfActionMessage] = useState("");
@@ -1175,6 +1195,384 @@ export function UserDashboardShell({
                   ) : (
                     <p className="font-body text-[13px] text-[#5D584F]">
                       Click &ldquo;Load Live Diagnostics&rdquo; to inspect Gemini provider readiness, active model resolution, and sanitized recent failure events.
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {(user.isFounder || user.isCeo) && (
+                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                        Admin Moderation · Founder &amp; CEO Only
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                        Customer Review Moderation
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(["pending", "approved", "rejected", "all"] as const).map(
+                        (tab) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => {
+                              setAdminReviewFilter(tab);
+                              setAdminReviewsLoading(true);
+                              setAdminReviewsError("");
+                              setAdminReviewsNotice("");
+                              void fetch(
+                                `/api/admin/reviews?status=${encodeURIComponent(tab)}`,
+                                { credentials: "same-origin", cache: "no-store" }
+                              )
+                                .then(async (res) => {
+                                  if (!res.ok) {
+                                    throw new Error(
+                                      "Unable to load customer reviews."
+                                    );
+                                  }
+                                  return res.json();
+                                })
+                                .then(
+                                  (payload: {
+                                    tableReady?: boolean;
+                                    reviews?: Array<{
+                                      id: string;
+                                      authorName: string;
+                                      rating: number;
+                                      reviewText: string;
+                                      isVerifiedUser: boolean;
+                                      status: "pending" | "approved" | "rejected";
+                                      createdAt: string;
+                                    }>;
+                                    notice?: string;
+                                  }) => {
+                                    setAdminReviews(payload.reviews || []);
+                                    setAdminReviewsNotice(payload.notice || "");
+                                  }
+                                )
+                                .catch((err) =>
+                                  setAdminReviewsError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Failed to load customer reviews."
+                                  )
+                                )
+                                .finally(() => setAdminReviewsLoading(false));
+                            }}
+                            className={`cursor-pointer rounded-full px-3 py-1 font-label text-[10.5px] uppercase tracking-[0.1em] border ${
+                              adminReviewFilter === tab
+                                ? "bg-[#27211C] text-[#FAF8F2] border-[#27211C]"
+                                : "bg-[#FAF8F2] text-[#4A433D] border-[#D7D1C5] hover:border-[#8D6E42]"
+                            }`}
+                          >
+                            {tab}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={adminReviewsLoading}
+                        onClick={() => {
+                          setAdminReviewsLoading(true);
+                          setAdminReviewsError("");
+                          setAdminReviewsNotice("");
+                          void fetch(
+                            `/api/admin/reviews?status=${encodeURIComponent(adminReviewFilter)}`,
+                            { credentials: "same-origin", cache: "no-store" }
+                          )
+                            .then(async (res) => {
+                              if (!res.ok) {
+                                throw new Error("Unable to load customer reviews.");
+                              }
+                              return res.json();
+                            })
+                            .then(
+                              (payload: {
+                                tableReady?: boolean;
+                                reviews?: Array<{
+                                  id: string;
+                                  authorName: string;
+                                  rating: number;
+                                  reviewText: string;
+                                  isVerifiedUser: boolean;
+                                  status: "pending" | "approved" | "rejected";
+                                  createdAt: string;
+                                }>;
+                                notice?: string;
+                              }) => {
+                                setAdminReviews(payload.reviews || []);
+                                setAdminReviewsNotice(payload.notice || "");
+                              }
+                            )
+                            .catch((err) =>
+                              setAdminReviewsError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Failed to load customer reviews."
+                              )
+                            )
+                            .finally(() => setAdminReviewsLoading(false));
+                        }}
+                        className="cursor-pointer rounded-full border border-[#0F3D2E]/35 bg-[#FAF8F2] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#0F3D2E] hover:bg-[#EAF2EE] disabled:opacity-60"
+                      >
+                        {adminReviewsLoading
+                          ? "Loading..."
+                          : adminReviews
+                            ? "Refresh"
+                            : "Load Reviews"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {adminReviewsError && (
+                    <p className="font-body text-[13px] text-[#8E2A2A]">
+                      {adminReviewsError}
+                    </p>
+                  )}
+
+                  {adminReviewsNotice && (
+                    <p className="rounded-xl border border-[#C5A477]/50 bg-[#FAF8F2] px-4 py-2.5 font-body text-[13px] text-[#5D584F]">
+                      {adminReviewsNotice}
+                    </p>
+                  )}
+
+                  {adminReviews ? (
+                    adminReviews.length === 0 ? (
+                      <p className="font-body text-[13px] text-[#5D584F]">
+                        No {adminReviewFilter === "all" ? "" : adminReviewFilter} reviews found right now.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        {adminReviews.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-4 flex flex-col gap-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-display text-[17px] font-medium text-[#27211C]">
+                                  {rev.authorName}
+                                </span>
+                                <span className="font-label text-[11px] text-[#B69A69]">
+                                  {"★".repeat(rev.rating)}
+                                  {"☆".repeat(Math.max(0, 5 - rev.rating))} ({rev.rating}/5)
+                                </span>
+                                {rev.isVerifiedUser && (
+                                  <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2 py-0.5 font-label text-[9.5px] uppercase tracking-[0.08em] text-[#0F3D2E]">
+                                    Verified User
+                                  </span>
+                                )}
+                              </div>
+
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] ${
+                                  rev.status === "approved"
+                                    ? "bg-[#EAF2EE] text-[#0F3D2E]"
+                                    : rev.status === "rejected"
+                                      ? "bg-[#FDF3F2] text-[#8E2A2A]"
+                                      : "bg-[#FBF6EA] text-[#7A6448]"
+                                }`}
+                              >
+                                {rev.status}
+                              </span>
+                            </div>
+
+                            <p className="font-body text-[13.5px] text-[#3A332C] leading-relaxed">
+                              {rev.reviewText}
+                            </p>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E5DEC9] text-[12px]">
+                              <span className="font-body text-[#6B655D]">
+                                Submitted {formatShortDate(rev.createdAt)}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {rev.status !== "approved" && (
+                                  <button
+                                    type="button"
+                                    disabled={moderatingReviewId === rev.id}
+                                    onClick={() => {
+                                      setModeratingReviewId(rev.id);
+                                      setAdminReviewsError("");
+                                      void fetch(
+                                        `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
+                                        {
+                                          method: "PATCH",
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                          },
+                                          credentials: "same-origin",
+                                          body: JSON.stringify({
+                                            status: "approved",
+                                          }),
+                                        }
+                                      )
+                                        .then(async (res) => {
+                                          if (!res.ok) {
+                                            throw new Error(
+                                              "Unable to approve review."
+                                            );
+                                          }
+                                          return res.json();
+                                        })
+                                        .then(() => {
+                                          setAdminReviews((prev) =>
+                                            prev
+                                              ? prev
+                                                  .map((item) =>
+                                                    item.id === rev.id
+                                                      ? {
+                                                          ...item,
+                                                          status: "approved" as const,
+                                                        }
+                                                      : item
+                                                  )
+                                                  .filter((item) =>
+                                                    adminReviewFilter === "all"
+                                                      ? true
+                                                      : item.status ===
+                                                        adminReviewFilter
+                                                  )
+                                              : prev
+                                          );
+                                        })
+                                        .catch((err) =>
+                                          setAdminReviewsError(
+                                            err instanceof Error
+                                              ? err.message
+                                              : "Approval failed."
+                                          )
+                                        )
+                                        .finally(() =>
+                                          setModeratingReviewId(null)
+                                        );
+                                    }}
+                                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-3.5 py-1 font-body text-[11.5px] font-medium hover:bg-[#175540] disabled:opacity-60"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+
+                                {rev.status !== "rejected" && (
+                                  <button
+                                    type="button"
+                                    disabled={moderatingReviewId === rev.id}
+                                    onClick={() => {
+                                      setModeratingReviewId(rev.id);
+                                      setAdminReviewsError("");
+                                      void fetch(
+                                        `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
+                                        {
+                                          method: "PATCH",
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                          },
+                                          credentials: "same-origin",
+                                          body: JSON.stringify({
+                                            status: "rejected",
+                                          }),
+                                        }
+                                      )
+                                        .then(async (res) => {
+                                          if (!res.ok) {
+                                            throw new Error(
+                                              "Unable to reject review."
+                                            );
+                                          }
+                                          return res.json();
+                                        })
+                                        .then(() => {
+                                          setAdminReviews((prev) =>
+                                            prev
+                                              ? prev
+                                                  .map((item) =>
+                                                    item.id === rev.id
+                                                      ? {
+                                                          ...item,
+                                                          status: "rejected" as const,
+                                                        }
+                                                      : item
+                                                  )
+                                                  .filter((item) =>
+                                                    adminReviewFilter === "all"
+                                                      ? true
+                                                      : item.status ===
+                                                        adminReviewFilter
+                                                  )
+                                              : prev
+                                          );
+                                        })
+                                        .catch((err) =>
+                                          setAdminReviewsError(
+                                            err instanceof Error
+                                              ? err.message
+                                              : "Rejection failed."
+                                          )
+                                        )
+                                        .finally(() =>
+                                          setModeratingReviewId(null)
+                                        );
+                                    }}
+                                    className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3.5 py-1 font-body text-[11.5px] text-[#4A433D] hover:border-[#8D6E42] disabled:opacity-60"
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={moderatingReviewId === rev.id}
+                                  onClick={() => {
+                                    setModeratingReviewId(rev.id);
+                                    setAdminReviewsError("");
+                                    void fetch(
+                                      `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
+                                      {
+                                        method: "DELETE",
+                                        credentials: "same-origin",
+                                      }
+                                    )
+                                      .then((res) => {
+                                        if (!res.ok) {
+                                          throw new Error(
+                                            "Unable to delete review."
+                                          );
+                                        }
+                                        setAdminReviews((prev) =>
+                                          prev
+                                            ? prev.filter(
+                                                (item) => item.id !== rev.id
+                                              )
+                                            : prev
+                                        );
+                                      })
+                                      .catch((err) =>
+                                        setAdminReviewsError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : "Delete failed."
+                                        )
+                                      )
+                                      .finally(() =>
+                                        setModeratingReviewId(null)
+                                      );
+                                  }}
+                                  className="cursor-pointer rounded-full border border-[#D8C5B8] bg-[#FDF3F2] px-3.5 py-1 font-body text-[11.5px] text-[#8E2A2A] hover:bg-[#F9E3E1] disabled:opacity-60"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    <p className="font-body text-[13px] text-[#5D584F]">
+                      Click &ldquo;Load Reviews&rdquo; or select a status filter to moderate customer reviews.
                     </p>
                   )}
                 </section>
