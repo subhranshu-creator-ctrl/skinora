@@ -476,15 +476,52 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
     assert.equal(text.includes("does not measure biological scalp health"), true);
     assert.equal(text.includes("NEVER measures biological scalp health"), true);
     assert.equal(text.includes("Jawline: Not assessable"), true, "Non-visible region must remain Not assessable");
-    assert.equal(text.includes("AI-Generated & Digitally Verified Skin Consultancy Report"), true);
+    assert.equal(text.includes("OFFICIAL AI REPORT VERIFICATION"), true);
+    assert.equal(text.includes("Report Status: System Generated"), true);
+    assert.equal(text.includes("MEET THE LEADERSHIP BEHIND SKINBEAUTY4U"), true);
+    assert.equal(text.includes("A Message From Our CEO"), true);
+    assert.equal(text.includes("Thank you for trusting Skinbeauty4u with your skincare journey."), true);
+    assert.equal(text.includes("YOUR SKIN, YOUR HAIR, OUR SCIENCE"), true);
+    assert.equal(text.includes("Authorized By:"), false, "Must not claim CEO authorization");
+    assert.equal(text.includes("Authorized CEO Signature"), false, "Must not use CEO signature as report authorization");
     assert.equal(text.includes("/ImSig"), true, `${tier} PDF must embed CEO signature image`);
     assert.equal(
       (text.match(/\/ImSig Do/g) || []).length,
       1,
       `${tier} PDF must draw CEO signature only once on the last page`
     );
-    assert.equal(text.includes("CEO Signature: Subhranshu Sekhar"), false);
-    assert.equal(text.includes("Authorized CEO Signature"), true);
+
+    // Verify clean empty placeholder behavior when signature asset is temporarily absent
+    const prevSigEnv = process.env.CEO_SIGNATURE_PATH;
+    const origCwd = process.cwd();
+    const emptyTmp = await fs.mkdtemp(path.join(os.tmpdir(), "sb4u-nosig-"));
+    try {
+      process.env.CEO_SIGNATURE_PATH = path.join(emptyTmp, "missing.png");
+      process.chdir(emptyTmp);
+      const noSigBuf = generateOfficialStoredAnalysisPdf(
+        {
+          id: `test-${tier}-nosig-001`,
+          userId: "user-1",
+          tier,
+          focus: "facial-skin",
+          summary: built.summary,
+          markers: sampleVisionOutput.markers,
+          recommendations: sampleVisionOutput.recommendations,
+          recommendedProductsNote: "Gentle cleanser.",
+          advancedReport: built.advancedReport,
+          createdAt: "2026-12-24T10:30:00.000Z",
+        },
+        "Test Member",
+        { userImageBytes: realFaceBytes }
+      );
+      const noSigText = noSigBuf.toString("latin1");
+      assert.equal(noSigText.includes("/ImSig"), false, "Must not fabricate signature image when absent");
+      assert.equal(noSigText.includes("CEO Signature"), true, "Must render empty signature placeholder box");
+    } finally {
+      process.chdir(origCwd);
+      if (prevSigEnv === undefined) delete process.env.CEO_SIGNATURE_PATH;
+      else process.env.CEO_SIGNATURE_PATH = prevSigEnv;
+    }
   }
 
   const aboutSrc = await fs.readFile(

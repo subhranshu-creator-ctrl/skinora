@@ -2669,8 +2669,25 @@ export function UserDashboardShell({
 
             {selectedItem.hasPdfAccess && (
               <DigitalVerificationCard
-                reportId={selectedItem.id}
-                generationDate={selectedItem.createdAt}
+                reportId={
+                  selectedItem.storedAnalysis?.reportVerification?.reportId ??
+                  selectedItem.id
+                }
+                analysisId={selectedItem.id}
+                customerName={
+                  selectedItem.storedAnalysis?.reportVerification?.customerName ??
+                  (user.name || user.email)
+                }
+                generationDate={
+                  selectedItem.storedAnalysis?.reportVerification?.generatedAt ??
+                  selectedItem.createdAt
+                }
+                engineName={
+                  selectedItem.storedAnalysis?.reportVerification?.engineName
+                }
+                verificationCode={
+                  selectedItem.storedAnalysis?.reportVerification?.digitalVerificationRef
+                }
               />
             )}
 

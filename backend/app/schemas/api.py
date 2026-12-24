@@ -213,9 +213,9 @@ class VisibleHairAssessment(BaseModel):
 
 
 class CeoVerificationMetadata(BaseModel):
-    report_title: str = "AI-Generated & Digitally Verified Skin Consultancy Report"
-    issued_by: str = "Skinbeauty4u AI Assessment System"
-    authorized_by: str = "Subhranshu Sekhar"
+    report_title: str = "Official AI Report Verification"
+    issued_by: str = "Skinbeauty4u AI analysis system"
+    authorized_by: str | None = None
     verified_by: str = "Subhranshu Sekhar"
     designation: str = "Chief Executive Officer"
     organization: str = "Skinbeauty4u"

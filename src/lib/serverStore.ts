@@ -72,6 +72,17 @@ export interface PublicUser {
   createdAt: string;
 }
 
+export interface ReportVerificationRecord {
+  reportId: string;
+  analysisId: string;
+  customerName: string;
+  generatedAt: string;
+  engineName: string;
+  reportStatus: "System Generated";
+  digitalVerificationRef: string;
+  statement: string;
+}
+
 export interface StoredAnalysis {
   id: string;
   userId: string;
@@ -85,6 +96,7 @@ export interface StoredAnalysis {
   recommendations: string[];
   suggestedRoutine?: { phase: string; steps: string[] }[];
   recommendedProductsNote: string;
+  reportVerification?: ReportVerificationRecord | null;
   advancedReport?: Record<string, unknown> | null;
   imageStorageKey?: string | null;
   imageMimeType?: string | null;

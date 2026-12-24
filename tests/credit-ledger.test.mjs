@@ -355,6 +355,7 @@ test("1-6 & 8-14: End-to-end credit allocation, deduction, failure release, idem
 
 const { createSessionToken, SESSION_COOKIE_NAME } = await import("../src/lib/auth.ts");
 const analysisRoute = await import("../src/app/api/analysis/route.ts");
+const verifyRoute = await import("../src/app/api/reports/verify/[id]/route.ts");
 
 test("HTTP POST /api/analysis and GET /api/credits: deducts 1 per scan, refunds on AI failure, dedupes replays, isolates users", async () => {
   const user1 = await createFreePlanUser({
@@ -449,6 +450,24 @@ test("HTTP POST /api/analysis and GET /api/credits: deducts 1 per scan, refunds 
     assert.equal(b1.transaction.transactionType, "charge");
     assert.equal(b1.transaction.previousBalance, 2);
     assert.equal(b1.transaction.newBalance, 1);
+    assert.equal(b1.analysis.reportVerification.reportStatus, "System Generated");
+    assert.equal(b1.analysis.reportVerification.analysisId, b1.analysis.id);
+    assert.equal(b1.analysis.reportVerification.customerName, "HTTP Test User 1");
+    assert.equal(b1.analysis.reportVerification.reportId.startsWith("SB4U-RPT-"), true);
+
+    // Owner can retrieve stored verification details by Unique Report ID
+    const vOwnerRes = await verifyRoute.GET(
+      new Request(
+        `http://127.0.0.1/api/reports/verify/${b1.analysis.reportVerification.reportId}?code=${b1.analysis.reportVerification.digitalVerificationRef}`
+      ),
+      { params: Promise.resolve({ id: b1.analysis.reportVerification.reportId }) }
+    );
+    assert.equal(vOwnerRes.status, 200);
+    const vOwner = await vOwnerRes.json();
+    assert.equal(vOwner.verified, true);
+    assert.equal(vOwner.report_status, "System Generated");
+    assert.equal(vOwner.customer_name, "HTTP Test User 1");
+    assert.equal(vOwner.authorized_by, undefined);
 
     // Replay same request -> still 1 credit left (no duplicate charge)
     const rDup = await analysisRoute.POST(makeReq("basic", idemA));
@@ -487,8 +506,13 @@ test("HTTP POST /api/analysis and GET /api/credits: deducts 1 per scan, refunds 
       true
     );
 
-    // Switch session to user2 -> user2 still has 2/2 and sees zero user1 transactions
+    // Switch session to user2 -> user2 still has 2/2, sees zero user1 transactions, and cannot verify user1's report
     globalThis.__sb4uTestCookies[SESSION_COOKIE_NAME] = createSessionToken(user2.id);
+    const vOtherRes = await verifyRoute.GET(
+      new Request(`http://127.0.0.1/api/reports/verify/${b1.analysis.id}`),
+      { params: Promise.resolve({ id: b1.analysis.id }) }
+    );
+    assert.equal(vOtherRes.status, 403);
     const creditsU2 = await (await creditsRoute.GET()).json();
     assert.equal(creditsU2.account.basicCredits, 2);
     assert.equal(

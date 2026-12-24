@@ -197,6 +197,12 @@ export interface Phase1SkinReportPayload {
   skin_consultation?: SkinConsultationData | null;
   visible_hair_assessment?: VisibleHairAssessmentData | null;
   ceo_verification?: CeoVerificationData | null;
+  report_verification_meta?: {
+    reportId?: string;
+    analysisId?: string;
+    customerName?: string;
+    engineName?: string;
+  } | null;
   vision_status?: VisionStatusMeta;
   recommendations: {
     morning_routine: string[];
@@ -1302,16 +1308,21 @@ export function SkinIntelligenceReport({
         </div>
       )}
 
-      {/* 10. AI-GENERATED & DIGITALLY VERIFIED SKIN CONSULTANCY REPORT */}
+      {/* 10. OFFICIAL AI REPORT VERIFICATION + MEET OUR CEO */}
       <DigitalVerificationCard
-        reportId={ceoMeta?.report_id ?? report.analysis_id}
+        reportId={
+          report.report_verification_meta?.reportId ??
+          ceoMeta?.report_id ??
+          report.analysis_id
+        }
+        analysisId={
+          report.report_verification_meta?.analysisId ?? report.analysis_id
+        }
+        customerName={report.report_verification_meta?.customerName}
         generationDate={
           ceoMeta?.verification_date ?? report.created_at ?? ""
         }
-        issuedBy={ceoMeta?.issued_by}
-        authorizedBy={ceoMeta?.authorized_by ?? ceoMeta?.verified_by}
-        designation={ceoMeta?.designation}
-        organization={ceoMeta?.organization}
+        engineName={report.report_verification_meta?.engineName}
         verificationCode={ceoMeta?.verification_code}
         signatureAssetAvailable={ceoMeta?.signature_asset_available ?? true}
         verificationStatement={ceoMeta?.verification_statement}

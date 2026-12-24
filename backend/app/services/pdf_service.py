@@ -756,81 +756,129 @@ def generate_skin_analysis_pdf(
             _render_flow_page(page_cursor, "5. PERSONALISED SKINCARE CONSULTATION & ROUTINES", p_lines)
             page_cursor += 1
 
-        # FINAL PAGE: LIMITATIONS & OFFICIAL DIGITAL VERIFICATION
+        # FINAL PAGE: 1. Product Notes -> 2. AI Report Verification -> 3. Thin Gold Divider -> 4-7. Meet Our CEO
         fig = plt.figure(figsize=(8.27, 11.69), dpi=150)
         fig.patch.set_facecolor(IVORY)
         ax = fig.add_axes([0, 0, 1, 1])
         ax.axis("off")
         _draw_standard_chrome(fig, ax, total_pages)
 
-        ax.text(0.06, 0.892, "6. LIMITATIONS, DISCLAIMER & OFFICIAL DIGITAL VERIFICATION", fontsize=11.5, fontweight="bold", color=EMERALD, family="serif")
-        ax.plot([0.06, 0.94], [0.880, 0.880], color=GOLD, linewidth=0.7)
+        ax.text(0.06, 0.902, "6. PRODUCT RECOMMENDATIONS, AI VERIFICATION & LEADERSHIP MESSAGE", fontsize=11.0, fontweight="bold", color=EMERALD, family="serif")
+        ax.plot([0.06, 0.94], [0.893, 0.893], color=GOLD, linewidth=0.7)
 
-        # Limitations card
-        ax.add_patch(patches.FancyBboxPatch((0.06, 0.655), 0.88, 0.20, boxstyle="round,pad=0.012", facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
-        ax.text(0.08, 0.830, "IMPORTANT LIMITATIONS & COSMETIC ASSESSMENT DISCLAIMER", fontsize=9.4, fontweight="bold", color=EMERALD, family="serif")
-        lim_text = (
-            "A single front-facing photograph cannot reliably establish actual physiological skin hydration levels, confirm "
-            "whether the biological skin barrier is intact, measure internal hair follicle health, or diagnose medical diseases. "
-            f"Cosmetic observations depend on ambient lighting, camera resolution, and framing. {disclaimer}"
+        # 1. Personalized Product Recommendations & Important Notes
+        ax.add_patch(patches.FancyBboxPatch((0.06, 0.742), 0.88, 0.138, boxstyle="round,pad=0.010", facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
+        ax.text(0.078, 0.862, "PERSONALIZED PRODUCT RECOMMENDATIONS & IMPORTANT NOTES", fontsize=8.8, fontweight="bold", color=EMERALD, family="serif")
+        prod_summary = (
+            str(detail.get("recommended_products_note") or "").strip()
+            or "; ".join(str(x) for x in (rec.get("type_specific") or [])[:2])
+            or "Select gentle, fragrance-free skincare formulations suited to your observed surface characteristics."
         )
-        ly = 0.800
-        for lline in textwrap.wrap(lim_text, width=90)[:6]:
-            ax.text(0.08, ly, lline, fontsize=8.4, color=MUTED)
-            ly -= 0.020
+        py = 0.838
+        for pline in textwrap.wrap(_normalize_copy(prod_summary), width=92)[:3]:
+            ax.text(0.078, py, pline, fontsize=8.0, color=INK)
+            py -= 0.016
+        lim_text = (
+            f"Important Note: A single photograph cannot verify skin hydration, barrier integrity, internal follicles, or medical conditions. {disclaimer}"
+        )
+        ly = 0.780
+        for lline in textwrap.wrap(_normalize_copy(lim_text), width=96)[:2]:
+            ax.text(0.078, ly, lline, fontsize=7.5, color=MUTED)
+            ly -= 0.015
 
-        # Official Digital Verification Box
+        # 2. Official AI Report Verification (NO CEO signature / NO CEO authorization)
         ax.add_patch(
             patches.FancyBboxPatch(
-                (0.06, 0.145),
+                (0.06, 0.502),
                 0.88,
-                0.475,
-                boxstyle="round,pad=0.014",
+                0.222,
+                boxstyle="round,pad=0.012",
                 facecolor=EMERALD_SOFT,
                 edgecolor=EMERALD,
-                linewidth=1.3,
+                linewidth=1.2,
             )
         )
-        ax.text(0.085, 0.585, "AI-Generated & Digitally Verified Skin Consultancy Report", fontsize=13.0, fontweight="bold", color=EMERALD, family="serif")
-        ax.text(0.085, 0.558, "Official Company Issuance & Server-Side Verification Record", fontsize=9.0, color=GOLD_DARK)
-        ax.plot([0.085, 0.915], [0.542, 0.542], color=GOLD, linewidth=0.8)
+        date_compact = created_at[:10].replace("-", "") or "20261224"
+        unique_rpt_id = f"SB4U-RPT-{date_compact}-{report_id[:8].upper()}"
+        vision_meta = detail.get("vision_status") or phase1.get("vision_status") or {}
+        model_used_lbl = (vision_meta.get("model_used") if isinstance(vision_meta, dict) else None) or "Assessment System"
+        engine_name = f"Skinbeauty4u AI Vision Engine ({model_used_lbl})"
+        v_code = str(ceo_meta.get("verification_code") or "")
 
-        ax.text(0.085, 0.508, "Digitally Issued By:", fontsize=8.8, fontweight="bold", color=GOLD_DARK)
-        ax.text(0.085, 0.482, str(ceo_meta.get("issued_by", "Skinbeauty4u AI Assessment System")), fontsize=11.0, fontweight="bold", color=INK)
+        ax.text(0.078, 0.703, "OFFICIAL AI REPORT VERIFICATION", fontsize=10.6, fontweight="bold", color=EMERALD, family="serif")
+        ax.text(0.078, 0.686, "System-Generated Cosmetic Analysis Record — Retrieved by Report ID Without Regeneration", fontsize=7.7, color=GOLD_DARK)
+        ax.text(0.078, 0.662, f"Unique Report ID:  {unique_rpt_id}", fontsize=8.0, fontweight="bold", color=INK)
+        ax.text(0.078, 0.642, f"Analysis ID:  {report_id}", fontsize=7.8, color=INK)
+        ax.text(0.078, 0.622, f"Customer Name:  {user_name}", fontsize=8.1, fontweight="bold", color=INK)
+        ax.text(0.078, 0.602, "Report Status:  System Generated", fontsize=8.1, fontweight="bold", color=EMERALD)
 
-        ax.text(0.085, 0.440, "Authorized By:", fontsize=8.8, fontweight="bold", color=GOLD_DARK)
-        ax.text(0.085, 0.408, str(ceo_meta.get("authorized_by") or ceo_meta.get("verified_by", "Subhranshu Sekhar")), fontsize=14.5, fontweight="bold", color=EMERALD, family="serif")
-        ax.text(0.085, 0.382, str(ceo_meta.get("designation", "Chief Executive Officer")), fontsize=9.8, color=INK)
-        ax.text(0.085, 0.360, str(ceo_meta.get("organization", "Skinbeauty4u")), fontsize=10.5, fontweight="bold", color=GOLD_DARK, family="serif", style="italic")
+        ax.text(0.515, 0.662, f"Generated (UTC):  {created_at}", fontsize=7.9, color=INK)
+        ax.text(0.515, 0.642, f"Analysis Engine:  {engine_name[:34]}", fontsize=7.8, color=INK)
+        ax.text(0.515, 0.622, f"Verification Ref:  {v_code}", fontsize=8.0, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.515, 0.602, f"Verify API:  /api/reports/verify/{report_id[:12]}...", fontsize=7.3, color=MUTED)
 
-        # Authentic signature image IF supplied; else Emerald & Gold geometric Digital Verification Seal
+        ax.plot([0.078, 0.922], [0.585, 0.585], color=GOLD, linewidth=0.7)
+        stmt = (
+            "This report has been automatically generated by the Skinbeauty4u AI analysis system using the "
+            "information and images submitted by the user. It provides general skincare observations and "
+            "recommendations and does not constitute a medical diagnosis or professional medical approval."
+        )
+        sy = 0.564
+        for sline in textwrap.wrap(stmt, width=94)[:4]:
+            ax.text(0.078, sy, sline, fontsize=7.8, color=MUTED)
+            sy -= 0.015
+
+        # 3. Thin Gold Divider
+        ax.plot([0.06, 0.94], [0.488, 0.488], color=GOLD, linewidth=1.0)
+
+        # 4-7. Meet Our CEO — Personal Message (Company Vision, Separate from Verification)
+        ax.add_patch(
+            patches.FancyBboxPatch(
+                (0.06, 0.078),
+                0.88,
+                0.396,
+                boxstyle="round,pad=0.012",
+                facecolor=WHITE,
+                edgecolor=GOLD,
+                linewidth=1.0,
+            )
+        )
+        ax.text(0.078, 0.456, "MEET THE LEADERSHIP BEHIND SKINBEAUTY4U", fontsize=7.5, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.078, 0.434, "A Message From Our CEO", fontsize=13.2, fontweight="bold", color=EMERALD, family="serif")
+        ax.plot([0.078, 0.922], [0.422, 0.422], color=GOLD, linewidth=0.6)
+
+        ceo_paragraphs = [
+            "Dear Skinbeauty4u Member,",
+            "Thank you for trusting Skinbeauty4u with your skincare journey.",
+            "We created Skinbeauty4u with one simple vision: to make personalized skincare guidance more accessible, understandable and convenient for everyone.",
+            "We believe that every individual deserves to understand their skin and make more informed decisions about their skincare routine.",
+            "Your journey towards healthier skin matters to us, and we are grateful to be a part of it.",
+            "Thank you for being a part of our journey.",
+        ]
+        cy = 0.402
+        for para in ceo_paragraphs:
+            for mline in textwrap.wrap(para, width=94):
+                ax.text(0.078, cy, mline, fontsize=8.1, color=INK)
+                cy -= 0.0145
+            cy -= 0.006
+
+        # 6. Signature Area (Warm regards -> Subhranshu Sekhar -> Image / Clean Empty Box -> CEO)
+        ax.text(0.078, 0.190, "Warm regards,", fontsize=8.2, color=MUTED)
+        ax.text(0.078, 0.168, "Subhranshu Sekhar", fontsize=12.0, fontweight="bold", color=EMERALD, family="serif")
+        ax.text(0.078, 0.148, "Chief Executive Officer", fontsize=8.4, color=INK)
+        ax.text(0.078, 0.130, "Skinbeauty4u", fontsize=9.6, fontweight="bold", color=GOLD_DARK, family="serif", style="italic")
+
         if ceo_sig_img is not None:
-            _draw_aspect_preserved_image(fig, ax, (0.58, 0.375, 0.31, 0.135), ceo_sig_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
-            ax.text(0.735, 0.355, "Authorized CEO Signature · Subhranshu Sekhar", fontsize=8.0, color=EMERALD, ha="center")
+            _draw_aspect_preserved_image(fig, ax, (0.60, 0.128, 0.31, 0.078), ceo_sig_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
         else:
-            seal_w = 0.21
-            seal_h = seal_w * (8.27 / 11.69)
-            ax_seal = fig.add_axes([0.665, 0.362, seal_w, seal_h])
-            ax_seal.set_aspect("equal")
-            ax_seal.axis("off")
-            ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.46, facecolor=WHITE, edgecolor=EMERALD, linewidth=2.2))
-            ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.39, facecolor="none", edgecolor=GOLD, linewidth=1.2, linestyle="--"))
-            ax_seal.text(0.5, 0.69, "Skinbeauty4u", fontsize=7.6, fontweight="bold", color=EMERALD, ha="center", va="center", family="serif", style="italic")
-            ax_seal.text(0.5, 0.54, "DIGITALLY", fontsize=8.4, fontweight="bold", color=INK, ha="center", va="center", family="serif")
-            ax_seal.text(0.5, 0.42, "VERIFIED SEAL", fontsize=7.4, fontweight="bold", color=GOLD_DARK, ha="center", va="center", family="serif")
-            ax_seal.text(0.5, 0.27, str(ceo_meta.get("verification_code", ""))[:13], fontsize=5.8, color=MUTED, ha="center", va="center")
+            ax.add_patch(patches.Rectangle((0.60, 0.128), 0.31, 0.078, facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
+            ax.plot([0.625, 0.885], [0.144, 0.144], color=GOLD, linewidth=0.7)
+            ax.text(0.755, 0.132, "CEO Signature", fontsize=7.0, color=MUTED, ha="center")
 
-        ax.plot([0.085, 0.915], [0.328, 0.328], color=GOLD, linewidth=0.7)
-        ax.text(0.085, 0.296, f"Unique Report ID:         {report_id}", fontsize=9.0, color=INK)
-        ax.text(0.085, 0.268, f"Generation Date (UTC):    {created_at}", fontsize=9.0, color=INK)
-        ax.text(0.085, 0.240, f"Verification Code:        {ceo_meta.get('verification_code')}", fontsize=9.0, fontweight="bold", color=EMERALD)
-        ax.text(0.085, 0.212, f"Server Verification API:  GET {ceo_meta.get('verification_endpoint')}?code={ceo_meta.get('verification_code')}", fontsize=8.0, color=GOLD_DARK)
-
-        stmt = str(ceo_meta.get("verification_statement") or "")
-        sy = 0.180
-        for sline in textwrap.wrap(stmt, width=88)[:3]:
-            ax.text(0.085, sy, sline, fontsize=8.2, color=MUTED)
-            sy -= 0.018
+        # 7. Skinbeauty4u Brand Name & Tagline
+        ax.plot([0.078, 0.922], [0.114, 0.114], color=GOLD, linewidth=0.6)
+        ax.text(0.078, 0.090, "Skinbeauty4u", fontsize=10.5, fontweight="bold", color=EMERALD, family="serif", style="italic")
+        ax.text(0.220, 0.091, "YOUR SKIN, YOUR HAIR, OUR SCIENCE", fontsize=7.8, fontweight="bold", color=GOLD_DARK)
 
         pdf.savefig(fig, facecolor=fig.get_facecolor())
         plt.close(fig)

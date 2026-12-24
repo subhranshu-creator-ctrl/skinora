@@ -448,16 +448,10 @@ export function HairIntelligenceReport({ report }: HairIntelligenceReportProps) 
 
       <DigitalVerificationCard
         reportId={report.ceo_verification?.report_id ?? report.analysis_id}
+        analysisId={report.analysis_id}
         generationDate={
           report.ceo_verification?.verification_date ?? report.created_at ?? ""
         }
-        issuedBy={report.ceo_verification?.issued_by}
-        authorizedBy={
-          report.ceo_verification?.authorized_by ??
-          report.ceo_verification?.verified_by
-        }
-        designation={report.ceo_verification?.designation}
-        organization={report.ceo_verification?.organization}
         verificationCode={report.ceo_verification?.verification_code}
         signatureAssetAvailable={
           report.ceo_verification?.signature_asset_available ?? true

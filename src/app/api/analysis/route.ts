@@ -29,6 +29,9 @@ import {
 } from "@/lib/credits/service";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {
+  buildReportVerificationRecord,
+} from "@/lib/officialPdf";
+import {
   encodeInvitationCookie,
   getInvitationCookieOptions,
   REVIEW_INVITATION_COOKIE,
@@ -474,6 +477,12 @@ export async function POST(request: Request) {
             : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.";
 
         const createdAt = new Date().toISOString();
+        const reportVerification = buildReportVerificationRecord({
+          analysisId,
+          customerName: sessionUser.name || sessionUser.email,
+          generatedAt: createdAt,
+          engineName: `Skinbeauty4u AI Vision Engine (${visionResult.modelUsed})`,
+        });
         const analysisToPersist: StoredAnalysis = {
           id: analysisId,
           userId: sessionUser.id,
@@ -489,6 +498,7 @@ export async function POST(request: Request) {
           recommendations: cleanRecommendations,
           suggestedRoutine,
           recommendedProductsNote: cleanProductNote,
+          reportVerification,
           advancedReport: structured.advancedReport as unknown as Record<string, unknown>,
           imageStorageKey: expectedStorageKey,
           imageMimeType: inspected.mimeType,

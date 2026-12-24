@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
+import { listSupabaseAnalysesForUser } from "@/lib/credits/service";
 import { generateOfficialStoredAnalysisPdf } from "@/lib/officialPdf";
 import {
   findAnalysisForUser,
@@ -75,7 +76,11 @@ export async function GET(
     // FastAPI unreachable: fall back cleanly to owned Next.js StoredAnalysis PDF
   }
 
-  const stored = await findAnalysisForUser(sessionUser.id, id);
+  let stored = await findAnalysisForUser(sessionUser.id, id);
+  if (!stored) {
+    const supa = await listSupabaseAnalysesForUser(sessionUser.id);
+    stored = supa.find((a) => a.id === id) ?? null;
+  }
   if (!stored) {
     return NextResponse.json(
       { error: "Analysis record not found or access denied." },
