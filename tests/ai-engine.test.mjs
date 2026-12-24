@@ -52,6 +52,10 @@ const {
   findUserById,
 } = await import("../src/lib/serverStore.ts");
 const { sanitizeDiagnosticText } = await import("../src/lib/ai/diagnostics.ts");
+const { generateOfficialStoredAnalysisPdf } = await import("../src/lib/officialPdf.ts");
+const { scrubUnsupportedClaims, buildStructuredReportPayload, computeImageQualitySummary } = await import(
+  "../src/lib/ai/advancedReportBuilder.ts"
+);
 
 function makeMinimalPng(width = 320, height = 320) {
   const ihdr = Buffer.alloc(13);
@@ -377,4 +381,101 @@ test("Transactional & idempotent credits prevent duplicate charge and preserve F
   assert.equal(sanitized.includes("AIza"), false);
   assert.equal(sanitized.includes("Ab8Secret"), false);
   assert.equal(sanitized.includes("jane@example.com"), false);
+});
+
+test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real photo, 6 pages, facial map, methodology & fixed typos", async () => {
+  const realFacePath = path.join(projectRoot, "public", "images", "ai-face-analysis-preview.jpg");
+  const realFaceBytes = await fs.readFile(realFacePath);
+
+  const sampleVisionOutput = {
+    summary: "Calm frontal surface tone with gentle shine along the nasal bridge and subtle slufate-free cleanser guidance.",
+    skin_appearance_score: 82,
+    visible_hair_appearance_score: 76,
+    analysis_confidence_pct: 84,
+    markers: [
+      { index: "01", label: "Surface Sheen", value: "Mild T-zone reflectance" },
+      { index: "02", label: "Tone Evenness", value: "Mostly uniform across cheeks" },
+    ],
+    dimension_scores: [
+      { dimension_id: "texture_appearance", label: "Texture Appearance", score: 83, available: true, status_label: "Smooth visual finish" },
+      { dimension_id: "tone_evenness", label: "Tone Uniformity", score: 81, available: true, status_label: "Balanced tone" },
+    ],
+    region_assessments: [
+      { region_id: "forehead", label: "Forehead", visible: true, score: 80, severity_label: "Mild", confidence: 0.85, observations: ["Even frontal appearance"], suggested_care: "Gentle gel cleanser." },
+      { region_id: "nose", label: "Nose", visible: true, score: 75, severity_label: "Mild", confidence: 0.82, observations: ["Mild central shine"], suggested_care: "Lightweight emulsion." },
+      { region_id: "left_cheek", label: "Left Cheek", visible: true, score: 86, severity_label: "None", confidence: 0.86, observations: ["Balanced continuity"], suggested_care: "Broad-spectrum SPF 50." },
+      { region_id: "right_cheek", label: "Right Cheek", visible: true, score: 85, severity_label: "None", confidence: 0.86, observations: ["Balanced continuity"], suggested_care: "Broad-spectrum SPF 50." },
+      { region_id: "chin", label: "Chin", visible: true, score: 81, severity_label: "Mild", confidence: 0.80, observations: ["Minimal congestion cues"], suggested_care: "Avoid over-exfoliation." },
+      { region_id: "jawline", label: "Jawline", visible: false, score: null, severity_label: "Not assessable", confidence: 0, observations: [], unavailable_reason: "Shadowed lower edge" },
+      { region_id: "left_under_eye", label: "Left Under-Eye", visible: true, score: 78, severity_label: "Mild", confidence: 0.77, observations: ["Light tear-trough shadowing"], suggested_care: "Humectant serum." },
+      { region_id: "right_under_eye", label: "Right Under-Eye", visible: true, score: 79, severity_label: "Mild", confidence: 0.77, observations: ["Light shadowing"], suggested_care: "Humectant serum." },
+    ],
+    structured_concerns: [
+      { concern_id: "c1", concern_name: "Mild T-Zone Surface Shine", severity: "mild", location: "Forehead & Nose", why_identified: "Light reflection on central T-zone.", recommended_care: "Use a slufate-free gentle cleanser.", confidence: 0.82 },
+    ],
+    detailed_findings: [
+      { characteristic_id: "overall", label: "Overall Visible Skin Appearance", status: "observed", assessment: "Calm even visual appearance.", supporting_evidence: "Balanced cheek lighting" },
+    ],
+    visible_hair_findings: [
+      { characteristic_id: "frontal_hairline", label: "Frontal Hairline Appearance", status: "estimated", assessment: "Frontal hairline visible and softly framed.", supporting_evidence: "Upper forehead border" },
+    ],
+    morning_steps: [
+      { step_number: 1, step_name: "Gentle Cleanser", category: "Cleanse", identified_observation: "Mild T-zone sheen", what_it_does: "Cleanses gently", product_characteristics: "slufate free non-stripping gel", how_to_use: "Massage 30s with lukewarm water", frequency_of_use: "Daily AM", precautions: "Avoid hot water." },
+    ],
+    evening_steps: [
+      { step_number: 1, step_name: "Evening Cleanse & Moisturize", category: "Care", identified_observation: "Routine maintenance", what_it_does: "Supports evening calm feel", product_characteristics: "fragrance-free lotion", how_to_use: "Apply after cleansing", frequency_of_use: "Daily PM", precautions: "Patch test new products." },
+    ],
+    recommendations: ["Choose a sulpate-free gel cleanser and daily SPF 50."],
+  };
+
+  for (const tier of ["basic", "advanced"]) {
+    const quality = computeImageQualitySummary({ width: 800, height: 1000 }, null);
+    const built = buildStructuredReportPayload(sampleVisionOutput, {
+      tier,
+      focus: "facial-skin",
+      quality,
+      concerns: null,
+    });
+
+    const pdfBuf = generateOfficialStoredAnalysisPdf(
+      {
+        id: `test-${tier}-report-001`,
+        userId: "user-1",
+        tier,
+        focus: "facial-skin",
+        summary: built.summary,
+        markers: sampleVisionOutput.markers,
+        recommendations: sampleVisionOutput.recommendations,
+        recommendedProductsNote: scrubUnsupportedClaims("Select slufate-free cleanser formulas."),
+        advancedReport: built.advancedReport,
+        createdAt: "2026-12-24T10:30:00.000Z",
+      },
+      "Test Member",
+      { userImageBytes: realFaceBytes }
+    );
+
+    const text = pdfBuf.toString("latin1");
+    assert.equal(text.startsWith("%PDF-1.4"), true);
+    assert.equal(text.includes("/Count 6"), true, `${tier} PDF must be 6 pages`);
+    assert.equal(text.includes("/ImUser"), true, `${tier} PDF must embed real client photograph`);
+    assert.equal(
+      text.includes(`${tier.toUpperCase()} SKIN & VISIBLE HAIR`),
+      true,
+      `${tier} PDF cover title must match tier`
+    );
+    assert.equal(
+      text.includes(`${tier.toUpperCase()} AI ASSESSMENT REPORT`),
+      true,
+      `${tier} PDF header label must match tier`
+    );
+    assert.equal(text.includes("Assessment Tier: " + tier.toUpperCase()), true);
+    assert.equal(text.includes("FACIAL-REGION VISUAL MAPPING"), true);
+    assert.equal(text.includes("TRANSPARENT SCORING METHODOLOGY"), true);
+    assert.equal(text.includes("sulfate-free"), true);
+    assert.equal(/slufate|sulpate/i.test(text), false, "No sulfate typos allowed in PDF");
+    assert.equal(text.includes("does not measure biological scalp health"), true);
+    assert.equal(text.includes("NEVER measures biological scalp health"), true);
+    assert.equal(text.includes("Jawline: Not assessable"), true, "Non-visible region must remain Not assessable");
+    assert.equal(text.includes("AI-Generated & Digitally Verified Skin Consultancy Report"), true);
+  }
 });

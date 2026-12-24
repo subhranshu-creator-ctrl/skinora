@@ -281,11 +281,47 @@ function sanitizePdfText(input: string): string {
     .replace(/[\u2014\u2013]/g, "-")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u00B7/g, " | ")
     .replace(/\u2022/g, "-")
+    .replace(/\bslufate[-\s]*free\b/gi, "sulfate-free")
+    .replace(/\bsulpate[-\s]*free\b/gi, "sulfate-free")
+    .replace(/\bsulfate\s+free\b/gi, "sulfate-free")
+    .replace(/\bsulphate[-\s]*free\b/gi, "sulfate-free")
     .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/\s{2,}/g, " ")
     .replace(/\\/g, "\\\\")
     .replace(/\(/g, "\\(")
     .replace(/\)/g, "\\)");
+}
+
+function interpretScoreValue(
+  value: number | null | undefined,
+  kind: "skin" | "hair" | "quality" | "confidence"
+): string {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return "Not assessable - insufficient visible evidence";
+  }
+  if (kind === "confidence") {
+    const pct = value <= 1 ? Math.round(value * 100) : Math.round(value);
+    if (pct >= 80) return "High visual certainty (non-clinical)";
+    if (pct >= 62) return "Moderate certainty from photo cues";
+    return "Limited certainty due to photo framing";
+  }
+  if (kind === "quality") {
+    if (value >= 78) return "Strong clarity & balanced lighting";
+    if (value >= 55) return "Usable capture; minor light/focus limits";
+    return "Low visual clarity; retake advised";
+  }
+  if (kind === "hair") {
+    if (value >= 80) return "Favourable frontal finish (non-clinical)";
+    if (value >= 65) return "Balanced visible frontal cues";
+    if (value >= 50) return "Mild/moderate frontal dryness or frizz";
+    return "Notable visible frontal grooming concerns";
+  }
+  if (value >= 80) return "Favourable, calm visible appearance";
+  if (value >= 65) return "Balanced appearance with mild cues";
+  if (value >= 50) return "Moderate visible concerns noted";
+  return "Prominent visible cues needing gentle care";
 }
 
 function wrapText(text: string, maxChars = 84): string[] {
@@ -430,43 +466,68 @@ function drawFacialMapBlock(
   topY: number,
   regions: AdvRecord[]
 ): { shapes: string; labels: TextOp[]; heightUsed: number } {
-  const boxH = 176;
-  const cx = 148;
-  const cy = topY - 88;
+  const boxH = 228;
+  const cx = 138;
+  const cy = topY - 110;
+  // Curved anatomical head silhouette + facial landmarks + brow/under-eye/nose/mouth guide strokes
   const shapes: string[] = [
     `${EMERALD_SOFT_FILL} 48 ${(topY - boxH).toFixed(2)} 499 ${boxH} re f`,
-    `${EMERALD_STROKE} 1 w 48 ${(topY - boxH).toFixed(2)} 499 ${boxH} re S`,
-    `${WHITE_FILL} ${(cx - 46).toFixed(2)} ${(cy - 62).toFixed(2)} 92 124 re f`,
-    `${EMERALD_STROKE} 1.2 w ${(cx - 46).toFixed(2)} ${(cy - 62).toFixed(2)} 92 124 re S`,
+    `${EMERALD_STROKE} 1.0 w 48 ${(topY - boxH).toFixed(2)} 499 ${boxH} re S`,
+    // Smooth architectural oval face contour (Bézier ellipse approximation)
+    `${WHITE_FILL} ${cx} ${(cy + 70).toFixed(2)} m ` +
+      `${(cx + 34).toFixed(2)} ${(cy + 70).toFixed(2)} ${(cx + 54).toFixed(2)} ${(cy + 40).toFixed(2)} ${(cx + 54).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx + 54).toFixed(2)} ${(cy - 44).toFixed(2)} ${(cx + 30).toFixed(2)} ${(cy - 72).toFixed(2)} ${cx} ${(cy - 72).toFixed(2)} c ` +
+      `${(cx - 30).toFixed(2)} ${(cy - 72).toFixed(2)} ${(cx - 54).toFixed(2)} ${(cy - 44).toFixed(2)} ${(cx - 54).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx - 54).toFixed(2)} ${(cy + 40).toFixed(2)} ${(cx - 34).toFixed(2)} ${(cy + 70).toFixed(2)} ${cx} ${(cy + 70).toFixed(2)} c B`,
+    `${EMERALD_STROKE} 1.2 w ${cx} ${(cy + 70).toFixed(2)} m ` +
+      `${(cx + 34).toFixed(2)} ${(cy + 70).toFixed(2)} ${(cx + 54).toFixed(2)} ${(cy + 40).toFixed(2)} ${(cx + 54).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx + 54).toFixed(2)} ${(cy - 44).toFixed(2)} ${(cx + 30).toFixed(2)} ${(cy - 72).toFixed(2)} ${cx} ${(cy - 72).toFixed(2)} c ` +
+      `${(cx - 30).toFixed(2)} ${(cy - 72).toFixed(2)} ${(cx - 54).toFixed(2)} ${(cy - 44).toFixed(2)} ${(cx - 54).toFixed(2)} ${cy.toFixed(2)} c ` +
+      `${(cx - 54).toFixed(2)} ${(cy + 40).toFixed(2)} ${(cx - 34).toFixed(2)} ${(cy + 70).toFixed(2)} ${cx} ${(cy + 70).toFixed(2)} c S`,
+    // Subtle anatomical guide strokes: eye arcs, nose bridge, mouth curve
+    `${GOLD_STROKE} 0.7 w ` +
+      `${(cx - 32).toFixed(2)} ${(cy + 20).toFixed(2)} m ${(cx - 14).toFixed(2)} ${(cy + 23).toFixed(2)} l ` +
+      `${(cx + 14).toFixed(2)} ${(cy + 23).toFixed(2)} m ${(cx + 32).toFixed(2)} ${(cy + 20).toFixed(2)} l ` +
+      `${cx} ${(cy + 16).toFixed(2)} m ${cx} ${(cy - 10).toFixed(2)} l ` +
+      `${(cx - 14).toFixed(2)} ${(cy - 30).toFixed(2)} m ${(cx + 14).toFixed(2)} ${(cy - 30).toFixed(2)} l S`,
   ];
-  const coords: Record<string, { dx: number; dy: number }> = {
-    forehead: { dx: 0, dy: 44 },
-    left_under_eye: { dx: -22, dy: 16 },
-    right_under_eye: { dx: 22, dy: 16 },
-    nose: { dx: 0, dy: 2 },
-    left_cheek: { dx: -28, dy: -14 },
-    right_cheek: { dx: 28, dy: -14 },
-    chin: { dx: 0, dy: -46 },
-    jawline: { dx: -36, dy: -38 },
+  const coords: Record<string, { dx: number; dy: number; tag: string; tagDx: number; tagDy: number }> = {
+    forehead: { dx: 0, dy: 48, tag: "FH", tagDx: 7, tagDy: -3 },
+    left_under_eye: { dx: -22, dy: 11, tag: "LUE", tagDx: -10, tagDy: -11 },
+    right_under_eye: { dx: 22, dy: 11, tag: "RUE", tagDx: -8, tagDy: -11 },
+    nose: { dx: 0, dy: -2, tag: "N", tagDx: 7, tagDy: -3 },
+    left_cheek: { dx: -28, dy: -16, tag: "LC", tagDx: 7, tagDy: -3 },
+    right_cheek: { dx: 28, dy: -16, tag: "RC", tagDx: -18, tagDy: -3 },
+    chin: { dx: 0, dy: -52, tag: "CH", tagDx: 7, tagDy: -3 },
+    jawline: { dx: -33, dy: -44, tag: "JW", tagDx: -20, tagDy: -3 },
   };
   const labels: TextOp[] = [
     {
-      x: 228,
+      x: 220,
       y: topY - 22,
       size: 9.5,
       font: "F2",
       color: EMERALD_TEXT,
-      text: "FACIAL-REGION VISUAL MAPPING (SINGLE PHOTOGRAPH)",
+      text: "FACIAL-REGION VISUAL MAPPING (SUPPORTED REGIONS ONLY)",
+    },
+    {
+      x: 72,
+      y: topY - 22,
+      size: 7.5,
+      font: "F2",
+      color: GOLD_TEXT,
+      text: "ANATOMICAL ZONES",
     },
   ];
 
-  let ly = topY - 40;
+  let ly = topY - 42;
   for (const reg of regions.slice(0, 8)) {
     const rid = String(reg.region_id || "");
-    const visible = Boolean(reg.visible);
-    const sev = String(reg.severity_label || (visible ? "Mild" : "Not assessable"));
-    const scoreStr =
-      visible && typeof reg.score === "number" ? `${reg.score}/100` : "Not assessable";
+    const visible = Boolean(reg.visible) && typeof reg.score === "number";
+    const sev = visible
+      ? String(reg.severity_label || "Mild")
+      : "Not assessable";
+    const scoreStr = visible ? `${reg.score}/100` : "Not assessable";
     const confStr =
       visible && typeof reg.confidence === "number"
         ? `Conf ${Math.round(Number(reg.confidence) * 100)}%`
@@ -482,31 +543,40 @@ function drawFacialMapBlock(
             ? "0.725 0.490 0.431 rg"
             : EMERALD_FILL;
       shapes.push(
-        `${fill} ${(cx + pt.dx - 4).toFixed(2)} ${(cy + pt.dy - 4).toFixed(2)} 8 8 re f`
+        `${fill} ${(cx + pt.dx - 4.5).toFixed(2)} ${(cy + pt.dy - 4.5).toFixed(2)} 9 9 re f`
       );
+      labels.push({
+        x: cx + pt.dx + pt.tagDx,
+        y: cy + pt.dy + pt.tagDy,
+        size: 6.4,
+        font: "F2",
+        color: INK_TEXT,
+        text: pt.tag,
+      });
     }
 
+    const tagPrefix = pt ? `[${pt.tag}] ` : "";
     labels.push({
-      x: 228,
+      x: 220,
       y: ly,
       size: 8.3,
-      font: "F1",
+      font: visible ? "F2" : "F1",
       color: visible ? INK_TEXT : ALERT_TEXT,
-      text: `${String(reg.label || rid)}: ${scoreStr} | Severity: ${sev} | ${confStr}`,
+      text: `${tagPrefix}${String(reg.label || rid)}: ${scoreStr} | Severity: ${sev} | ${confStr}`,
     });
-    ly -= 14.5;
+    ly -= 19.5;
   }
 
   labels.push({
     x: 60,
-    y: topY - boxH + 10,
-    size: 7.2,
+    y: topY - boxH + 12,
+    size: 7.3,
     font: "F1",
     color: MUTED_TEXT,
-    text: "Key: Deep Emerald = None/Mild | Terracotta = Moderate | Rose = Prominent | Grey = Not assessable",
+    text: "Key: Emerald = None/Mild | Terracotta = Moderate | Rose = Prominent | Grey = Not assessable",
   });
 
-  return { shapes: shapes.join("\n"), labels, heightUsed: boxH + 12 };
+  return { shapes: shapes.join("\n"), labels, heightUsed: boxH + 14 };
 }
 
 function buildStandardHeaderFooter(params: {
@@ -516,6 +586,10 @@ function buildStandardHeaderFooter(params: {
   tier: string;
   logoImg: EmbeddedPdfImage | null;
 }): { ops: TextOp[]; shapes: string } {
+  const tierUpper =
+    String(params.tier || "basic").toUpperCase() === "ADVANCED"
+      ? "ADVANCED"
+      : "BASIC";
   const shapes: string[] = [
     // Deep Emerald Header Bar
     `${EMERALD_FILL} 0 784 595.28 58 re f`,
@@ -541,7 +615,7 @@ function buildStandardHeaderFooter(params: {
       size: 9.5,
       font: "F2",
       color: "0.773 0.643 0.467 rg",
-      text: "ADVANCED AI ASSESSMENT REPORT",
+      text: `${tierUpper} AI ASSESSMENT REPORT`,
     },
     {
       x: 344,
@@ -549,7 +623,7 @@ function buildStandardHeaderFooter(params: {
       size: 7.8,
       font: "F1",
       color: "0.90 0.94 0.92 rg",
-      text: `Official Skinbeauty4u Consultancy · ${params.tier.toUpperCase()}`,
+      text: `Official Skinbeauty4u Consultancy | ${tierUpper}`,
     },
     {
       x: 36,
@@ -627,22 +701,37 @@ export function generateOfficialStoredAnalysisPdf(
   const sigExists = resolveCeoSignaturePath() !== null;
   const createdDisplay = analysis.createdAt.slice(0, 19).replace("T", " ");
 
-  const skinScoreText =
+  const tierUpper =
+    String(analysis.tier || "basic").toUpperCase() === "ADVANCED"
+      ? "ADVANCED"
+      : "BASIC";
+  const skinScoreNum =
     skinIndex && skinIndex.available && typeof skinIndex.score === "number"
-      ? `${skinIndex.score} / 100`
-      : "Not assessable";
-  const hairScoreText =
-    visibleHair && visibleHair.available && typeof visibleHair.score === "number"
-      ? `${visibleHair.score} / 100`
-      : "Not assessable";
-  const iqScoreText =
+      ? skinIndex.score
+      : null;
+  const hairScoreNum =
+    visibleHair &&
+    visibleHair.available &&
+    typeof visibleHair.score === "number"
+      ? visibleHair.score
+      : null;
+  const iqScoreNum =
     typeof qMetrics.image_quality_score === "number"
-      ? `${qMetrics.image_quality_score} / 100`
-      : "Not assessable";
-  const confText =
+      ? qMetrics.image_quality_score
+      : null;
+  const confPctNum =
     skinIndex && typeof skinIndex.confidence === "number"
-      ? `${Math.round(Number(skinIndex.confidence) * 100)}%`
-      : "Not assessable";
+      ? Math.round(Number(skinIndex.confidence) * 100)
+      : null;
+
+  const skinScoreText =
+    skinScoreNum !== null ? `${skinScoreNum} / 100` : "Not assessable";
+  const hairScoreText =
+    hairScoreNum !== null ? `${hairScoreNum} / 100` : "Not assessable";
+  const iqScoreText =
+    iqScoreNum !== null ? `${iqScoreNum} / 100` : "Not assessable";
+  const confText =
+    confPctNum !== null ? `${confPctNum}%` : "Not assessable";
 
   const makePaginatedSection = (
     sectionTitle: string,
@@ -683,7 +772,7 @@ export function generateOfficialStoredAnalysisPdf(
 
     for (const item of items) {
       if (item.kind === "FACIAL_MAP") {
-        if (y - 188 < CONTENT_BOTTOM_Y) flush();
+        if (y - 240 < CONTENT_BOTTOM_Y) flush();
         const drawn = drawFacialMapBlock(y, regions);
         shapes.push(drawn.shapes);
         ops.push(...drawn.labels);
@@ -710,22 +799,23 @@ export function generateOfficialStoredAnalysisPdf(
     return outPages;
   };
 
-  // Page 2+: Detailed AI Skin Assessment
-  const skinPages = makePaginatedSection(
-    "PAGE 2 - DETAILED AI SKIN ASSESSMENT",
+  // Page 2: Facial Region Visual Mapping & Zone Observations
+  const facialMapPages = makePaginatedSection(
+    "2. FACIAL-REGION VISUAL MAPPING & ZONE OBSERVATIONS",
     (addH, addB, addBullet, addMap) => {
       if (regions.length > 0) {
         addMap();
+        addH("REGIONAL FINDINGS & CARE NOTES (SUPPORTED REGIONS ONLY)");
         for (const reg of regions) {
-          const vis = Boolean(reg.visible);
-          const sev = String(reg.severity_label || (vis ? "Mild" : "Not assessable"));
+          const vis = Boolean(reg.visible) && typeof reg.score === "number";
+          const sev = vis ? String(reg.severity_label || "Mild") : "Not assessable";
           const rConf = Math.round(Number(reg.confidence || 0) * 100);
           if (vis) {
             const obsStr =
               (Array.isArray(reg.observations) ? (reg.observations as string[]).join("; ") : "") ||
               "Balanced visible surface profile.";
             addBullet(
-              `${String(reg.label)} (Score ${String(reg.score)}/100 · Severity: ${sev} · Conf ${rConf}%)`,
+              `${String(reg.label)} (Score ${String(reg.score)}/100 | Severity: ${sev} | Conf ${rConf}%)`,
               `${obsStr} Care: ${String(reg.suggested_care || "")}`
             );
           } else {
@@ -736,14 +826,43 @@ export function generateOfficialStoredAnalysisPdf(
           }
         }
       } else {
-        addB("Regional assessment telemetry: Not assessable from this stored legacy record.");
+        addB(
+          "Facial-region telemetry: Not assessable from this capture record. No unsupported regional scores have been fabricated."
+        );
       }
+    }
+  );
+
+  // Page 3: Detailed Skin Characteristics, Scoring Dimensions & 0-100 Methodology
+  const skinPages = makePaginatedSection(
+    "3. DETAILED SKIN OBSERVATIONS & 0-100 SCORING METHODOLOGY",
+    (addH, addB, addBullet) => {
+      addH("TRANSPARENT SCORING METHODOLOGY (HIGHER = MORE FAVOURABLE APPEARANCE)");
+      addB(
+        "Every Skinbeauty4u 0-100 score is a non-clinical cosmetic estimate from visible photograph cues. Higher scores consistently indicate a more favourable, balanced, calm visual appearance (80-100 Favourable | 65-79 Mild variations | 50-64 Moderate cues | Below 50 Prominent cues | Not assessable when photo evidence is insufficient)."
+      );
+      addBullet(
+        "Skin Appearance Score (" + skinScoreText + ")",
+        `${interpretScoreValue(skinScoreNum, "skin")}. Weighted across visible texture uniformity, tone continuity, low visible blemish activity, calm surface redness, oil sheen balance, and pore appearance.`
+      );
+      addBullet(
+        "Visible Hair Appearance Score (" + hairScoreText + ")",
+        `${interpretScoreValue(hairScoreNum, "hair")}. Reflects only visible frontal hair finish, strand texture cues, hairline framing, frontal coverage, and facial hair if present.`
+      );
+      addBullet(
+        "Image Quality Score (" + iqScoreText + ")",
+        `${interpretScoreValue(iqScoreNum, "quality")}. Separate technical clarity index based on pixel resolution, focus sharpness, lighting symmetry, and shadow balance.`
+      );
+      addBullet(
+        "Analysis Confidence (" + confText + ")",
+        `${interpretScoreValue(confPctNum, "confidence")}. Measures visual input certainty, never clinical diagnostic probability.`
+      );
 
       addH("DETECTED CONCERNS, SEVERITY & CONFIDENCE");
       if (concerns.length > 0) {
         concerns.forEach((c, idx) => {
           addBullet(
-            `${idx + 1}. ${String(c.concern_name)} (Severity: ${String(c.severity)} · ${String(c.location)})`,
+            `${idx + 1}. ${String(c.concern_name)} (Severity: ${String(c.severity)} | ${String(c.location)})`,
             `${String(c.why_identified)} Care: ${String(c.recommended_care)}`
           );
         });
@@ -753,7 +872,7 @@ export function generateOfficialStoredAnalysisPdf(
         addB("No prominent visible skin concerns noted in this photograph.");
       }
 
-      addH("DETAILED VISIBLE SKIN CHARACTERISTICS");
+      addH("DETAILED VISIBLE SKIN CHARACTERISTICS (OBSERVED VS ESTIMATED)");
       if (detailedFindings.length > 0) {
         detailedFindings.forEach((f) => {
           const st = String(f.status || "estimated").replace(/_/g, " ").toUpperCase();
@@ -764,7 +883,7 @@ export function generateOfficialStoredAnalysisPdf(
       }
 
       if (dimensions.length > 0) {
-        addH("SKIN SCORING DIMENSIONS");
+        addH("SKIN APPEARANCE DIMENSIONS BREAKDOWN");
         dimensions.forEach((d) => {
           if (d.available && typeof d.score === "number") {
             addBullet(String(d.label), `${d.score}/100 (${String(d.status_label || "")})`);
@@ -776,18 +895,18 @@ export function generateOfficialStoredAnalysisPdf(
     }
   );
 
-  // Page 3+: Visible Hair and Image Quality
+  // Page 4: Visible Hair Scope & Image Quality Telemetry
   const hairQualityPages = makePaginatedSection(
-    "PAGE 3 - VISIBLE HAIR & IMAGE QUALITY",
+    "4. VISIBLE HAIR ASSESSMENT, IMAGE QUALITY & CONFIDENCE",
     (addH, addB, addBullet) => {
-      addH("VISIBLE HAIR ASSESSMENT (SINGLE UPLOADED FACE PHOTOGRAPH ONLY)");
+      addH("4A. VISIBLE HAIR SCORE & SUPPORTING DIMENSIONS (SINGLE FRONT PHOTO ONLY)");
       addB(
-        String(
-          visibleHair?.single_photo_scope_note ||
-            "Evaluated exclusively from visible frontal hair, hairline, and facial hair within this single face photo."
-        )
+        "Evaluated strictly from frontal framing in this single face photograph. A single front-facing photo NEVER measures biological scalp health, hair bulb/follicle density, crown thinning, or medical hair conditions."
       );
-      addBullet("Visible Hair Appearance Score", hairScoreText);
+      addBullet(
+        "Visible Hair Appearance Score",
+        `${hairScoreText} (${interpretScoreValue(hairScoreNum, "hair")})`
+      );
       const hFindings =
         visibleHair && Array.isArray(visibleHair.findings)
           ? (visibleHair.findings as AdvRecord[])
@@ -801,35 +920,35 @@ export function generateOfficialStoredAnalysisPdf(
         addB("Frontal Hairline, Hair Colour/Texture & Facial Hair: Not assessable from this record.");
       }
 
-      addH("IMAGE QUALITY ASSESSMENT");
+      addH("4B. IMAGE QUALITY ASSESSMENT (SEPARATE TECHNICAL METRIC)");
       addBullet(
-        "Capture Telemetry",
-        `Image Quality Score: ${iqScoreText} | Resolution: ${String(qMetrics.width || "N/A")}x${String(qMetrics.height || "N/A")} | Sharpness: ${String(qMetrics.blur_status || "N/A")} | Lighting: ${String(qMetrics.lighting_status || "N/A")}`
+        "Image Quality Score",
+        `${iqScoreText} (${interpretScoreValue(iqScoreNum, "quality")}) | Resolution: ${String(qMetrics.width || "N/A")}x${String(qMetrics.height || "N/A")} | Sharpness: ${String(qMetrics.blur_status || "N/A")} | Lighting: ${String(qMetrics.lighting_status || "N/A")}`
       );
       const qObs = Array.isArray(qMetrics.quality_observations)
         ? (qMetrics.quality_observations as string[])
         : [];
       qObs.forEach((obs) => addBullet("Capture Check", obs));
 
-      addH("ANALYSIS CONFIDENCE & LIMITATIONS");
-      addBullet("Analysis Confidence", confText);
+      addH("4C. ANALYSIS CONFIDENCE & VISUAL LIMITATIONS");
+      addBullet("Analysis Confidence", `${confText} (${interpretScoreValue(confPctNum, "confidence")})`);
       addB(
-        "Confidence reflects visual clarity, sharpness, and lighting consistency. A single photograph cannot establish physiological skin hydration levels, confirm whether the skin barrier is biologically intact, or diagnose medical conditions."
+        "Confidence reflects image sharpness, lighting evenness, and unoccluded region visibility. It does not indicate diagnostic accuracy. A single photograph cannot establish physiological skin hydration levels, confirm whether the skin barrier is biologically intact, or inspect internal scalp follicles."
       );
     }
   );
 
-  // Page 4+: Personalised Consultation
+  // Page 5: Personalised Consultation & Routines
   const consultPages = makePaginatedSection(
-    "PAGE 4 - PERSONALISED CONSULTATION",
+    "5. PERSONALISED SKINCARE CONSULTATION & ROUTINES",
     (addH, addB, addBullet) => {
-      addH("PERSONALISED RECOMMENDATIONS & PRODUCT SUITABILITY");
+      addH("5A. PERSONALISED RECOMMENDATIONS & PRODUCT SUITABILITY");
       analysis.recommendations.forEach((r) => addBullet("Observation-Linked Recommendation", r));
       if (analysis.recommendedProductsNote) {
         addBullet("Product Characteristics & Suitability", analysis.recommendedProductsNote);
       }
 
-      addH("MORNING SKINCARE ROUTINE");
+      addH("5B. MORNING SKINCARE ROUTINE");
       if (amSteps.length > 0) {
         amSteps.forEach((s) =>
           addBullet(
@@ -840,10 +959,10 @@ export function generateOfficialStoredAnalysisPdf(
       } else {
         const am = analysis.suggestedRoutine?.find((b) => b.phase.toLowerCase().includes("morning"));
         if (am) am.steps.forEach((st, idx) => addBullet(`AM Step ${idx + 1}`, st));
-        else addB("Gentle cleanser, moisturizer suited to skin feel, and broad-spectrum SPF 30+ every morning.");
+        else addB("Gentle sulfate-free cleanser, moisturizer suited to skin feel, and broad-spectrum SPF 30+ every morning.");
       }
 
-      addH("EVENING SKINCARE ROUTINE");
+      addH("5C. EVENING SKINCARE ROUTINE");
       if (pmSteps.length > 0) {
         pmSteps.forEach((s) =>
           addBullet(
@@ -854,12 +973,18 @@ export function generateOfficialStoredAnalysisPdf(
       } else {
         const pm = analysis.suggestedRoutine?.find((b) => b.phase.toLowerCase().includes("evening"));
         if (pm) pm.steps.forEach((st, idx) => addBullet(`PM Step ${idx + 1}`, st));
-        else addB("Mild evening cleanse followed by calming barrier moisturizer.");
+        else addB("Mild evening cleanse followed by calming barrier-supportive moisturizer.");
       }
     }
   );
 
-  const totalPages = 1 + skinPages.length + hairQualityPages.length + consultPages.length + 1;
+  const totalPages =
+    1 +
+    facialMapPages.length +
+    skinPages.length +
+    hairQualityPages.length +
+    consultPages.length +
+    1;
   const streams: string[] = [];
 
   // PAGE 1: OFFICIAL ASSESSMENT COVER
@@ -873,12 +998,12 @@ export function generateOfficialStoredAnalysisPdf(
   const coverShapes: string[] = [
     p1Header.shapes,
     // Customer info box
-    `${WHITE_FILL} 36 456 276 226 re f`,
-    `${EMERALD_STROKE} 1.1 w 36 456 276 226 re S`,
+    `${WHITE_FILL} 36 462 276 220 re f`,
+    `${EMERALD_STROKE} 1.1 w 36 462 276 220 re S`,
     `${GOLD_STROKE} 0.8 w 48 654 m 300 654 l S`,
     // Dedicated CLIENT IMAGE & VISUAL ASSESSMENT frame
-    `${WHITE_FILL} 326 456 233 226 re f`,
-    `${GOLD_STROKE} 1.1 w 326 456 233 226 re S`,
+    `${WHITE_FILL} 326 462 233 220 re f`,
+    `${GOLD_STROKE} 1.1 w 326 462 233 220 re S`,
     `${GOLD_STROKE} 0.8 w 336 654 m 549 654 l S`,
   ];
   const captureModeText = analysis.captureMode
@@ -888,7 +1013,7 @@ export function generateOfficialStoredAnalysisPdf(
       : "Scope: Skin & Visible Facial Capture";
   const coverOps: TextOp[] = [
     ...p1Header.ops,
-    { x: 36, y: 744, size: 19.5, font: "F2", color: EMERALD_TEXT, text: "ADVANCED SKIN & VISIBLE HAIR" },
+    { x: 36, y: 744, size: 19.5, font: "F2", color: EMERALD_TEXT, text: `${tierUpper} SKIN & VISIBLE HAIR` },
     { x: 36, y: 720, size: 19.5, font: "F2", color: EMERALD_TEXT, text: "ASSESSMENT REPORT" },
     {
       x: 36,
@@ -902,7 +1027,7 @@ export function generateOfficialStoredAnalysisPdf(
     { x: 48, y: 632, size: 9.8, font: "F2", color: INK_TEXT, text: `Customer Name: ${userName}` },
     { x: 48, y: 610, size: 8.2, font: "F1", color: INK_TEXT, text: `Report ID: ${analysis.id}` },
     { x: 48, y: 590, size: 8.4, font: "F1", color: INK_TEXT, text: `Assessment Date (UTC): ${createdDisplay}` },
-    { x: 48, y: 570, size: 8.4, font: "F1", color: INK_TEXT, text: `Assessment Tier: ${analysis.tier.toUpperCase()}` },
+    { x: 48, y: 570, size: 8.4, font: "F2", color: EMERALD_TEXT, text: `Assessment Tier: ${tierUpper}` },
     { x: 48, y: 550, size: 8.2, font: "F1", color: EMERALD_TEXT, text: captureModeText },
     { x: 48, y: 530, size: 8.4, font: "F2", color: GOLD_TEXT, text: `Verification Code: ${verificationCode}` },
     { x: 48, y: 506, size: 8.0, font: "F1", color: MUTED_TEXT, text: "Digitally Issued By: Skinbeauty4u AI Assessment System" },
@@ -912,20 +1037,20 @@ export function generateOfficialStoredAnalysisPdf(
 
   if (userPdfImg) {
     coverShapes.push(
-      drawAspectFitImageCmd(userPdfImg, { x: 334, y: 492, w: 217, h: 154 })
+      drawAspectFitImageCmd(userPdfImg, { x: 334, y: 496, w: 217, h: 150 })
     );
     coverOps.push(
       {
         x: 336,
-        y: 478,
+        y: 482,
         size: 7.2,
         font: "F2",
         color: EMERALD_TEXT,
-        text: `Original Client Photograph · Ref ${analysis.id.slice(0, 8).toUpperCase()}`,
+        text: `Original Client Photograph | Ref ${analysis.id.slice(0, 8).toUpperCase()}`,
       },
       {
         x: 336,
-        y: 465,
+        y: 469,
         size: 6.9,
         font: "F1",
         color: MUTED_TEXT,
@@ -933,10 +1058,10 @@ export function generateOfficialStoredAnalysisPdf(
       }
     );
   } else {
-    coverShapes.push(`${EMERALD_SOFT_FILL} 334 492 217 154 re f`);
+    coverShapes.push(`${EMERALD_SOFT_FILL} 334 496 217 150 re f`);
     coverOps.push({
       x: 356,
-      y: 568,
+      y: 570,
       size: 8.6,
       font: "F2",
       color: EMERALD_TEXT,
@@ -944,57 +1069,72 @@ export function generateOfficialStoredAnalysisPdf(
     });
   }
 
-  // 4 Score Cards
-  const kpis: [string, string][] = [
-    ["SKIN APPEARANCE", skinScoreText],
-    ["VISIBLE HAIR", hairScoreText],
-    ["IMAGE QUALITY", iqScoreText],
-    ["CONFIDENCE", confText],
+  // 4 Separate Score Cards with concise non-clinical interpretations
+  const kpis: [string, string, string][] = [
+    ["SKIN APPEARANCE", skinScoreText, interpretScoreValue(skinScoreNum, "skin")],
+    ["VISIBLE HAIR", hairScoreText, interpretScoreValue(hairScoreNum, "hair")],
+    ["IMAGE QUALITY", iqScoreText, interpretScoreValue(iqScoreNum, "quality")],
+    ["AI CONFIDENCE", confText, interpretScoreValue(confPctNum, "confidence")],
   ];
-  kpis.forEach(([lbl, val], idx) => {
+  kpis.forEach(([lbl, val, interp], idx) => {
     const cx = 36 + idx * 133;
     coverShapes.push(
-      `${idx === 0 ? EMERALD_SOFT_FILL : WHITE_FILL} ${cx} 352 124 84 re f`,
-      `${idx === 0 ? EMERALD_STROKE : GOLD_STROKE} 1 w ${cx} 352 124 84 re S`
+      `${idx === 0 ? EMERALD_SOFT_FILL : WHITE_FILL} ${cx} 342 124 102 re f`,
+      `${idx === 0 ? EMERALD_STROKE : GOLD_STROKE} 1 w ${cx} 342 124 102 re S`
     );
     coverOps.push(
-      { x: cx + 10, y: 416, size: 7.2, font: "F2", color: EMERALD_TEXT, text: lbl },
-      { x: cx + 10, y: 382, size: 12.2, font: "F2", color: INK_TEXT, text: val }
+      { x: cx + 8, y: 424, size: 7.2, font: "F2", color: EMERALD_TEXT, text: lbl },
+      { x: cx + 8, y: 394, size: 12.2, font: "F2", color: INK_TEXT, text: val }
     );
+    let iy = 374;
+    for (const iline of wrapText(interp, 22).slice(0, 2)) {
+      coverOps.push({ x: cx + 8, y: iy, size: 6.7, font: "F1", color: MUTED_TEXT, text: iline });
+      iy -= 9.5;
+    }
   });
 
   // Overall Summary Box
   coverShapes.push(
-    `${WHITE_FILL} 36 96 523 232 re f`,
-    `${GOLD_STROKE} 0.9 w 36 96 523 232 re S`
+    `${WHITE_FILL} 36 86 523 238 re f`,
+    `${GOLD_STROKE} 0.9 w 36 86 523 238 re S`
   );
   coverOps.push({
     x: 48,
-    y: 304,
+    y: 300,
     size: 10.2,
     font: "F2",
     color: EMERALD_TEXT,
-    text: "1. OVERALL ASSESSMENT SUMMARY",
+    text: "1. OVERALL ASSESSMENT SUMMARY & SCORE SCALE",
   });
-  let sumY = 280;
-  for (const line of wrapText(String(skinConsult.assessment_summary || analysis.summary), 90).slice(0, 9)) {
+  let sumY = 278;
+  for (const line of wrapText(String(skinConsult.assessment_summary || analysis.summary), 90).slice(0, 8)) {
     coverOps.push({ x: 48, y: sumY, size: 9.2, font: "F1", color: INK_TEXT, text: line });
     sumY -= 15;
   }
-  coverOps.push({
-    x: 48,
-    y: 112,
-    size: 7.8,
-    font: "F1",
-    color: MUTED_TEXT,
-    text: "Cosmetic assessment based on visible cues in one uploaded photograph; not a medical diagnosis.",
-  });
+  coverOps.push(
+    {
+      x: 48,
+      y: 118,
+      size: 7.8,
+      font: "F2",
+      color: EMERALD_TEXT,
+      text: "0-100 Cosmetic Scale: Higher scores consistently indicate more favourable visible appearance (not clinical measurements).",
+    },
+    {
+      x: 48,
+      y: 100,
+      size: 7.6,
+      font: "F1",
+      color: MUTED_TEXT,
+      text: "Cosmetic assessment from one uploaded photograph; does not measure biological scalp health or internal follicle density.",
+    }
+  );
 
   streams.push(renderStream(coverOps, coverShapes.join("\n")));
 
   // Body Sections (Pages 2..totalPages-1)
   let pageCursor = 2;
-  for (const secPage of [...skinPages, ...hairQualityPages, ...consultPages]) {
+  for (const secPage of [...facialMapPages, ...skinPages, ...hairQualityPages, ...consultPages]) {
     const hf = buildStandardHeaderFooter({
       pageNum: pageCursor,
       totalPages,
@@ -1030,6 +1170,7 @@ export function generateOfficialStoredAnalysisPdf(
 
   const finalOps: TextOp[] = [
     ...finalHf.ops,
+    { x: 36, y: 746, size: 11.8, font: "F2", color: EMERALD_TEXT, text: "6. LIMITATIONS, COSMETIC DISCLAIMER & OFFICIAL VERIFICATION" },
     { x: 48, y: 698, size: 10.5, font: "F2", color: EMERALD_TEXT, text: "IMPORTANT LIMITATIONS & COSMETIC DISCLAIMER" },
   ];
   let limY = 674;

@@ -199,3 +199,109 @@ def test_db_persistence_error_rolls_back_credit_deduction():
     history_after = client.get("/api/analysis/history?domain=skin", cookies={"skinbeauty_session": cookie})
     assert history_after.status_code == 200
     assert len(history_after.json()) == 0
+
+
+def test_basic_and_advanced_pdf_real_records_with_photo_and_methodology():
+    from app.core.database import SessionLocal
+    from app.services.pdf_service import _normalize_copy, generate_skin_analysis_pdf
+
+    face_bytes = (BACKEND_DIR.parent / "public" / "images" / "ai-face-analysis-preview.jpg").read_bytes()
+
+    # Create a real Premium user record so both BASIC and ADVANCED reports are authorized via endpoint
+    db = SessionLocal()
+    try:
+        prem_user = db.query(UserRecord).filter(UserRecord.external_user_id == "py_premium_pdf_user").first()
+        if not prem_user:
+            db.add(
+                UserRecord(
+                    external_user_id="py_premium_pdf_user",
+                    email="premium_pdf_test@example.com",
+                    full_name="Premium Tester",
+                    plan="premium",
+                    basic_credits=5,
+                    advanced_credits=5,
+                )
+            )
+            db.commit()
+    finally:
+        db.close()
+
+    prem_cookie = _make_session_cookie("py_premium_pdf_user")
+
+    basic_res = client.post(
+        "/api/skin/analyze",
+        cookies={"skinbeauty_session": prem_cookie},
+        files={"image": ("face_basic.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "basic", "retain_image": "true", "image_consent": "true"},
+    )
+    assert basic_res.status_code == 200
+    basic_id = basic_res.json()["analysis_id"]
+
+    adv_res = client.post(
+        "/api/skin/analyze",
+        cookies={"skinbeauty_session": prem_cookie},
+        files={"image": ("face_adv.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "advanced", "retain_image": "true", "image_consent": "true"},
+    )
+    assert adv_res.status_code == 200
+    adv_id = adv_res.json()["analysis_id"]
+
+    captured_texts: list[str] = []
+    import matplotlib.axes
+
+    orig_text = matplotlib.axes.Axes.text
+
+    def _spy_text(self, x, y, s, *args, **kwargs):
+        captured_texts.append(str(s))
+        return orig_text(self, x, y, s, *args, **kwargs)
+
+    with patch.object(matplotlib.axes.Axes, "text", _spy_text):
+        for expected_tier, rec_id in [("BASIC", basic_id), ("ADVANCED", adv_id)]:
+            captured_texts.clear()
+            pdf_resp = client.get(
+                f"/api/analysis/{rec_id}/pdf",
+                cookies={"skinbeauty_session": prem_cookie},
+            )
+            assert pdf_resp.status_code == 200
+            assert pdf_resp.headers["content-type"] == "application/pdf"
+            raw_pdf = pdf_resp.content
+            assert raw_pdf.startswith(b"%PDF-")
+            assert len(raw_pdf) > 25_000
+            assert b"/Subtype /Image" in raw_pdf
+
+            rendered = "\n".join(captured_texts)
+            assert f"{expected_tier} AI ASSESSMENT REPORT" in rendered
+            assert f"{expected_tier} SKIN & VISIBLE HAIR" in rendered
+            assert f"Assessment Tier:  {expected_tier}" in rendered
+            assert "TRANSPARENT 0-100 SCORING METHODOLOGY" in rendered
+            assert "VISIBLE HAIR SCORE & SUPPORTING DIMENSIONS" in rendered
+            assert "SKIN APPEARANCE SCORE" in rendered
+            assert "IMAGE QUALITY SCORE" in rendered
+            assert "ANALYSIS CONFIDENCE" in rendered
+            assert "Page 6 of 6" in rendered or "Page 1 of " in rendered
+            assert "slufate" not in rendered.lower()
+
+        # Verify direct PDF helper also normalizes sulfate-free typo cleanly
+        captured_texts.clear()
+        sample_pdf = generate_skin_analysis_pdf(
+            {
+                "id": "unit-basic-typo-check",
+                "tier": "basic",
+                "created_at": "2026-12-24T10:30:00",
+                "summary": "Balanced appearance with gentle slufate-free cleanser note.",
+                "quality_metrics": {"image_quality_score": 88},
+                "skin_index": {"available": True, "score": 80, "confidence": 0.82},
+                "visible_hair_assessment": {"available": True, "score": 74},
+                "region_assessments": [
+                    {"region_id": "forehead", "label": "Forehead", "visible": True, "score": 81, "severity_label": "Mild", "confidence": 0.84, "observations": ["Clear"]},
+                ],
+                "recommendations": {"type_specific": ["Use slufate free gentle wash."], "morning_steps": [], "evening_steps": []},
+            },
+            "Unit Tester",
+            user_image_bytes=face_bytes,
+        )
+        assert sample_pdf.startswith(b"%PDF-")
+        joined = "\n".join(captured_texts)
+        assert "sulfate-free" in joined
+        assert "slufate" not in joined.lower()
+        assert _normalize_copy("slufate free") == "sulfate-free"
