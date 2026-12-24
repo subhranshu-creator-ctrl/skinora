@@ -23,7 +23,9 @@ export type GeminiFailureCode =
   | "AI_TIMEOUT"
   | "AI_INVALID_REQUEST"
   | "AI_MALFORMED_RESPONSE"
-  | "AI_UPSTREAM_UNAVAILABLE";
+  | "AI_UPSTREAM_UNAVAILABLE"
+  | "QUOTA_EXHAUSTED"
+  | "REQUEST_IN_PROGRESS";
 
 export class GeminiAnalysisError extends Error {
   readonly code: GeminiFailureCode;

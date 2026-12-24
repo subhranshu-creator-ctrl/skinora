@@ -1,5 +1,6 @@
 import type { AnalysisFocusId } from "@/data/alba";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
+import { listSupabaseAnalysesForUser } from "@/lib/credits/service";
 import {
   resolveDashboardReviewState,
   type DashboardReviewState,
@@ -186,15 +187,19 @@ function mapStoredAnalysisToItem(
 export async function getDashboardDataForUser(
   user: PublicUser
 ): Promise<DashboardPayload> {
-  const [localAnalyses, fastApiOutcome, supabaseEnquiries] = await Promise.all([
-    listAnalysesForUser(user.id),
-    fetchFastApiHistorySafe(),
-    fetchUserSupportEnquiriesSafe(user.id),
-  ]);
+  const [localAnalyses, supabaseAnalyses, fastApiOutcome, supabaseEnquiries] =
+    await Promise.all([
+      listAnalysesForUser(user.id),
+      listSupabaseAnalysesForUser(user.id),
+      fetchFastApiHistorySafe(),
+      fetchUserSupportEnquiriesSafe(user.id),
+    ]);
 
   const byId = new Map<string, DashboardAnalysisItem>();
-  for (const stored of localAnalyses) {
-    byId.set(stored.id, mapStoredAnalysisToItem(stored, user));
+  for (const stored of [...supabaseAnalyses, ...localAnalyses]) {
+    if (!byId.has(stored.id)) {
+      byId.set(stored.id, mapStoredAnalysisToItem(stored, user));
+    }
   }
 
   for (const row of fastApiOutcome.rows) {

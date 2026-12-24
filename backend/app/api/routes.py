@@ -14,6 +14,7 @@ from app.core.security import (
     require_authenticated_identity,
     require_authenticated_user,
     validate_image_magic_bytes,
+    verify_nextjs_charged_analysis,
 )
 from app.registry.model_registry import get_registered_models
 import json
@@ -216,8 +217,12 @@ async def analyze_skin(
             },
         )
 
+    nextjs_skin_charged = verify_nextjs_charged_analysis(
+        request.headers.get("x-nextjs-verified-analysis"),
+        identity.external_user_id,
+    )
     has_credit, remaining_credit = check_user_credit_or_bypass(
-        user, tier=tier, is_founder=is_founder
+        user, tier=tier, is_founder=is_founder or nextjs_skin_charged
     )
     if not has_credit:
         raise HTTPException(
@@ -355,7 +360,13 @@ async def analyze_skin(
             commit=False,
         )
         credit_info = deduct_user_credit_if_needed(
-            db, user, tier=tier, is_founder=is_founder, commit=False
+            db,
+            user,
+            tier=tier,
+            is_founder=is_founder,
+            commit=False,
+            analysis_id=skin_rec.id,
+            already_charged_via_nextjs=nextjs_skin_charged,
         )
         db.commit()
         db.refresh(skin_rec)
@@ -496,8 +507,12 @@ async def analyze_hair(
             },
         )
 
+    nextjs_hair_charged = verify_nextjs_charged_analysis(
+        request.headers.get("x-nextjs-verified-analysis"),
+        identity.external_user_id,
+    )
     has_credit, remaining_credit = check_user_credit_or_bypass(
-        user, tier=tier, is_founder=is_founder
+        user, tier=tier, is_founder=is_founder or nextjs_hair_charged
     )
     if not has_credit:
         raise HTTPException(
@@ -584,7 +599,13 @@ async def analyze_hair(
             commit=False,
         )
         credit_info = deduct_user_credit_if_needed(
-            db, user, tier=tier, is_founder=is_founder, commit=False
+            db,
+            user,
+            tier=tier,
+            is_founder=is_founder,
+            commit=False,
+            analysis_id=hair_rec.id,
+            already_charged_via_nextjs=nextjs_hair_charged,
         )
         db.commit()
         db.refresh(hair_rec)

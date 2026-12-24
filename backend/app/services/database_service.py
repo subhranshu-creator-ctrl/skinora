@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import PROJECT_ROOT, settings
@@ -22,6 +22,7 @@ from app.core.security import (
 from app.db.models import (
     AnalysisHistoryRecord,
     AnalysisImageRecord,
+    CreditTransactionRecord,
     HairAnalysisRecord,
     ModelVersionRecord,
     RecommendationRecord,
@@ -304,10 +305,14 @@ def deduct_user_credit_if_needed(
     tier: str,
     is_founder: bool,
     commit: bool = True,
+    analysis_id: str | None = None,
+    idempotency_key: str | None = None,
+    already_charged_via_nextjs: bool = False,
 ) -> dict[str, Any]:
     """
-    Deducts 1 tier credit for normal accounts after successful analysis.
-    Never deducts credits for verified Founder or CEO accounts.
+    Atomically deducts 1 tier credit for normal accounts inside the caller's DB transaction
+    and writes a persistent `credit_transactions` ledger record.
+    Never deducts credits for verified Founder/CEO accounts or Next.js-verified charges.
     """
     if is_founder:
         is_ceo = is_ceo_email(user.email)
@@ -321,10 +326,55 @@ def deduct_user_credit_if_needed(
             "plan": "premium" if is_ceo else "founder",
         }
 
-    if tier == "advanced":
-        user.advanced_credits = max(0, int(user.advanced_credits) - 1)
-    else:
-        user.basic_credits = max(0, int(user.basic_credits) - 1)
+    if already_charged_via_nextjs:
+        return {
+            "founder_access": False,
+            "ceo_access": False,
+            "unlimited": False,
+            "credits_deducted": 0,
+            "basic_credits": int(user.basic_credits),
+            "advanced_credits": int(user.advanced_credits),
+            "plan": user.plan,
+        }
+
+    cost = 1
+    prev_bal = int(user.advanced_credits if tier == "advanced" else user.basic_credits)
+    if prev_bal < cost:
+        raise ValueError("QUOTA_EXHAUSTED")
+
+    credit_col = (
+        UserRecord.advanced_credits if tier == "advanced" else UserRecord.basic_credits
+    )
+    res = db.execute(
+        update(UserRecord)
+        .where(UserRecord.id == user.id, credit_col >= cost)
+        .values(
+            {
+                "advanced_credits"
+                if tier == "advanced"
+                else "basic_credits": credit_col - cost
+            }
+        )
+    )
+    if res.rowcount != 1:
+        raise ValueError("QUOTA_EXHAUSTED")
+
+    db.expire(user)
+    new_bal = int(user.advanced_credits if tier == "advanced" else user.basic_credits)
+    db.add(
+        CreditTransactionRecord(
+            user_id=user.id,
+            analysis_id=analysis_id,
+            idempotency_key=idempotency_key,
+            credit_tier="advanced" if tier == "advanced" else "basic",
+            transaction_type="charge",
+            credit_amount=-cost,
+            previous_balance=prev_bal,
+            new_balance=new_bal,
+            status="completed",
+            reason=f"FastAPI {tier} analysis completed",
+        )
+    )
     if commit:
         db.commit()
         db.refresh(user)
@@ -334,7 +384,7 @@ def deduct_user_credit_if_needed(
         "founder_access": False,
         "ceo_access": False,
         "unlimited": False,
-        "credits_deducted": 1,
+        "credits_deducted": cost,
         "basic_credits": int(user.basic_credits),
         "advanced_credits": int(user.advanced_credits),
         "plan": user.plan,

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
+import {
+  deleteSupabaseAnalysisForUser,
+  listSupabaseAnalysesForUser,
+} from "@/lib/credits/service";
 import { deleteAnalysisForUser, findAnalysisForUser } from "@/lib/serverStore";
 
 export async function GET(
@@ -36,7 +40,11 @@ export async function GET(
     // Fall back to Next.js StoredAnalysis when FastAPI is unavailable
   }
 
-  const stored = await findAnalysisForUser(sessionUser.id, id);
+  let stored = await findAnalysisForUser(sessionUser.id, id);
+  if (!stored) {
+    const supa = await listSupabaseAnalysesForUser(sessionUser.id);
+    stored = supa.find((a) => a.id === id) ?? null;
+  }
   if (!stored) {
     return NextResponse.json(
       { error: "Analysis record not found or access denied." },
@@ -98,6 +106,7 @@ export async function DELETE(
     // FastAPI unreachable: still attempt local owned cleanup
   }
 
+  await deleteSupabaseAnalysisForUser(sessionUser.id, id);
   const nextDeleted = await deleteAnalysisForUser(sessionUser.id, id);
   if (!fastApiDeleted && !nextDeleted) {
     return NextResponse.json(

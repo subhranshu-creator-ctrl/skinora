@@ -22,13 +22,19 @@ import {
   validateAndInspectImageBytes,
 } from "@/lib/ai/imagePrep";
 import {
+  finalizeAuthoritativeAnalysisCreditAndRecord,
+  findSupabaseAnalysisByIdempotencyKey,
+  releaseAuthoritativeAnalysisCredit,
+  reserveAuthoritativeAnalysisCredit,
+} from "@/lib/credits/service";
+import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
+import {
   encodeInvitationCookie,
   getInvitationCookieOptions,
   REVIEW_INVITATION_COOKIE,
   triggerReviewInvitationOnAnalysisSuccess,
 } from "@/lib/reviews/invitations";
 import {
-  consumeCreditAndRecordAnalysis,
   findAnalysisByIdempotencyKey,
   storePrivateAnalysisImage,
   type PublicUser,
@@ -50,6 +56,16 @@ interface AnalysisApiSuccessBody {
   analysis: StoredAnalysis;
   user: PublicUser;
   quota: { basicCredits: number; advancedCredits: number };
+  transaction?: {
+    id: string;
+    analysisId: string | null;
+    transactionType: string;
+    creditTier: AnalysisTierId;
+    creditAmount: number;
+    previousBalance: number;
+    newBalance: number;
+    status: string;
+  } | null;
   idempotentReplay: boolean;
   modelUsed: string;
   requestId: string;
@@ -81,6 +97,12 @@ export async function POST(request: Request) {
     );
   }
 
+  let latestQuota = {
+    basicCredits: sessionUser.basicCredits,
+    advancedCredits: sessionUser.advancedCredits,
+  };
+  let wasReleasedOnError = false;
+
   try {
     const formData = await request.formData();
     const file = formData.get("image");
@@ -100,11 +122,14 @@ export async function POST(request: Request) {
       null;
 
     if (idempotencyKey) {
-      const replayed = await findAnalysisByIdempotencyKey(
+      const supaExisting = await findSupabaseAnalysisByIdempotencyKey(
         sessionUser.id,
         idempotencyKey
       );
-      if (replayed) {
+      const localExisting = supaExisting
+        ? { user: sessionUser, analysis: supaExisting }
+        : await findAnalysisByIdempotencyKey(sessionUser.id, idempotencyKey);
+      if (localExisting) {
         recordDiagnosticEvent({
           requestId,
           timestamp: new Date().toISOString(),
@@ -125,11 +150,11 @@ export async function POST(request: Request) {
         });
         return NextResponse.json(
           {
-            analysis: replayed.analysis,
-            user: replayed.user,
+            analysis: localExisting.analysis,
+            user: localExisting.user,
             quota: {
-              basicCredits: replayed.user.basicCredits,
-              advancedCredits: replayed.user.advancedCredits,
+              basicCredits: localExisting.user.basicCredits,
+              advancedCredits: localExisting.user.advancedCredits,
             },
             idempotentReplay: true,
             requestId,
@@ -267,12 +292,13 @@ export async function POST(request: Request) {
     );
 
     stageRef.current = "quota_check";
+    const requiredCost = getConfiguredAnalysisCreditCost(tier);
     const remainingCredits =
       tier === "advanced"
         ? sessionUser.advancedCredits
         : sessionUser.basicCredits;
 
-    if (!sessionUser.unlimitedAccess && remainingCredits <= 0) {
+    if (!sessionUser.unlimitedAccess && remainingCredits < requiredCost) {
       recordDiagnosticEvent({
         requestId,
         timestamp: new Date().toISOString(),
@@ -293,146 +319,237 @@ export async function POST(request: Request) {
       });
       return NextResponse.json(
         {
-          error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted (2 free ${tier} analyses used). Upgrade your plan on Pricing to continue.`,
+          error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted (${remainingCredits} remaining, ${requiredCost} required). Upgrade your plan on Pricing to continue.`,
           code: "QUOTA_EXHAUSTED",
           category: "quota_exhausted",
           retryable: false,
           requestId,
-          quota: {
-            basicCredits: sessionUser.basicCredits,
-            advancedCredits: sessionUser.advancedCredits,
-          },
+          quota: latestQuota,
         },
         { status: 403 }
       );
     }
 
     const executePipeline = async (): Promise<AnalysisApiSuccessBody> => {
-      stageRef.current = "gemini_request";
-      const visionResult = await runGeminiVisionAnalysis({
-        base64Data: inspected.base64Data,
-        mimeType: inspected.mimeType,
-        tier,
-        focus,
-        categories,
-        concerns: runtimeConcerns,
-        qualitySummary,
-      });
-
-      modelUsed = visionResult.modelUsed;
-      geminiHttpStatus = visionResult.geminiHttpStatus;
-      retryCount = visionResult.retryCount;
-
-      stageRef.current = "schema_parse";
-      const structured = buildStructuredReportPayload(visionResult.output, {
-        tier,
-        focus,
-        quality: qualitySummary,
-        concerns: runtimeConcerns,
-      });
-
-      const markers = visionResult.output.markers
-        .slice(0, tier === "advanced" ? 6 : 4)
-        .map((m, idx) => ({
-          index:
-            typeof m.index === "string" && m.index
-              ? m.index
-              : String(idx + 1).padStart(2, "0"),
-          label: typeof m.label === "string" ? m.label : "Visible Characteristic",
-          value: typeof m.value === "string" ? m.value : "Observed",
-        }));
-
-      const morningRoutineSteps =
-        structured.advancedReport.recommendations.morning_routine;
-      const eveningRoutineSteps =
-        structured.advancedReport.recommendations.evening_routine;
-      const suggestedRoutine = [
-        { phase: "Morning Routine", steps: morningRoutineSteps },
-        { phase: "Evening Routine", steps: eveningRoutineSteps },
-      ];
-
       const analysisId = crypto.randomUUID();
-      const imgExt =
-        inspected.mimeType === "image/png"
-          ? ".png"
-          : inspected.mimeType === "image/webp"
-            ? ".webp"
-            : ".jpg";
-      const expectedStorageKey = retainImage
-        ? `${sessionUser.id}/${analysisId}${imgExt}`
-        : null;
-      const captureMode =
-        typeof captureModeRaw === "string" && captureModeRaw.trim()
-          ? captureModeRaw.trim().slice(0, 40)
-          : null;
-      const inlineImageBase64 =
-        retainImage && inspected.byteSize <= 1572864
-          ? inspected.base64Data
-          : null;
-
-      stageRef.current = "persistence";
-      const consumed = await consumeCreditAndRecordAnalysis({
+      const reservation = await reserveAuthoritativeAnalysisCredit({
+        user: sessionUser,
+        tier,
         analysisId,
         idempotencyKey,
-        userId: sessionUser.id,
-        tier,
-        focus,
-        captureMode,
-        categories,
-        summary: structured.summary,
-        detectedConcerns: structured.advancedReport.structured_concerns.map(
-          (c) => c.concern_name
-        ),
-        markers,
-        recommendations: visionResult.output.recommendations
-          .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
-          .slice(0, 5),
-        suggestedRoutine,
-        recommendedProductsNote:
-          typeof visionResult.output.recommendedProductsNote === "string"
-            ? visionResult.output.recommendedProductsNote
-            : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.",
-        advancedReport: structured.advancedReport,
-        imageStorageKey: expectedStorageKey,
-        imageMimeType: inspected.mimeType,
-        imageDataBase64: inlineImageBase64,
-        imageRetained: retainImage,
+        reason: `Reserved ${requiredCost} ${tier} credit for ${focus} analysis`,
       });
 
-      if (!consumed.ok) {
-        if (consumed.code === "QUOTA_EXHAUSTED") {
+      if (!reservation.ok) {
+        latestQuota = {
+          basicCredits: reservation.basicCredits,
+          advancedCredits: reservation.advancedCredits,
+        };
+        if (reservation.outcome === "in_progress_duplicate") {
           throw new GeminiAnalysisError({
-            code: "AI_RATE_LIMITED",
+            code: "REQUEST_IN_PROGRESS",
             message:
-              "Your free analysis quota is exhausted. Please upgrade to continue.",
-            httpStatus: 403,
-            category: "quota_exhausted",
-            retryable: false,
+              "An identical analysis request is already being processed. Please wait a moment without re-charging your credits.",
+            httpStatus: 409,
+            category: "unknown",
+            retryable: true,
           });
         }
-        throw new Error("DB_USER_SESSION_INVALID");
-      }
-
-      if (retainImage && !consumed.idempotentReplay) {
-        await storePrivateAnalysisImage({
-          userId: sessionUser.id,
-          analysisId,
-          mimeType: inspected.mimeType,
-          bytes: inspected.bytes,
+        throw new GeminiAnalysisError({
+          code: "QUOTA_EXHAUSTED",
+          message:
+            "Your available analysis credits are exhausted. Please upgrade to continue.",
+          httpStatus: 403,
+          category: "quota_exhausted",
+          retryable: false,
         });
       }
 
-      return {
-        analysis: consumed.analysis,
-        user: consumed.user,
-        quota: {
-          basicCredits: consumed.user.basicCredits,
-          advancedCredits: consumed.user.advancedCredits,
-        },
-        idempotentReplay: Boolean(consumed.idempotentReplay),
-        modelUsed: visionResult.modelUsed,
-        requestId,
-      };
+      if (reservation.outcome === "idempotent_completed") {
+        latestQuota = {
+          basicCredits: reservation.basicCredits,
+          advancedCredits: reservation.advancedCredits,
+        };
+        const replayAnalysis =
+          reservation.existingAnalysis ??
+          (idempotencyKey
+            ? (await findAnalysisByIdempotencyKey(sessionUser.id, idempotencyKey))
+                ?.analysis
+            : null);
+        if (replayAnalysis) {
+          const replayUser: PublicUser = reservation.existingUser ?? {
+            ...sessionUser,
+            basicCredits: reservation.basicCredits,
+            advancedCredits: reservation.advancedCredits,
+          };
+          return {
+            analysis: replayAnalysis,
+            user: replayUser,
+            quota: latestQuota,
+            transaction: {
+              id: reservation.transactionId,
+              analysisId: replayAnalysis.id,
+              transactionType: "charge",
+              creditTier: tier,
+              creditAmount: -reservation.cost,
+              previousBalance: reservation.previousBalance,
+              newBalance: reservation.newBalance,
+              status: "completed",
+            },
+            idempotentReplay: true,
+            modelUsed: "idempotent-replay",
+            requestId,
+          };
+        }
+      }
+
+      try {
+        stageRef.current = "gemini_request";
+        const visionResult = await runGeminiVisionAnalysis({
+          base64Data: inspected.base64Data,
+          mimeType: inspected.mimeType,
+          tier,
+          focus,
+          categories,
+          concerns: runtimeConcerns,
+          qualitySummary,
+        });
+
+        modelUsed = visionResult.modelUsed;
+        geminiHttpStatus = visionResult.geminiHttpStatus;
+        retryCount = visionResult.retryCount;
+
+        stageRef.current = "schema_parse";
+        const structured = buildStructuredReportPayload(visionResult.output, {
+          tier,
+          focus,
+          quality: qualitySummary,
+          concerns: runtimeConcerns,
+        });
+
+        const markers = visionResult.output.markers
+          .slice(0, tier === "advanced" ? 6 : 4)
+          .map((m, idx) => ({
+            index:
+              typeof m.index === "string" && m.index
+                ? m.index
+                : String(idx + 1).padStart(2, "0"),
+            label: typeof m.label === "string" ? m.label : "Visible Characteristic",
+            value: typeof m.value === "string" ? m.value : "Observed",
+          }));
+
+        const morningRoutineSteps =
+          structured.advancedReport.recommendations.morning_routine;
+        const eveningRoutineSteps =
+          structured.advancedReport.recommendations.evening_routine;
+        const suggestedRoutine = [
+          { phase: "Morning Routine", steps: morningRoutineSteps },
+          { phase: "Evening Routine", steps: eveningRoutineSteps },
+        ];
+
+        const imgExt =
+          inspected.mimeType === "image/png"
+            ? ".png"
+            : inspected.mimeType === "image/webp"
+              ? ".webp"
+              : ".jpg";
+        const expectedStorageKey = retainImage
+          ? `${sessionUser.id}/${analysisId}${imgExt}`
+          : null;
+        const captureMode =
+          typeof captureModeRaw === "string" && captureModeRaw.trim()
+            ? captureModeRaw.trim().slice(0, 40)
+            : null;
+        const inlineImageBase64 =
+          retainImage && inspected.byteSize <= 1572864
+            ? inspected.base64Data
+            : null;
+
+        const cleanRecommendations = visionResult.output.recommendations
+          .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+          .slice(0, 5);
+        const cleanProductNote =
+          typeof visionResult.output.recommendedProductsNote === "string"
+            ? visionResult.output.recommendedProductsNote
+            : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.";
+
+        const createdAt = new Date().toISOString();
+        const analysisToPersist: StoredAnalysis = {
+          id: analysisId,
+          userId: sessionUser.id,
+          tier,
+          focus,
+          captureMode,
+          categories,
+          summary: structured.summary,
+          detectedConcerns: structured.advancedReport.structured_concerns.map(
+            (c) => c.concern_name
+          ),
+          markers,
+          recommendations: cleanRecommendations,
+          suggestedRoutine,
+          recommendedProductsNote: cleanProductNote,
+          advancedReport: structured.advancedReport as unknown as Record<string, unknown>,
+          imageStorageKey: expectedStorageKey,
+          imageMimeType: inspected.mimeType,
+          imageDataBase64: inlineImageBase64,
+          imageRetained: retainImage,
+          idempotencyKey,
+          createdAt,
+        };
+
+        stageRef.current = "persistence";
+        const finalized = await finalizeAuthoritativeAnalysisCreditAndRecord({
+          backendSource: reservation.backendSource,
+          transactionId: reservation.transactionId,
+          reservationToken: reservation.reservationToken,
+          user: sessionUser,
+          analysis: analysisToPersist,
+          reason: `Completed ${tier} ${focus} AI analysis`,
+        });
+
+        latestQuota = {
+          basicCredits: finalized.user.basicCredits,
+          advancedCredits: finalized.user.advancedCredits,
+        };
+
+        if (retainImage) {
+          await storePrivateAnalysisImage({
+            userId: sessionUser.id,
+            analysisId,
+            mimeType: inspected.mimeType,
+            bytes: inspected.bytes,
+          });
+        }
+
+        return {
+          analysis: finalized.analysis,
+          user: finalized.user,
+          quota: latestQuota,
+          transaction: finalized.transaction,
+          idempotentReplay: false,
+          modelUsed: visionResult.modelUsed,
+          requestId,
+        };
+      } catch (pipelineError) {
+        const released = await releaseAuthoritativeAnalysisCredit({
+          backendSource: reservation.backendSource,
+          user: sessionUser,
+          transactionId: reservation.transactionId,
+          analysisId,
+          reservationToken: reservation.reservationToken,
+          reason:
+            pipelineError instanceof Error
+              ? `AI analysis failed (${pipelineError.message.slice(0, 120)}) — credit released`
+              : "AI analysis failed — credit released",
+        });
+        latestQuota = {
+          basicCredits: released.basicCredits,
+          advancedCredits: released.advancedCredits,
+        };
+        wasReleasedOnError = released.released;
+        throw pipelineError;
+      }
     };
 
     const inFlightKey = idempotencyKey
@@ -535,10 +652,7 @@ export async function POST(request: Request) {
           category,
           retryable: false,
           requestId,
-          quota: {
-            basicCredits: sessionUser.basicCredits,
-            advancedCredits: sessionUser.advancedCredits,
-          },
+          quota: latestQuota,
         },
         { status: error.httpStatus }
       );
@@ -564,7 +678,9 @@ export async function POST(request: Request) {
         creditTxStatus:
           error.category === "quota_exhausted"
             ? "quota_exhausted"
-            : "not_deducted_on_error",
+            : wasReleasedOnError
+              ? "released_on_error"
+              : "not_deducted_on_error",
       });
 
       return NextResponse.json(
@@ -574,10 +690,7 @@ export async function POST(request: Request) {
           category: error.category,
           retryable: error.retryable,
           requestId,
-          quota: {
-            basicCredits: sessionUser.basicCredits,
-            advancedCredits: sessionUser.advancedCredits,
-          },
+          quota: latestQuota,
         },
         { status: error.httpStatus }
       );
@@ -606,7 +719,9 @@ export async function POST(request: Request) {
       retryCount,
       imageMeta,
       dbStatus: isPersistenceFailure ? "error" : "not_reached",
-      creditTxStatus: "not_deducted_on_error",
+      creditTxStatus: wasReleasedOnError
+        ? "released_on_error"
+        : "not_deducted_on_error",
     });
 
     return NextResponse.json(
@@ -618,10 +733,7 @@ export async function POST(request: Request) {
         category: errorCategory,
         retryable: true,
         requestId,
-        quota: {
-          basicCredits: sessionUser.basicCredits,
-          advancedCredits: sessionUser.advancedCredits,
-        },
+        quota: latestQuota,
       },
       { status: 502 }
     );

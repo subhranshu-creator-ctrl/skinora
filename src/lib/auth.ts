@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
+import { ensureAuthoritativeCreditAccount } from "@/lib/credits/service";
 import {
-  ensureSupabaseUserRecord,
   findUserById,
   toPublicUser,
   type PublicUser,
@@ -45,6 +45,19 @@ function getSessionSecret(): string {
   }
   cachedSecret = generated;
   return generated;
+}
+
+export function signVerifiedAnalysisHeader(
+  userId: string,
+  analysisId: string
+): string {
+  const exp = Math.floor(Date.now() / 1000) + 120;
+  const payload = `${userId}:${analysisId}:${exp}`;
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload, "utf8")
+    .digest("hex");
+  return `${payload}:${sig}`;
 }
 
 export function hashPassword(password: string): string {
@@ -151,12 +164,14 @@ export async function getSessionUser(): Promise<PublicUser | null> {
 
     const emailVerified = Boolean(user.email_confirmed_at || user.confirmed_at);
 
-    return ensureSupabaseUserRecord({
-      id: user.id,
+    const { user: authoritativeUser } = await ensureAuthoritativeCreditAccount({
+      userId: user.id,
       email: user.email ?? "",
       name: metaName,
       emailVerified,
     });
+
+    return authoritativeUser;
   }
 
   // Fallback when Supabase environment variables are not configured yet

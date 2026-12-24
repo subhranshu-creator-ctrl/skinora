@@ -42,7 +42,7 @@ interface AiAnalysisDashboardProps {
   initialFocus?: "skin" | "hair";
   embedded?: boolean;
   onModeChange?: (mode: "skin" | "hair") => void;
-  onAnalysisCompleted?: () => void;
+  onAnalysisCompleted?: (updatedUser?: PublicUser) => void;
   onBackToOverview?: () => void;
 }
 
@@ -427,6 +427,7 @@ export function AiAnalysisDashboard({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [analysisError, setAnalysisError] = useState("");
+  const [creditNotice, setCreditNotice] = useState("");
   const [retryableError, setRetryableError] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const inFlightSubmitRef = useRef(false);
@@ -1032,84 +1033,17 @@ export function AiAnalysisDashboard({
     const idempotencyKey = attemptIdempotencyKeyRef.current;
 
     inFlightSubmitRef.current = true;
+    setAnalysisError("");
+    setCreditNotice("");
+    setRetryableError(false);
     setStatus("scanning");
-    setScanStageText("Validating photograph & image quality...");
+    setScanStageText(
+      isHairMode
+        ? "Reserving credit & running AI visible hair analysis..."
+        : "Reserving credit & running AI visible skin analysis..."
+    );
     try {
-      // 1. Attempt FastAPI CV + Model Registry backend first when reachable
-      const fastApiForm = new FormData();
-      fastApiForm.append("image", selectedFile);
-      fastApiForm.append("tier", analysisTier);
-      fastApiForm.append("retain_image", String(retainImage));
-      fastApiForm.append("image_consent", String(imageConsent));
-      let loadedCvReport: BackendDetailedReport | null = null;
-      if (isHairMode) {
-        fastApiForm.append("capture_mode", hairCaptureMode);
-        fastApiForm.append("hair_type", hairType);
-        if (hairGoals.trim()) {
-          fastApiForm.append("hair_goals", hairGoals.trim());
-        }
-      } else {
-        fastApiForm.append("skin_type", skinType);
-        fastApiForm.append(
-          "skin_profile_json",
-          JSON.stringify({
-            ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
-            skin_type: skinType,
-            sensitivity: skinSensitivity,
-            primary_goal: primaryGoal,
-            secondary_goals: categoryLabels,
-            hair_type: hairType,
-            ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
-            current_routine: currentRoutine,
-            current_products: currentProducts,
-            ingredient_sensitivities: ingredientSensitivities,
-            product_reactions: productReactions,
-          })
-        );
-      }
-
-      const fastApiEndpoint = isHairMode
-        ? "/api/hair/analyze"
-        : "/api/skin/analyze";
-      const cvRes = await fetch(fastApiEndpoint, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "x-idempotency-key": idempotencyKey,
-        },
-        body: fastApiForm,
-      });
-
-      if (cvRes.status === 422 || cvRes.status === 400 || cvRes.status === 403) {
-        const errBody = (await cvRes.json()) as {
-          detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
-        };
-        const msg =
-          typeof errBody.detail === "string"
-            ? errBody.detail
-            : errBody.detail?.quality_metrics?.failure_reasons?.[0] ||
-              errBody.detail?.error ||
-              "Image did not pass backend quality validation. No analysis credit was deducted.";
-        setAnalysisError(msg);
-        setRetryableError(false);
-        setStatus("ready");
-        return;
-      }
-
-      if (cvRes.ok) {
-        loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
-        setBackendReport(loadedCvReport);
-        void refreshBackendSkinHistory();
-      } else {
-        setBackendReport(null);
-      }
-
-      // 2. Run Next.js /api/analysis Gemini Vision + transactional credit + history pipeline
-      setScanStageText(
-        isHairMode
-          ? "Running AI visible hair & scalp observation..."
-          : "Running AI visible skin & hair observation..."
-      );
+      // 1. Run authoritative Next.js /api/analysis (DB credit reserve -> Gemini Vision -> ledger commit / release on failure)
       const formData = new FormData();
       formData.append("image", selectedFile);
       formData.append("tier", analysisTier);
@@ -1150,9 +1084,18 @@ export function AiAnalysisDashboard({
         error?: string;
         code?: string;
         retryable?: boolean;
+        idempotentReplay?: boolean;
         analysis?: StoredAnalysis;
         user?: PublicUser;
         quota?: { basicCredits: number; advancedCredits: number };
+        transaction?: {
+          id: string;
+          transactionType: string;
+          creditAmount: number;
+          previousBalance: number;
+          newBalance: number;
+          status: string;
+        } | null;
       };
 
       if (res.status === 401) {
@@ -1176,39 +1119,114 @@ export function AiAnalysisDashboard({
       }
 
       if (!res.ok || !data.analysis) {
-        if (!(loadedCvReport && (res.status === 503 || res.status >= 500))) {
-          setAnalysisError(
-            data.error ??
-              "The AI analysis engine could not process your photo right now. No analysis credit was deducted."
-          );
-          setRetryableError(
-            typeof data.retryable === "boolean"
-              ? data.retryable
-              : res.status >= 500 || res.status === 429
-          );
+        if (res.status === 400 || res.status === 403 || res.status === 422) {
+          attemptIdempotencyKeyRef.current = null;
         }
+        setAnalysisError(
+          data.error ??
+            "The AI analysis engine could not process your photo right now. No analysis credit was deducted."
+        );
+        setRetryableError(
+          typeof data.retryable === "boolean"
+            ? data.retryable
+            : res.status >= 500 || res.status === 429 || res.status === 409
+        );
         setStatus("ready");
         return;
       }
 
-      setScanStageText("Saving consultancy report & updating credits...");
+      setScanStageText("Saving consultancy report & synchronizing credits...");
       attemptIdempotencyKeyRef.current = null;
-      if (data.user) {
-        setUser(data.user);
+
+      const confirmedUser: PublicUser = data.user ?? {
+        ...user,
+        basicCredits: data.quota?.basicCredits ?? user.basicCredits,
+        advancedCredits: data.quota?.advancedCredits ?? user.advancedCredits,
+      };
+      setUser(confirmedUser);
+
+      if (!hasUnlimited) {
+        const updatedRemaining =
+          analysisTier === "advanced"
+            ? confirmedUser.advancedCredits
+            : confirmedUser.basicCredits;
+        if (data.idempotentReplay) {
+          setCreditNotice(
+            "Duplicate request matched your saved analysis — no extra credit was deducted."
+          );
+        } else {
+          setCreditNotice(
+            `Analysis complete — 1 ${analysisTier} credit deducted (${updatedRemaining} ${analysisTier} remaining).`
+          );
+        }
       }
-      if (data.analysis) {
-        sessionReportArtifactsRef.current.set(data.analysis.id, {
-          file: selectedFile,
-          analysis: data.analysis,
+
+      sessionReportArtifactsRef.current.set(data.analysis.id, {
+        file: selectedFile,
+        analysis: data.analysis,
+      });
+      setAnalyses((prev) => {
+        const exists = prev.some((item) => item.id === data.analysis!.id);
+        return exists ? prev : [data.analysis!, ...prev];
+      });
+      setActiveResult(data.analysis);
+
+      // 2. Enrich with optional FastAPI CV telemetry after authoritative ledger finalization
+      try {
+        const fastApiForm = new FormData();
+        fastApiForm.append("image", selectedFile);
+        fastApiForm.append("tier", analysisTier);
+        fastApiForm.append("retain_image", String(retainImage));
+        fastApiForm.append("image_consent", String(imageConsent));
+        if (isHairMode) {
+          fastApiForm.append("capture_mode", hairCaptureMode);
+          fastApiForm.append("hair_type", hairType);
+          if (hairGoals.trim()) {
+            fastApiForm.append("hair_goals", hairGoals.trim());
+          }
+        } else {
+          fastApiForm.append("skin_type", skinType);
+          fastApiForm.append(
+            "skin_profile_json",
+            JSON.stringify({
+              ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
+              skin_type: skinType,
+              sensitivity: skinSensitivity,
+              primary_goal: primaryGoal,
+              secondary_goals: categoryLabels,
+              hair_type: hairType,
+              ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
+              current_routine: currentRoutine,
+              current_products: currentProducts,
+              ingredient_sensitivities: ingredientSensitivities,
+              product_reactions: productReactions,
+            })
+          );
+        }
+        const fastApiEndpoint = isHairMode
+          ? "/api/hair/analyze"
+          : "/api/skin/analyze";
+        const cvRes = await fetch(fastApiEndpoint, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "x-verified-analysis-id": data.analysis.id,
+          },
+          body: fastApiForm,
         });
-        setAnalyses((prev) => {
-          const exists = prev.some((item) => item.id === data.analysis!.id);
-          return exists ? prev : [data.analysis!, ...prev];
-        });
-        setActiveResult(data.analysis);
+        if (cvRes.ok) {
+          const loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
+          setBackendReport(loadedCvReport);
+          void refreshBackendSkinHistory();
+        } else {
+          setBackendReport(null);
+        }
+      } catch {
+        setBackendReport(null);
       }
+
       setStatus("ready");
-      onAnalysisCompleted?.();
+      onAnalysisCompleted?.(confirmedUser);
     } catch {
       setAnalysisError(
         "Temporary network interruption while contacting the AI analysis service. Your photo is preserved — no credit was deducted."
@@ -2244,6 +2262,15 @@ export function AiAnalysisDashboard({
                       >
                         {scanStageText}
                       </p>
+                    )}
+
+                    {creditNotice && !analysisError && (
+                      <div
+                        role="status"
+                        className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E]"
+                      >
+                        {creditNotice}
+                      </div>
                     )}
 
                     {analysisError && (

@@ -32,6 +32,7 @@ export type CreditTxStatus =
   | "skipped_unlimited"
   | "idempotent_replay"
   | "deducted"
+  | "released_on_error"
   | "not_deducted_on_error"
   | "quota_exhausted"
   | "failed";

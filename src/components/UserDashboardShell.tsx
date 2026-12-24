@@ -1783,7 +1783,26 @@ export function UserDashboardShell({
                     mode === "hair" ? "hair-analysis" : "skin-analysis"
                   )
                 }
-                onAnalysisCompleted={() => {
+                onAnalysisCompleted={(updatedUser) => {
+                  if (updatedUser) {
+                    setDashboard((prev) => ({
+                      ...prev,
+                      user: updatedUser,
+                      stats: {
+                        ...prev.stats,
+                        availableBasicCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.basicCredits,
+                        availableAdvancedCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.advancedCredits,
+                        totalAvailableCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.basicCredits + updatedUser.advancedCredits,
+                        unlimitedAccess: updatedUser.unlimitedAccess,
+                      },
+                    }));
+                  }
                   void refreshDashboard();
                 }}
                 onBackToOverview={() => navigateToSection("overview")}
