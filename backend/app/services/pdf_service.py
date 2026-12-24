@@ -339,8 +339,9 @@ def generate_skin_analysis_pdf(
         ax.plot([0.06, 0.94], [0.924, 0.924], color=GOLD, linewidth=1.2)
         if logo_img is not None:
             _draw_aspect_preserved_image(fig, ax, (0.06, 0.935, 0.12, 0.056), logo_img, draw_frame=False)
+            ax.text(0.19, 0.954, "Skinbeauty4u", fontsize=14.0, fontweight="bold", color=WHITE, family="serif", style="italic")
         else:
-            ax.text(0.06, 0.956, "SKINBEAUTY4U", fontsize=12, fontweight="bold", color=WHITE, family="serif")
+            ax.text(0.06, 0.954, "Skinbeauty4u", fontsize=14.5, fontweight="bold", color=WHITE, family="serif", style="italic")
 
         ax.text(
             0.94,
@@ -425,9 +426,11 @@ def generate_skin_analysis_pdf(
         ax.text(
             0.06,
             0.812,
-            "Single-Photograph Cosmetic Evaluation, Regional Mapping & Personalised Consultation",
-            fontsize=9.6,
+            "Skinbeauty4u  ·  YOUR SKIN, YOUR HAIR, OUR SCIENCE — Single-Photograph Cosmetic Evaluation",
+            fontsize=9.5,
             color=GOLD_DARK,
+            family="serif",
+            style="italic",
         )
 
         # Customer & Report Information Box (left)
@@ -704,7 +707,7 @@ def generate_skin_analysis_pdf(
         ax.text(0.085, 0.440, "Authorized By:", fontsize=8.8, fontweight="bold", color=GOLD_DARK)
         ax.text(0.085, 0.408, str(ceo_meta.get("authorized_by") or ceo_meta.get("verified_by", "Subhranshu Sekhar")), fontsize=14.5, fontweight="bold", color=EMERALD, family="serif")
         ax.text(0.085, 0.382, str(ceo_meta.get("designation", "Chief Executive Officer")), fontsize=9.8, color=INK)
-        ax.text(0.085, 0.360, str(ceo_meta.get("organization", "Skinbeauty4u")), fontsize=9.8, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.085, 0.360, str(ceo_meta.get("organization", "Skinbeauty4u")), fontsize=10.5, fontweight="bold", color=GOLD_DARK, family="serif", style="italic")
 
         # Authentic signature image IF supplied; else Emerald & Gold geometric Digital Verification Seal
         if ceo_sig_img is not None:
@@ -718,7 +721,7 @@ def generate_skin_analysis_pdf(
             ax_seal.axis("off")
             ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.46, facecolor=WHITE, edgecolor=EMERALD, linewidth=2.2))
             ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.39, facecolor="none", edgecolor=GOLD, linewidth=1.2, linestyle="--"))
-            ax_seal.text(0.5, 0.69, "SKINBEAUTY4U", fontsize=6.8, fontweight="bold", color=EMERALD, ha="center", va="center")
+            ax_seal.text(0.5, 0.69, "Skinbeauty4u", fontsize=7.6, fontweight="bold", color=EMERALD, ha="center", va="center", family="serif", style="italic")
             ax_seal.text(0.5, 0.54, "DIGITALLY", fontsize=8.4, fontweight="bold", color=INK, ha="center", va="center", family="serif")
             ax_seal.text(0.5, 0.42, "VERIFIED SEAL", fontsize=7.4, fontweight="bold", color=GOLD_DARK, ha="center", va="center", family="serif")
             ax_seal.text(0.5, 0.27, str(ceo_meta.get("verification_code", ""))[:13], fontsize=5.8, color=MUTED, ha="center", va="center")

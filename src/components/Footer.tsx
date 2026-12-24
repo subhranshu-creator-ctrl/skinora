@@ -20,12 +20,17 @@ export function Footer({ onOpenDialog }: FooterProps) {
           <div className="md:col-span-5 flex flex-col gap-4">
             <Link
               href="/#home"
-              aria-label="skinbeauty Home"
+              aria-label="Skinbeauty4u Home"
               className="inline-flex items-center gap-3 self-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
-              <AlbaLogoMark className="h-6 w-6 text-on-dark-surface" />
-              <span className="font-display text-headline-md text-on-dark-surface">
-                skinbeauty
+              <AlbaLogoMark className="h-6 w-6 text-on-dark-surface shrink-0" />
+              <span className="flex flex-col">
+                <span className="font-display italic text-[28px] sm:text-[31px] leading-none text-on-dark-surface tracking-[0.02em]">
+                  Skinbeauty4u
+                </span>
+                <span className="mt-1.5 font-tagline uppercase text-[9px] tracking-[0.18em] text-accent">
+                  YOUR SKIN, YOUR HAIR, OUR SCIENCE
+                </span>
               </span>
             </Link>
             <p className="font-body text-body-md text-on-dark-surface/70 max-w-[36ch]">
@@ -150,7 +155,11 @@ export function Footer({ onOpenDialog }: FooterProps) {
         {/* BOTTOM: Copyright & Secondary Links */}
         <div className="pt-8 border-t border-on-dark-surface/15 flex flex-col sm:flex-row items-center justify-between gap-4">
           <span className="font-label text-mono-xs text-on-dark-surface/60">
-            &copy; 2026 skinbeauty Intelligence. All rights reserved.
+            &copy; 2026{" "}
+            <span className="font-display italic text-[13px] tracking-[0.02em] text-on-dark-surface/85">
+              Skinbeauty4u
+            </span>
+            . All rights reserved.
           </span>
           <div className="flex items-center gap-6">
             <span className="font-label text-mono-xs text-on-dark-surface/60">

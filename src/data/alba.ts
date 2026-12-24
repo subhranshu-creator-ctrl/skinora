@@ -306,7 +306,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     priceAmount: 0,
     pricePeriod: null,
     currency: "INR",
-    description: "For first-time users to experience SkinBeauty (4 total AI analyses).",
+    description: "For first-time users to experience SKINBEAUTY4U (4 total AI analyses).",
     features: [
       "2 Basic AI Skin Analyses",
       "2 Advanced AI Skin Analyses",

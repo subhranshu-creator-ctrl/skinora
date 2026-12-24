@@ -49,6 +49,11 @@ from app.services.database_service import (
     store_private_image,
     verify_report_authenticity,
 )
+from app.services.diagnostics import (
+    get_recent_diagnostic_events,
+    new_request_id,
+    record_diagnostic_event,
+)
 from app.services.hair_service import run_hair_analysis_pipeline
 from app.services.image_processing import validate_and_preprocess_image
 from app.services.inference_service import inference_service
@@ -85,6 +90,26 @@ def models_status() -> ModelsStatusResponse:
         awaiting_training_count=len(models) - ready_count,
         models=models,
     )
+
+
+@router.get("/admin/diagnostics")
+def admin_diagnostics(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> dict:
+    user, is_founder = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    if not is_founder:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Founder or CEO privileges required to view engine diagnostics.",
+        )
+    return {
+        "status": "ok",
+        "events": get_recent_diagnostic_events(30),
+    }
 
 
 @router.get("/auth/entitlements")
@@ -312,23 +337,63 @@ async def analyze_skin(
         "vision_status": vision_status_dump,
     }
 
-    skin_rec, _, _ = save_skin_analysis_record(
-        db,
-        user_id=user.id,
-        image_id=stored_img.id,
-        tier=tier,
-        quality_metrics=pre.quality.model_dump(),
-        face_regions=pre.face_regions,
-        colorimetry_cielab=pre.cielab_metrics,
-        module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
-        detected_concerns=pipeline_out["detected_concerns"],
-        confidence_summary=pipeline_out["confidence_summary"],
-        summary=pipeline_out["summary"],
-        routine=routine,
-        phase1_report=phase1_report,
-    )
-    credit_info = deduct_user_credit_if_needed(
-        db, user, tier=tier, is_founder=is_founder
+    try:
+        skin_rec, _, _ = save_skin_analysis_record(
+            db,
+            user_id=user.id,
+            image_id=stored_img.id,
+            tier=tier,
+            quality_metrics=pre.quality.model_dump(),
+            face_regions=pre.face_regions,
+            colorimetry_cielab=pre.cielab_metrics,
+            module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
+            detected_concerns=pipeline_out["detected_concerns"],
+            confidence_summary=pipeline_out["confidence_summary"],
+            summary=pipeline_out["summary"],
+            routine=routine,
+            phase1_report=phase1_report,
+            commit=False,
+        )
+        credit_info = deduct_user_credit_if_needed(
+            db, user, tier=tier, is_founder=is_founder, commit=False
+        )
+        db.commit()
+        db.refresh(skin_rec)
+        if not is_founder:
+            db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        record_diagnostic_event(
+            request_id=new_request_id(),
+            route="/api/skin/analyze",
+            stage="persistence",
+            duration_ms=0,
+            ok=False,
+            http_status=500,
+            error_code="DB_PERSISTENCE_FAILED",
+            error_category="database_error",
+            safe_message=f"Skin analysis DB transaction rolled back cleanly: {type(exc).__name__}",
+            db_status="error",
+            credit_tx_status="not_deducted_on_error",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to save analysis report atomically. No credit was deducted.",
+        ) from exc
+
+    record_diagnostic_event(
+        request_id=new_request_id(),
+        route="/api/skin/analyze",
+        stage="completed",
+        duration_ms=0,
+        ok=vision_status_dump.get("status") != "api_error",
+        http_status=200,
+        error_code="OK" if vision_status_dump.get("available") else str(vision_status_dump.get("status") or "CV_ONLY"),
+        error_category="none",
+        safe_message=str(vision_status_dump.get("notice") or "Skin analysis completed."),
+        model=vision_status_dump.get("model_used"),
+        db_status="ok",
+        credit_tx_status="skipped_unlimited" if is_founder else "deducted",
     )
     stored_phase1 = (
         skin_rec.module_outputs.get("phase1_report")
@@ -501,23 +566,63 @@ async def analyze_hair(
         "progress_comparison": hair_progress,
     }
 
-    hair_rec, _, _ = save_hair_analysis_record(
-        db,
-        user_id=user.id,
-        image_id=stored_img.id,
-        tier=tier,
-        capture_mode=capture_mode,
-        density_allowed=pipeline_out["density_allowed"],
-        quality_metrics=pre.quality.model_dump(),
-        module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
-        detected_concerns=pipeline_out["detected_concerns"],
-        confidence_summary=pipeline_out["confidence_summary"],
-        summary=pipeline_out["summary"],
-        routine=routine,
-        hair_report=hair_report,
-    )
-    credit_info = deduct_user_credit_if_needed(
-        db, user, tier=tier, is_founder=is_founder
+    try:
+        hair_rec, _, _ = save_hair_analysis_record(
+            db,
+            user_id=user.id,
+            image_id=stored_img.id,
+            tier=tier,
+            capture_mode=capture_mode,
+            density_allowed=pipeline_out["density_allowed"],
+            quality_metrics=pre.quality.model_dump(),
+            module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
+            detected_concerns=pipeline_out["detected_concerns"],
+            confidence_summary=pipeline_out["confidence_summary"],
+            summary=pipeline_out["summary"],
+            routine=routine,
+            hair_report=hair_report,
+            commit=False,
+        )
+        credit_info = deduct_user_credit_if_needed(
+            db, user, tier=tier, is_founder=is_founder, commit=False
+        )
+        db.commit()
+        db.refresh(hair_rec)
+        if not is_founder:
+            db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        record_diagnostic_event(
+            request_id=new_request_id(),
+            route="/api/hair/analyze",
+            stage="persistence",
+            duration_ms=0,
+            ok=False,
+            http_status=500,
+            error_code="DB_PERSISTENCE_FAILED",
+            error_category="database_error",
+            safe_message=f"Hair analysis DB transaction rolled back cleanly: {type(exc).__name__}",
+            db_status="error",
+            credit_tx_status="not_deducted_on_error",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to save hair analysis report atomically. No credit was deducted.",
+        ) from exc
+
+    record_diagnostic_event(
+        request_id=new_request_id(),
+        route="/api/hair/analyze",
+        stage="completed",
+        duration_ms=0,
+        ok=True,
+        http_status=200,
+        error_code="OK" if vision_status_dump.get("available") else str(vision_status_dump.get("status") or "CV_ONLY"),
+        error_category="none",
+        safe_message=str(vision_status_dump.get("notice") or "Hair analysis completed."),
+        model=vision_status_dump.get("model_used"),
+        db_status="ok",
+        credit_tx_status="skipped_unlimited" if is_founder else "deducted",
     )
 
     return HairAnalyzeResponse(

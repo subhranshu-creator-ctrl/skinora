@@ -421,10 +421,16 @@ export function AiAnalysisDashboard({
   >(["texture", "density", "scalp", "hairline"]);
 
   const [status, setStatus] = useState<ScanStatus>("idle");
+  const [scanStageText, setScanStageText] = useState(
+    "Preparing and validating photograph..."
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [analysisError, setAnalysisError] = useState("");
+  const [retryableError, setRetryableError] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const inFlightSubmitRef = useRef(false);
+  const attemptIdempotencyKeyRef = useRef<string | null>(null);
 
   // Hybrid Browser Pre-flight, Hair Capture Mode, Consent & FastAPI CV Report State
   const [hairCaptureMode, setHairCaptureMode] =
@@ -665,27 +671,72 @@ export function AiAnalysisDashboard({
     }
   };
 
-  const normalizeWebpToJpegIfNeeded = async (file: File): Promise<File> => {
-    if (file.type !== "image/webp" || typeof document === "undefined") {
+  const normalizeUploadedPhotoFile = async (file: File): Promise<File> => {
+    if (typeof document === "undefined") {
       return file;
     }
+    const maxEdge = 1600;
     try {
-      const objectUrl = URL.createObjectURL(file);
+      // Decode with browser EXIF orientation awareness where supported
+      let width = 0;
+      let height = 0;
+      let drawSource: CanvasImageSource | null = null;
+      let cleanupBitmap: (() => void) | null = null;
+
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bitmap = await createImageBitmap(file, {
+            imageOrientation: "from-image",
+          });
+          width = bitmap.width;
+          height = bitmap.height;
+          drawSource = bitmap;
+          cleanupBitmap = () => bitmap.close();
+        } catch {
+          drawSource = null;
+        }
+      }
+
+      if (!drawSource) {
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const img = new window.Image();
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("Failed to load image"));
+            img.src = objectUrl;
+          });
+          width = img.naturalWidth || 960;
+          height = img.naturalHeight || 720;
+          drawSource = img;
+          cleanupBitmap = () => URL.revokeObjectURL(objectUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          throw err;
+        }
+      }
+
       try {
-        const img = new window.Image();
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error("Failed to load image"));
-          img.src = objectUrl;
-        });
-        const w = img.naturalWidth || 960;
-        const h = img.naturalHeight || 720;
+        const needsResize = Math.max(width, height) > maxEdge;
+        const needsFormatNormalization =
+          file.type === "image/webp" || file.type === "image/png" || file.size > 2_500_000;
+
+        if (!needsResize && !needsFormatNormalization && file.type === "image/jpeg") {
+          return file;
+        }
+
+        const scale = needsResize ? maxEdge / Math.max(width, height) : 1;
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
         const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
+        canvas.width = targetW;
+        canvas.height = targetH;
         const ctx = canvas.getContext("2d");
         if (!ctx) return file;
-        ctx.drawImage(img, 0, 0, w, h);
+        // Composite onto warm ivory background so transparent PNGs become clean RGB JPEGs
+        ctx.fillStyle = "#FAF8F2";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(drawSource, 0, 0, targetW, targetH);
         const jpegBlob = await new Promise<Blob | null>((resolve) =>
           canvas.toBlob(resolve, "image/jpeg", 0.92)
         );
@@ -693,7 +744,7 @@ export function AiAnalysisDashboard({
         const baseName = file.name.replace(/\.[^.]+$/, "") || "uploaded-photo";
         return new File([jpegBlob], `${baseName}.jpg`, { type: "image/jpeg" });
       } finally {
-        URL.revokeObjectURL(objectUrl);
+        cleanupBitmap?.();
       }
     } catch {
       return file;
@@ -701,11 +752,14 @@ export function AiAnalysisDashboard({
   };
 
   const stagePhotoFile = async (rawFile: File) => {
-    if (!rawFile.type.startsWith("image/")) {
-      setAnalysisError("Please choose a valid image file (JPG, PNG, or WebP).");
+    const extAllowed = /\.(jpe?g|png|webp)$/i.test(rawFile.name);
+    if (!rawFile.type.startsWith("image/") && !extAllowed) {
+      setAnalysisError("Please choose a valid image file (JPG, JPEG, PNG, or WebP).");
+      setRetryableError(false);
       return;
     }
-    const file = await normalizeWebpToJpegIfNeeded(rawFile);
+    const file = await normalizeUploadedPhotoFile(rawFile);
+    attemptIdempotencyKeyRef.current = null;
     stopCameraStream();
     revokeObjectUrl();
     const url = URL.createObjectURL(file);
@@ -713,6 +767,7 @@ export function AiAnalysisDashboard({
     setPreviewUrl(url);
     setSelectedFile(file);
     setAnalysisError("");
+    setRetryableError(false);
     setBrowserQuality(null);
     setStatus("ready");
 
@@ -923,7 +978,12 @@ export function AiAnalysisDashboard({
   };
 
   const handleAnalyseSkin = async () => {
+    if (inFlightSubmitRef.current || status === "scanning") {
+      return;
+    }
     setAnalysisError("");
+    setRetryableError(false);
+
     if (!selectedFile) {
       setAnalysisError("Please upload or take a photo before running analysis.");
       return;
@@ -963,9 +1023,19 @@ export function AiAnalysisDashboard({
           selectedCategories.includes(c.id)
         ).map((c) => c.label);
 
+    if (!attemptIdempotencyKeyRef.current) {
+      attemptIdempotencyKeyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    const idempotencyKey = attemptIdempotencyKeyRef.current;
+
+    inFlightSubmitRef.current = true;
     setStatus("scanning");
+    setScanStageText("Validating photograph & image quality...");
     try {
-      // 1. Attempt FastAPI CV + Model Registry backend first
+      // 1. Attempt FastAPI CV + Model Registry backend first when reachable
       const fastApiForm = new FormData();
       fastApiForm.append("image", selectedFile);
       fastApiForm.append("tier", analysisTier);
@@ -1004,6 +1074,9 @@ export function AiAnalysisDashboard({
       const cvRes = await fetch(fastApiEndpoint, {
         method: "POST",
         credentials: "same-origin",
+        headers: {
+          "x-idempotency-key": idempotencyKey,
+        },
         body: fastApiForm,
       });
 
@@ -1016,8 +1089,9 @@ export function AiAnalysisDashboard({
             ? errBody.detail
             : errBody.detail?.quality_metrics?.failure_reasons?.[0] ||
               errBody.detail?.error ||
-              "Image did not pass backend quality validation.";
+              "Image did not pass backend quality validation. No analysis credit was deducted.";
         setAnalysisError(msg);
+        setRetryableError(false);
         setStatus("ready");
         return;
       }
@@ -1030,11 +1104,17 @@ export function AiAnalysisDashboard({
         setBackendReport(null);
       }
 
-      // 2. Run existing Next.js /api/analysis pipeline if configured (preserves credits & StoredAnalysis history)
+      // 2. Run Next.js /api/analysis Gemini Vision + transactional credit + history pipeline
+      setScanStageText(
+        isHairMode
+          ? "Running AI visible hair & scalp observation..."
+          : "Running AI visible skin & hair observation..."
+      );
       const formData = new FormData();
       formData.append("image", selectedFile);
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
+      formData.append("idempotency_key", idempotencyKey);
       if (isHairMode) {
         formData.append("capture_mode", hairCaptureMode);
       }
@@ -1060,11 +1140,16 @@ export function AiAnalysisDashboard({
       const res = await fetch("/api/analysis", {
         method: "POST",
         credentials: "same-origin",
+        headers: {
+          "x-idempotency-key": idempotencyKey,
+        },
         body: formData,
       });
 
       const data = (await res.json()) as {
         error?: string;
+        code?: string;
+        retryable?: boolean;
         analysis?: StoredAnalysis;
         user?: PublicUser;
         quota?: { basicCredits: number; advancedCredits: number };
@@ -1094,13 +1179,20 @@ export function AiAnalysisDashboard({
         if (!(loadedCvReport && (res.status === 503 || res.status >= 500))) {
           setAnalysisError(
             data.error ??
-              "The analysis service could not process your photo right now. No credit was used."
+              "The AI analysis engine could not process your photo right now. No analysis credit was deducted."
+          );
+          setRetryableError(
+            typeof data.retryable === "boolean"
+              ? data.retryable
+              : res.status >= 500 || res.status === 429
           );
         }
         setStatus("ready");
         return;
       }
 
+      setScanStageText("Saving consultancy report & updating credits...");
+      attemptIdempotencyKeyRef.current = null;
       if (data.user) {
         setUser(data.user);
       }
@@ -1109,16 +1201,22 @@ export function AiAnalysisDashboard({
           file: selectedFile,
           analysis: data.analysis,
         });
-        setAnalyses((prev) => [data.analysis!, ...prev]);
+        setAnalyses((prev) => {
+          const exists = prev.some((item) => item.id === data.analysis!.id);
+          return exists ? prev : [data.analysis!, ...prev];
+        });
         setActiveResult(data.analysis);
       }
       setStatus("ready");
       onAnalysisCompleted?.();
     } catch {
       setAnalysisError(
-        "Network error while contacting the analysis service. No credit was deducted."
+        "Temporary network interruption while contacting the AI analysis service. Your photo is preserved — no credit was deducted."
       );
+      setRetryableError(true);
       setStatus("ready");
+    } finally {
+      inFlightSubmitRef.current = false;
     }
   };
 
@@ -2144,19 +2242,31 @@ export function AiAnalysisDashboard({
                         role="status"
                         className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448] text-center"
                       >
-                        {isHairMode
-                          ? "Evaluating visible hair & scalp characteristics..."
-                          : "Evaluating visible skin & hair characteristics..."}
+                        {scanStageText}
                       </p>
                     )}
 
                     {analysisError && (
-                      <p
+                      <div
                         role="alert"
-                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#8E2A2A]/8 px-4 py-3 font-body text-body-md text-[#8E2A2A]"
+                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#8E2A2A]/8 px-4 py-3 font-body text-body-md text-[#8E2A2A] flex flex-col gap-2.5"
                       >
-                        {analysisError}
-                      </p>
+                        <p>{analysisError}</p>
+                        {retryableError && selectedFile && status !== "scanning" && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleAnalyseSkin()}
+                              className="cursor-pointer rounded-full border border-[#8E2A2A]/45 bg-[#FFFFFF] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#8E2A2A] hover:bg-[#FAF8F2]"
+                            >
+                              Retry Analysis
+                            </button>
+                            <span className="font-label text-[10.5px] text-[#7A4A4A]">
+                              Your uploaded photo is preserved
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </Interactive3DCard>

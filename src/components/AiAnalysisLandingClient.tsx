@@ -168,7 +168,7 @@ export function AiAnalysisLandingClient() {
                 >
                   <Image
                     src="/images/ai-analysis-inclusive-banner.jpg"
-                    alt="Adult man and adult woman in natural studio lighting illustrating gender-inclusive SKINBEAUTY skin and hair analysis"
+                    alt="Adult man and adult woman in natural studio lighting illustrating gender-inclusive SKINBEAUTY4U skin and hair analysis"
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 48vw"
@@ -189,10 +189,10 @@ export function AiAnalysisLandingClient() {
           </div>
         </section>
 
-        {/* Four-Step Section: How Does SKINBEAUTY AI Work? */}
+        {/* Four-Step Section: How Does SKINBEAUTY4U AI Work? */}
         <section
           id="how-it-works"
-          aria-label="How Does SKINBEAUTY AI Work?"
+          aria-label="How Does SKINBEAUTY4U AI Work?"
           className="scroll-mt-20 w-full bg-surface-container-low text-on-surface relative"
         >
           <ScrollHairline className="w-full h-px bg-outline-variant/50" />
@@ -207,7 +207,7 @@ export function AiAnalysisLandingClient() {
                 </ScrollRevealBlock>
                 <ScrollRevealText
                   as="h2"
-                  text="How Does SKINBEAUTY AI Work?"
+                  text="How Does Skinbeauty4u AI Work?"
                   tone="light-primary"
                   startRatio={0.92}
                   endRatio={0.48}

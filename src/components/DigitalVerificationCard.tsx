@@ -143,8 +143,8 @@ export function DigitalVerificationCard({
               />
             </svg>
             <div className="flex flex-col">
-              <span className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Skinbeauty4u Seal
+              <span className="font-display italic text-[13px] tracking-[0.02em] text-[#7A6448]">
+                Skinbeauty4u
               </span>
               <span className="font-display text-[13.5px] font-medium text-[#292721]">
                 Digitally Verified

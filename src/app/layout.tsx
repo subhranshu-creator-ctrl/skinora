@@ -40,9 +40,21 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "skinbeauty — AI-Powered Skin & Hair Care Intelligence",
+  title: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
   description:
-    "An intelligent approach to understanding your skin and hair, designed around your individual needs.",
+    "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE. An intelligent approach to understanding your skin and hair, designed around your individual needs.",
+  openGraph: {
+    title: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+    description:
+      "Skinbeauty4u — An intelligent approach to understanding your skin and hair, designed around your individual needs.",
+    siteName: "Skinbeauty4u",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+    description:
+      "Skinbeauty4u — An intelligent approach to understanding your skin and hair, designed around your individual needs.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

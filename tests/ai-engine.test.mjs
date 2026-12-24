@@ -1,0 +1,380 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import fs from "node:fs/promises";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+import zlib from "node:zlib";
+
+// Register Node 24 hook to resolve TypeScript @/* alias and stub Next/Supabase server imports for unit tests
+const projectRoot = process.cwd();
+const tmpStoreDir = await fs.mkdtemp(path.join(os.tmpdir(), "sb4u-node-test-"));
+process.env.SKINBEAUTY_DATA_DIR = tmpStoreDir;
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@/lib/supabase/server") {
+      return {
+        url: "data:text/javascript,export async function createClient(){return null;}",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "next/headers") {
+      return {
+        url: "data:text/javascript,export async function cookies(){return {get:()=>undefined};}",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "server-only") {
+      return { url: "data:text/javascript,export {};", shortCircuit: true };
+    }
+    if (specifier.startsWith("@/")) {
+      const targetNoExt = path.join(projectRoot, "src", specifier.slice(2));
+      return { url: pathToFileURL(targetNoExt + ".ts").href, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { validateAndInspectImageBytes, ImageValidationError } = await import(
+  "../src/lib/ai/imagePrep.ts"
+);
+const {
+  runGeminiVisionAnalysis,
+  GeminiAnalysisError,
+  extractJsonObjectFromModelText,
+} = await import("../src/lib/ai/geminiVisionEngine.ts");
+const {
+  createFreePlanUser,
+  ensureSupabaseUserRecord,
+  consumeCreditAndRecordAnalysis,
+  findUserById,
+} = await import("../src/lib/serverStore.ts");
+const { sanitizeDiagnosticText } = await import("../src/lib/ai/diagnostics.ts");
+
+function makeMinimalPng(width = 320, height = 320) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const row = Buffer.alloc(1 + width * 4, 160);
+  row[0] = 0;
+  const raw = Buffer.concat(Array.from({ length: Math.min(height, 4) }, () => row));
+  const compressed = zlib.deflateSync(raw);
+  const chunk = (tag, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeBuf = Buffer.from(tag, "ascii");
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(Buffer.concat([typeBuf, data])) >>> 0, 0);
+    return Buffer.concat([len, typeBuf, data, crc]);
+  };
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", compressed),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function makeMinimalJpeg(width = 640, height = 480) {
+  const sof0 = Buffer.from([
+    0xff, 0xc0, 0x00, 0x0b, 0x08,
+    (height >> 8) & 0xff, height & 0xff,
+    (width >> 8) & 0xff, width & 0xff,
+    0x03, 0x01, 0x11, 0x00,
+  ]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    sof0,
+    Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00]),
+    Buffer.from("FAKE_SCAN_BYTES_FOR_PARSER_TEST"),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+
+function makeMinimalWebp(width = 480, height = 360) {
+  const buf = Buffer.alloc(32, 0);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(24, 4);
+  buf.write("WEBP", 8, "ascii");
+  buf.write("VP8 ", 12, "ascii");
+  buf.writeUInt32LE(12, 16);
+  buf[23] = 0x9d;
+  buf[24] = 0x01;
+  buf[25] = 0x2a;
+  buf.writeUInt16LE(width & 0x3fff, 26);
+  buf.writeUInt16LE(height & 0x3fff, 28);
+  return buf;
+}
+
+const VALID_AI_PAYLOAD = {
+  summary: "Even light-reflectance appearance across visible frontal regions.",
+  markers: [{ index: "01", label: "Texture", value: "Smooth visible finish" }],
+  recommendations: ["Apply broad-spectrum SPF 50 daily"],
+};
+
+test("Image validation handles JPG, PNG, WEBP and rejects empty/corrupt/unsupported", () => {
+  const jpg = validateAndInspectImageBytes(makeMinimalJpeg(640, 480), "image/jpeg");
+  assert.equal(jpg.mimeType, "image/jpeg");
+  assert.equal(jpg.width, 640);
+  assert.equal(jpg.height, 480);
+
+  const png = validateAndInspectImageBytes(makeMinimalPng(320, 240), "image/png");
+  assert.equal(png.mimeType, "image/png");
+  assert.equal(png.width, 320);
+  assert.equal(png.height, 240);
+
+  const webp = validateAndInspectImageBytes(makeMinimalWebp(480, 360), "image/webp");
+  assert.equal(webp.mimeType, "image/webp");
+  assert.equal(webp.width, 480);
+  assert.equal(webp.height, 360);
+
+  assert.throws(
+    () => validateAndInspectImageBytes(Buffer.from("tiny", "utf8"), "image/jpeg"),
+    (err) => err instanceof ImageValidationError && err.code === "EMPTY_IMAGE"
+  );
+
+  assert.throws(
+    () =>
+      validateAndInspectImageBytes(
+        Buffer.from("%PDF-1.4\n1 0 obj fake document content over 32 bytes", "utf8"),
+        "image/jpeg"
+      ),
+    (err) => err instanceof ImageValidationError && err.code === "UNSUPPORTED_IMAGE_FORMAT"
+  );
+
+  const corruptJpg = Buffer.alloc(48, 0);
+  corruptJpg[0] = 0xff;
+  corruptJpg[1] = 0xd8;
+  corruptJpg[2] = 0xff;
+  corruptJpg[3] = 0xe1;
+  corruptJpg[4] = 0xff; // invalid block length > buffer size
+  corruptJpg[5] = 0xfe;
+  assert.throws(
+    () => validateAndInspectImageBytes(corruptJpg, "image/jpeg"),
+    (err) => err instanceof ImageValidationError && err.code === "CORRUPTED_IMAGE"
+  );
+});
+
+test("Gemini vision engine handles 404 fallback, 429 exponential retry, 401/403 non-retry, timeout & JSON repair", async () => {
+  const qualitySummary = {
+    image_quality_score: 88,
+    width: 640,
+    height: 480,
+    blur_status: "sharp",
+    lighting_status: "even",
+    white_balance_status: "balanced",
+    shadow_status: "minimal",
+    quality_status: "good",
+    passed: true,
+    reasons: [],
+    quality_observations: [],
+    warnings: [],
+    guidance: [],
+  };
+
+  const calledUrls = [];
+  const resOk = await runGeminiVisionAnalysis(
+    {
+      base64Data: "AAAA",
+      mimeType: "image/jpeg",
+      tier: "basic",
+      focus: "facial-skin",
+      categories: [],
+      concerns: null,
+      qualitySummary,
+    },
+    {
+      apiKeyOverride: "test-key-1234",
+      modelsOverride: ["dead-model", "gemini-3.5-flash-lite"],
+      sleepImpl: async () => {},
+      fetchImpl: async (url) => {
+        calledUrls.push(String(url));
+        if (String(url).includes("dead-model")) {
+          return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
+        }
+        const retryCalls = calledUrls.filter((u) => u.includes("gemini-3.5-flash-lite")).length;
+        if (retryCalls === 1) {
+          return new Response("rate limited", { status: 429, headers: { "retry-after": "1" } });
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "internal reasoning", thought: true },
+                    { text: "```json\n" + JSON.stringify(VALID_AI_PAYLOAD) + "\n```" },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      },
+    }
+  );
+  assert.equal(resOk.modelUsed, "gemini-3.5-flash-lite");
+  assert.equal(resOk.retryCount, 1);
+  assert.equal(resOk.output.summary, VALID_AI_PAYLOAD.summary);
+
+  let authCalls = 0;
+  await assert.rejects(
+    () =>
+      runGeminiVisionAnalysis(
+        {
+          base64Data: "AAAA",
+          mimeType: "image/jpeg",
+          tier: "basic",
+          focus: "facial-skin",
+          categories: [],
+          concerns: null,
+          qualitySummary,
+        },
+        {
+          apiKeyOverride: "bad-key",
+          modelsOverride: ["gemini-3.5-flash-lite"],
+          sleepImpl: async () => {},
+          fetchImpl: async () => {
+            authCalls += 1;
+            return new Response(
+              JSON.stringify({ error: { status: "PERMISSION_DENIED" } }),
+              { status: 403 }
+            );
+          },
+        }
+      ),
+    (err) => err instanceof GeminiAnalysisError && err.code === "AI_INVALID_CREDENTIALS"
+  );
+  assert.equal(authCalls, 1);
+
+  await assert.rejects(
+    () =>
+      runGeminiVisionAnalysis(
+        {
+          base64Data: "AAAA",
+          mimeType: "image/jpeg",
+          tier: "basic",
+          focus: "facial-skin",
+          categories: [],
+          concerns: null,
+          qualitySummary,
+        },
+        {
+          apiKeyOverride: "test-key",
+          modelsOverride: ["gemini-3.5-flash-lite"],
+          sleepImpl: async () => {},
+          fetchImpl: async () => {
+            const err = new Error("The operation timed out");
+            err.name = "TimeoutError";
+            throw err;
+          },
+        }
+      ),
+    (err) => err instanceof GeminiAnalysisError && err.code === "AI_TIMEOUT"
+  );
+
+  const extracted = extractJsonObjectFromModelText('Here is JSON:\n{"ok": true, "n": 2}\nDone.');
+  assert.deepEqual(extracted, { ok: true, n: 2 });
+});
+
+test("Transactional & idempotent credits prevent duplicate charge and preserve Founder/CEO & Paid plans", async () => {
+  const normal = await createFreePlanUser({
+    name: "Regular User",
+    email: `regular_${Date.now()}@example.com`,
+    passwordHash: "hash",
+  });
+  assert.equal(normal.basicCredits, 2);
+  assert.equal(normal.advancedCredits, 2);
+
+  const [first, replay] = await Promise.all([
+    consumeCreditAndRecordAnalysis({
+      userId: normal.id,
+      idempotencyKey: "idem-key-001",
+      tier: "basic",
+      focus: "facial-skin",
+      summary: "Test summary",
+      markers: VALID_AI_PAYLOAD.markers,
+      recommendations: VALID_AI_PAYLOAD.recommendations,
+      recommendedProductsNote: "Note",
+    }),
+    consumeCreditAndRecordAnalysis({
+      userId: normal.id,
+      idempotencyKey: "idem-key-001",
+      tier: "basic",
+      focus: "facial-skin",
+      summary: "Test summary",
+      markers: VALID_AI_PAYLOAD.markers,
+      recommendations: VALID_AI_PAYLOAD.recommendations,
+      recommendedProductsNote: "Note",
+    }),
+  ]);
+  assert.equal(first.ok, true);
+  assert.equal(replay.ok, true);
+  if (first.ok && replay.ok) {
+    assert.equal(replay.idempotentReplay, true);
+    assert.equal(replay.user.basicCredits, 1);
+    assert.equal(replay.analysis.id, first.analysis.id);
+  }
+
+  await consumeCreditAndRecordAnalysis({
+    userId: normal.id,
+    idempotencyKey: "idem-key-002",
+    tier: "basic",
+    focus: "facial-skin",
+    summary: "Test 2",
+    markers: VALID_AI_PAYLOAD.markers,
+    recommendations: VALID_AI_PAYLOAD.recommendations,
+    recommendedProductsNote: "Note",
+  });
+  const exhausted = await consumeCreditAndRecordAnalysis({
+    userId: normal.id,
+    idempotencyKey: "idem-key-003",
+    tier: "basic",
+    focus: "facial-skin",
+    summary: "Test 3",
+    markers: VALID_AI_PAYLOAD.markers,
+    recommendations: VALID_AI_PAYLOAD.recommendations,
+    recommendedProductsNote: "Note",
+  });
+  assert.equal(exhausted.ok, false);
+  if (!exhausted.ok) {
+    assert.equal(exhausted.code, "QUOTA_EXHAUSTED");
+  }
+  const afterNormal = await findUserById(normal.id);
+  assert.equal(afterNormal?.basicCredits, 0);
+  assert.equal(afterNormal?.advancedCredits, 2);
+
+  const ceo = await ensureSupabaseUserRecord({
+    id: "ceo-test-uid",
+    name: "CEO",
+    email: "skinbeauty.support@gmail.com",
+    emailVerified: true,
+  });
+  assert.equal(ceo.unlimitedAccess, true);
+  const ceoRun = await consumeCreditAndRecordAnalysis({
+    userId: ceo.id,
+    idempotencyKey: "ceo-idem-001",
+    tier: "advanced",
+    focus: "facial-skin",
+    summary: "CEO Test",
+    markers: VALID_AI_PAYLOAD.markers,
+    recommendations: VALID_AI_PAYLOAD.recommendations,
+    recommendedProductsNote: "Note",
+  });
+  assert.equal(ceoRun.ok, true);
+  if (ceoRun.ok) {
+    assert.equal(ceoRun.user.unlimitedAccess, true);
+  }
+
+  const sanitized = sanitizeDiagnosticText(
+    "Failed with key=AIzaSyDummyKey123456 and aq.Ab8SecretToken999 for jane@example.com"
+  );
+  assert.equal(sanitized.includes("AIza"), false);
+  assert.equal(sanitized.includes("Ab8Secret"), false);
+  assert.equal(sanitized.includes("jane@example.com"), false);
+});

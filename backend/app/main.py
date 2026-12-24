@@ -18,7 +18,7 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="SKINBEAUTY AI Analysis Backend",
+        title="SKINBEAUTY4U AI Analysis Backend",
         description=(
             "Modular FastAPI computer vision & ONNX/PyTorch inference service "
             "for non-diagnostic skin and hair analysis."

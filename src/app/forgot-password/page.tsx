@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { ForgotPasswordClient } from "@/components/ForgotPasswordClient";
 
 export const metadata: Metadata = {
-  title: "Forgot Password — SKINBEAUTY",
+  title: "Forgot Password — Skinbeauty4u",
   description:
-    "Request a secure password reset link for your SKINBEAUTY account.",
+    "Request a secure password reset link for your Skinbeauty4u account.",
 };
 
 export default function ForgotPasswordPage() {

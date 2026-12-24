@@ -6,9 +6,9 @@ import { getSessionUser } from "@/lib/auth";
 import { sanitizeNextPath } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
-  title: "Sign Up — SKINBEAUTY",
+  title: "Sign Up — Skinbeauty4u",
   description:
-    "Create your free SKINBEAUTY account to access AI skin, hair, and scalp analysis.",
+    "Create your free Skinbeauty4u account to access AI skin, hair, and scalp analysis.",
 };
 
 async function SignUpGate({

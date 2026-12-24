@@ -1132,7 +1132,7 @@ def test_12_gemini_vision_malformed_and_api_failure_and_hair_scores(monkeypatch)
         "consultation_summary": "Visible lengths suggest focusing on moisture retention and low-friction detangling.",
     }
 
-    def _smart_gemini_post(url, json=None, timeout=None):
+    def _smart_gemini_post(url, json=None, timeout=None, headers=None):
         prompt_text = json["contents"][0]["parts"][1]["text"]
         chosen = hair_vision_json if "hair & scalp consultant" in prompt_text.lower() else skin_vision_json
         return _FakeResp(

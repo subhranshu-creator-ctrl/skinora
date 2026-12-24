@@ -382,7 +382,7 @@ export async function runAssistantChat(input: {
       ? input.history
           .map(
             (m) =>
-              `${m.role === "user" ? "User" : "skinbeauty Companion"}: ${m.content}`
+              `${m.role === "user" ? "User" : "SKINBEAUTY4U Companion"}: ${m.content}`
           )
           .join("\n")
       : "No prior messages in this session.";

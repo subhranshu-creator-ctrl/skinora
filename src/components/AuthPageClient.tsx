@@ -220,9 +220,14 @@ export function AuthPageClient({
               {isSignUp ? "Create Free Account" : "Welcome Back"}
             </span>
             <h1 className="font-display text-headline-lg text-on-surface">
-              {isSignUp
-                ? "Start Your Free Analysis."
-                : "Sign In to SKINBEAUTY."}
+              {isSignUp ? (
+                "Start Your Free Analysis."
+              ) : (
+                <>
+                  Sign In to{" "}
+                  <em className="italic font-medium">Skinbeauty4u</em>.
+                </>
+              )}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant text-pretty">
               {isSignUp

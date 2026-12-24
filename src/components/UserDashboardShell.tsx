@@ -213,6 +213,32 @@ export function UserDashboardShell({
     null
   );
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [diagnosticsData, setDiagnosticsData] = useState<{
+    readiness: {
+      geminiConfigured: boolean;
+      primaryVisionModel: string | null;
+      fallbackModels: string[];
+      supabaseConfigured: boolean;
+      fastApiReachable: boolean;
+      fastApiStatus: string;
+      fastApiDatabaseBackend: string | null;
+    };
+    summary: { totalBufferedEvents: number; recentFailures: number };
+    events: Array<{
+      requestId: string;
+      timestamp: string;
+      stage: string;
+      durationMs: number;
+      ok: boolean;
+      httpStatus: number;
+      errorCode: string;
+      safeMessage: string;
+      model: string | null;
+      creditTxStatus: string;
+    }>;
+  } | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfActionMessage, setPdfActionMessage] = useState("");
@@ -533,8 +559,8 @@ export function UserDashboardShell({
                 className="h-8 w-8 object-contain"
               />
               <div className="flex flex-col">
-                <span className="font-display text-[18px] leading-tight text-[#27211C] tracking-[0.04em]">
-                  SKINBEAUTY
+                <span className="font-display italic text-[21px] font-medium leading-tight text-[#27211C] tracking-[0.02em]">
+                  Skinbeauty4u
                 </span>
                 <span className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
                   Member Studio
@@ -689,7 +715,10 @@ export function UserDashboardShell({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[#E4DFD4]">
             <div>
               <p className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
-                Skinbeauty4u · Personal Care Dashboard
+                <span className="font-display italic text-[14px] normal-case tracking-[0.02em]">
+                  Skinbeauty4u
+                </span>{" "}
+                · Personal Care Dashboard
               </p>
               <h1 className="font-display text-[28px] sm:text-[34px] leading-tight text-[#27211C] mt-0.5">
                 {currentNavMeta.label}
@@ -1007,6 +1036,149 @@ export function UserDashboardShell({
                   )}
                 </section>
               </div>
+
+              {(user.isFounder || user.isCeo) && (
+                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                        Restricted Internal Telemetry · Founder &amp; CEO Only
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                        AI Engine Diagnostics &amp; Health Monitor
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={diagnosticsLoading}
+                      onClick={() => {
+                        setDiagnosticsLoading(true);
+                        setDiagnosticsError("");
+                        void fetch("/api/admin/diagnostics", {
+                          credentials: "same-origin",
+                        })
+                          .then(async (res) => {
+                            if (!res.ok) {
+                              throw new Error("Unable to load AI diagnostics.");
+                            }
+                            return res.json();
+                          })
+                          .then((payload) => setDiagnosticsData(payload))
+                          .catch((err) =>
+                            setDiagnosticsError(
+                              err instanceof Error ? err.message : "Failed to load diagnostics."
+                            )
+                          )
+                          .finally(() => setDiagnosticsLoading(false));
+                      }}
+                      className="cursor-pointer rounded-full border border-[#0F3D2E]/35 bg-[#FAF8F2] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#0F3D2E] hover:bg-[#EAF2EE] disabled:opacity-60"
+                    >
+                      {diagnosticsLoading ? "Refreshing..." : diagnosticsData ? "Refresh Telemetry" : "Load Live Diagnostics"}
+                    </button>
+                  </div>
+
+                  {diagnosticsError && (
+                    <p className="font-body text-[13px] text-[#8E2A2A]">
+                      {diagnosticsError}
+                    </p>
+                  )}
+
+                  {diagnosticsData ? (
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Gemini Provider
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.geminiConfigured ? "Configured" : "Missing Key"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Primary Model
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.primaryVisionModel || "Unset"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            FastAPI CV Service
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.fastApiReachable
+                              ? `Online (${diagnosticsData.readiness.fastApiDatabaseBackend || "db"})`
+                              : "Offline / Serverless Only"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Recent Failures
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.summary.recentFailures} / {diagnosticsData.summary.totalBufferedEvents}
+                          </p>
+                        </div>
+                      </div>
+
+                      {diagnosticsData.events.length === 0 ? (
+                        <p className="font-body text-[13px] text-[#5D584F]">
+                          No analysis requests recorded in the current server worker window yet.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto rounded-xl border border-[#EAE5DA]">
+                          <table className="w-full text-left border-collapse text-[12px] font-body">
+                            <thead className="bg-[#FAF8F2] text-[#6B655D] font-label text-[10px] uppercase tracking-[0.08em]">
+                              <tr>
+                                <th className="py-2 px-3">Request</th>
+                                <th className="py-2 px-3">Stage / Status</th>
+                                <th className="py-2 px-3">Model</th>
+                                <th className="py-2 px-3">Credit Tx</th>
+                                <th className="py-2 px-3">Duration</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {diagnosticsData.events.slice(0, 8).map((ev) => (
+                                <tr key={ev.requestId} className="border-t border-[#EFECE4]">
+                                  <td className="py-2 px-3 font-mono text-[11px] text-[#27211C]">
+                                    {ev.requestId}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    <span
+                                      className={`font-medium ${
+                                        ev.ok ? "text-[#0F3D2E]" : "text-[#8E2A2A]"
+                                      }`}
+                                    >
+                                      {ev.errorCode} ({ev.httpStatus})
+                                    </span>
+                                    <div className="text-[11px] text-[#6B655D] truncate max-w-[260px]">
+                                      {ev.safeMessage}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.model || "—"}
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.creditTxStatus}
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.durationMs}ms
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="font-body text-[13px] text-[#5D584F]">
+                      Click &ldquo;Load Live Diagnostics&rdquo; to inspect Gemini provider readiness, active model resolution, and sanitized recent failure events.
+                    </p>
+                  )}
+                </section>
+              )}
             </div>
           )}
 
@@ -1198,7 +1370,7 @@ export function UserDashboardShell({
                     No PDF reports available yet
                   </p>
                   <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
-                    Complete an Advanced AI Skin or Hair Analysis to generate an official Skinbeauty4u PDF consultancy report with verification ID.
+                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">Skinbeauty4u</em> PDF consultancy report with verification ID.
                   </p>
                   <button
                     type="button"

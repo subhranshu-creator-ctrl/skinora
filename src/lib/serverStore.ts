@@ -80,6 +80,7 @@ export interface StoredAnalysis {
   imageMimeType?: string | null;
   imageDataBase64?: string | null;
   imageRetained?: boolean;
+  idempotencyKey?: string | null;
   createdAt: string;
 }
 
@@ -608,8 +609,28 @@ export async function loadOwnedAnalysisImageBytes(
   return null;
 }
 
+export async function findAnalysisByIdempotencyKey(
+  userId: string,
+  idempotencyKey: string
+): Promise<{ user: PublicUser; analysis: StoredAnalysis } | null> {
+  const normalizedKey = idempotencyKey.trim();
+  if (!normalizedKey) return null;
+  const store = await readStore();
+  const user = store.users.find((u) => u.id === userId);
+  if (!user) return null;
+  const existing = store.analyses.find(
+    (a) => a.userId === userId && a.idempotencyKey === normalizedKey
+  );
+  if (!existing) return null;
+  return {
+    user: toPublicUser(user),
+    analysis: sanitizeAnalysisForClient(existing),
+  };
+}
+
 export async function consumeCreditAndRecordAnalysis(input: {
   analysisId?: string;
+  idempotencyKey?: string | null;
   userId: string;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
@@ -627,7 +648,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
   imageDataBase64?: string | null;
   imageRetained?: boolean;
 }): Promise<
-  | { ok: true; user: PublicUser; analysis: StoredAnalysis }
+  | { ok: true; idempotentReplay?: boolean; user: PublicUser; analysis: StoredAnalysis }
   | { ok: false; code: "USER_NOT_FOUND" | "QUOTA_EXHAUSTED"; user: PublicUser | null }
 > {
   return withStoreLock(async () => {
@@ -635,6 +656,24 @@ export async function consumeCreditAndRecordAnalysis(input: {
     const user = store.users.find((u) => u.id === input.userId);
     if (!user) {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
+    }
+
+    const cleanIdem =
+      typeof input.idempotencyKey === "string" && input.idempotencyKey.trim()
+        ? input.idempotencyKey.trim().slice(0, 128)
+        : null;
+    if (cleanIdem) {
+      const existing = store.analyses.find(
+        (a) => a.userId === user.id && a.idempotencyKey === cleanIdem
+      );
+      if (existing) {
+        return {
+          ok: true,
+          idempotentReplay: true,
+          user: toPublicUser(user),
+          analysis: sanitizeAnalysisForClient(existing),
+        };
+      }
     }
 
     const upgraded = applyFreeAllowanceUpgrade(user);
@@ -678,6 +717,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
       imageMimeType: input.imageMimeType ?? null,
       imageDataBase64: input.imageDataBase64 ?? null,
       imageRetained: input.imageRetained ?? true,
+      idempotencyKey: cleanIdem,
       createdAt: new Date().toISOString(),
     };
 
@@ -686,6 +726,7 @@ export async function consumeCreditAndRecordAnalysis(input: {
 
     return {
       ok: true,
+      idempotentReplay: false,
       user: toPublicUser(user),
       analysis: sanitizeAnalysisForClient(analysis),
     };

@@ -107,7 +107,7 @@ function buildSystemInstruction(
   ).join(", ");
 
   return [
-    "You are ARIA, the personal AI beauty companion for SKINBEAUTY (AURASÉRA).",
+    "You are ARIA, the personal AI beauty companion for SKINBEAUTY4U (YOUR SKIN, YOUR HAIR, OUR SCIENCE).",
     "Tone & Style: Warm, calm, refined, concise, editorial luxury beauty advisor. Keep replies helpful and uncluttered (typically 2–4 concise sentences or brief bullet points).",
     "",
     "CORE CAPABILITIES:",

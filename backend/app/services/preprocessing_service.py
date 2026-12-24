@@ -39,15 +39,56 @@ _LANDMARK_ZONES: dict[str, list[int]] = {
 }
 
 
-def decode_and_normalize_image(raw_bytes: bytes) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Decodes raw bytes via OpenCV and builds RGB, grayscale, and CIELAB representations."""
-    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
-    bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if bgr is None or bgr.size == 0:
+def decode_and_normalize_image(
+    raw_bytes: bytes, *, max_edge: int = 1600
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Safely decodes JPG/PNG/WebP bytes via Pillow + OpenCV:
+    - guards against decompression bombs & truncated/corrupted image streams
+    - applies EXIF orientation transposition so mobile portrait captures stay upright
+    - composites transparent RGBA/LA/P channels onto warm ivory RGB background
+    - downsamples oversized uploads cleanly while keeping sharp facial details
+    """
+    import io
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as opened:
+            opened.load()
+            oriented = ImageOps.exif_transpose(opened)
+
+            # Composite alpha transparency onto clean warm ivory (#FAF8F2) canvas
+            if oriented.mode in ("RGBA", "LA") or (
+                oriented.mode == "P" and "transparency" in oriented.info
+            ):
+                rgba = oriented.convert("RGBA")
+                background = Image.new("RGB", rgba.size, (250, 248, 242))
+                background.paste(rgba, mask=rgba.getchannel("A"))
+                rgb_img = background
+            else:
+                rgb_img = oriented.convert("RGB")
+
+            w, h = rgb_img.size
+            if w <= 0 or h <= 0:
+                raise ValueError("Decoded image has invalid dimensions.")
+            if max(w, h) > max_edge:
+                scale = float(max_edge) / float(max(w, h))
+                new_size = (max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                rgb_img = rgb_img.resize(new_size, Image.Resampling.LANCZOS)
+
+            rgb = np.array(rgb_img, dtype=np.uint8)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
         raise ValueError(
-            "Unable to decode image bytes. Please upload a valid JPG, PNG, or WebP file."
+            "Unable to decode image file safely. Please upload a valid, non-corrupted JPG, PNG, or WebP photograph."
+        ) from exc
+
+    if rgb is None or rgb.size == 0 or rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError(
+            "Unable to normalize image channels. Please upload a valid JPG, PNG, or WebP photograph."
         )
-    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     return bgr, rgb, gray, lab

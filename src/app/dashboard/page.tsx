@@ -9,9 +9,9 @@ import { sanitizeDashboardSection } from "@/lib/dashboardSections";
 import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
-  title: "Member Dashboard — SKINBEAUTY",
+  title: "Member Dashboard — Skinbeauty4u",
   description:
-    "Your personal SKINBEAUTY studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
+    "Your personal Skinbeauty4u studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
 };
 
 async function DashboardGate({
@@ -52,7 +52,7 @@ export default function UserDashboardPage({
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF8F2] flex items-center justify-center font-body text-[15px] text-[#5D584F]">
-          Loading your SKINBEAUTY dashboard...
+          Loading your Skinbeauty4u dashboard...
         </div>
       }
     >

@@ -354,7 +354,7 @@ export function ResetPasswordClient() {
     <AuthCardShell
       eyebrow="Password Reset"
       heading="Create a New Password."
-      description="Choose a strong new password for your SKINBEAUTY account."
+      description="Choose a strong new password for your Skinbeauty4u account."
       footer={
         <>
           <span className="font-body text-body-md text-on-surface-variant">

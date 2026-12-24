@@ -120,7 +120,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               {dialog.type === "contact" && "Help & Support"}
               {dialog.type === "privacy" && "Trust & Data Stewardship"}
               {dialog.type === "terms" && "Informational Guidance"}
-              {dialog.type === "journal" && "skinbeauty Journal & Channels"}
+              {dialog.type === "journal" && "Skinbeauty4u Journal & Channels"}
             </span>
             <h3
               id="alba-modal-title"
@@ -128,7 +128,11 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
             >
               {dialog.type === "plan" && "Subscription launching soon"}
               {dialog.type === "journey" && "Begin Your AI Care Journey"}
-              {dialog.type === "contact" && "Contact skinbeauty"}
+              {dialog.type === "contact" && (
+                <>
+                  Contact <em className="italic font-medium">Skinbeauty4u</em>
+                </>
+              )}
               {dialog.type === "privacy" && "Privacy Policy"}
               {dialog.type === "terms" && "Terms of Informational Use"}
               {dialog.type === "journal" && "Instagram · Knowledge Journal"}
@@ -297,11 +301,11 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
           <div className="pt-6 flex flex-col gap-5">
             <p className="font-body text-body-md text-on-surface-variant text-pretty">
               {dialog.type === "privacy" &&
-                "skinbeauty is built on privacy-first care principles. Uploaded skin and hair images are analysed securely server-side and are not stored without your explicit consent."}
+                "Skinbeauty4u is built on privacy-first care principles. Uploaded skin and hair images are analysed securely server-side and are not stored without your explicit consent."}
               {dialog.type === "terms" &&
-                "skinbeauty provides informational skin and hair care guidance designed to support everyday routines. Insights are educational and do not replace professional medical diagnosis."}
+                "Skinbeauty4u provides informational skin and hair care guidance designed to support everyday routines. Insights are educational and do not replace professional medical diagnosis."}
               {dialog.type === "journal" &&
-                "skinbeauty curates skin barrier science, scalp observations, and mindful routine intelligence across our platform."}
+                "Skinbeauty4u curates skin barrier science, scalp observations, and mindful routine intelligence across our platform."}
             </p>
             <div className="pt-3 border-t border-outline-variant/60 flex items-center justify-between gap-4">
               {dialog.type === "journal" ? (
@@ -315,7 +319,10 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
                 </a>
               ) : (
                 <span className="font-label text-mono-xs uppercase text-on-surface-variant">
-                  skinbeauty · 2026
+                  <em className="font-display italic normal-case text-[13px] tracking-[0.02em] text-on-surface">
+                    Skinbeauty4u
+                  </em>{" "}
+                  · 2026
                 </span>
               )}
               <button

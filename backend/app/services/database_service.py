@@ -303,6 +303,7 @@ def deduct_user_credit_if_needed(
     *,
     tier: str,
     is_founder: bool,
+    commit: bool = True,
 ) -> dict[str, Any]:
     """
     Deducts 1 tier credit for normal accounts after successful analysis.
@@ -324,8 +325,11 @@ def deduct_user_credit_if_needed(
         user.advanced_credits = max(0, int(user.advanced_credits) - 1)
     else:
         user.basic_credits = max(0, int(user.basic_credits) - 1)
-    db.commit()
-    db.refresh(user)
+    if commit:
+        db.commit()
+        db.refresh(user)
+    else:
+        db.flush()
     return {
         "founder_access": False,
         "ceo_access": False,
@@ -679,6 +683,7 @@ def save_skin_analysis_record(
     summary: str,
     routine: RoutinePlan,
     phase1_report: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> tuple[SkinAnalysisRecord, RecommendationRecord, AnalysisHistoryRecord]:
     stored_modules: dict[str, Any] = {"modules": module_outputs}
     if phase1_report is not None:
@@ -724,25 +729,30 @@ def save_skin_analysis_record(
         summary=summary,
     )
     db.add(hist_row)
-    db.commit()
-    db.refresh(skin_rec)
+    db.flush()
 
     if isinstance(skin_rec.module_outputs, dict) and isinstance(
         skin_rec.module_outputs.get("phase1_report"), dict
     ):
-        ceo_meta = build_ceo_verification_metadata(
-            skin_rec.id, skin_rec.created_at.isoformat()
+        created_iso = (
+            skin_rec.created_at.isoformat()
+            if skin_rec.created_at is not None
+            else datetime.now(timezone.utc).isoformat()
         )
+        ceo_meta = build_ceo_verification_metadata(skin_rec.id, created_iso)
         updated_modules = dict(skin_rec.module_outputs)
         updated_phase1 = dict(updated_modules["phase1_report"])
         updated_phase1["ceo_verification"] = ceo_meta
         updated_modules["phase1_report"] = updated_phase1
         skin_rec.module_outputs = updated_modules
+
+    if commit:
         db.commit()
         db.refresh(skin_rec)
-
-    db.refresh(rec_row)
-    db.refresh(hist_row)
+        db.refresh(rec_row)
+        db.refresh(hist_row)
+    else:
+        db.flush()
     return skin_rec, rec_row, hist_row
 
 
@@ -761,6 +771,7 @@ def save_hair_analysis_record(
     summary: str,
     routine: RoutinePlan,
     hair_report: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> tuple[HairAnalysisRecord, RecommendationRecord, AnalysisHistoryRecord]:
     stored_modules: dict[str, Any] = {"modules": module_outputs}
     if hair_report is not None:
@@ -806,10 +817,13 @@ def save_hair_analysis_record(
         summary=summary,
     )
     db.add(hist_row)
-    db.commit()
-    db.refresh(hair_rec)
-    db.refresh(rec_row)
-    db.refresh(hist_row)
+    if commit:
+        db.commit()
+        db.refresh(hair_rec)
+        db.refresh(rec_row)
+        db.refresh(hist_row)
+    else:
+        db.flush()
     return hair_rec, rec_row, hist_row
 
 

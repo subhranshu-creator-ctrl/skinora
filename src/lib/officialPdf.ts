@@ -312,7 +312,7 @@ interface TextOp {
   x: number;
   y: number;
   size: number;
-  font: "F1" | "F2";
+  font: "F1" | "F2" | "F3";
   color: string;
   text: string;
 }
@@ -335,15 +335,15 @@ function buildMultiPagePdf(
   images: EmbeddedPdfImage[]
 ): Buffer {
   // Objects:
-  // 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold,
-  // 5..4+images.length: Image XObjects
+  // 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, 5: F3 Times-BoldItalic,
+  // 6..5+images.length: Image XObjects
   // Remaining: Page + Content pairs
   const objects: Buffer[] = [];
   objects.push(Buffer.from("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", "latin1"));
 
   const xObjectDictEntries: string[] = [];
   const imageObjBuffers: Buffer[] = [];
-  let nextObjNum = 5;
+  let nextObjNum = 6;
 
   for (const img of images) {
     const objId = nextObjNum++;
@@ -369,7 +369,7 @@ function buildMultiPagePdf(
 
     pageAndContentBuffers.push(
       Buffer.from(
-        `${pageNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_W.toFixed(2)} ${PDF_PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xObjResource} >> /Contents ${contentNum} 0 R >>\nendobj\n`,
+        `${pageNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_W.toFixed(2)} ${PDF_PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> ${xObjResource} >> /Contents ${contentNum} 0 R >>\nendobj\n`,
         "latin1"
       )
     );
@@ -393,6 +393,9 @@ function buildMultiPagePdf(
   );
   objects.push(
     Buffer.from("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n", "latin1")
+  );
+  objects.push(
+    Buffer.from("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic >>\nendobj\n", "latin1")
   );
   objects.push(...imageObjBuffers, ...pageAndContentBuffers);
 
@@ -526,8 +529,9 @@ function buildStandardHeaderFooter(params: {
     shapes.push(
       drawAspectFitImageCmd(params.logoImg, { x: 36, y: 790, w: 68, h: 46 })
     );
+    ops.push({ x: 112, y: 807, size: 14.5, font: "F3", color: "1 1 1 rg", text: "Skinbeauty4u" });
   } else {
-    ops.push({ x: 36, y: 808, size: 12, font: "F2", color: "1 1 1 rg", text: "SKINBEAUTY4U" });
+    ops.push({ x: 36, y: 807, size: 15, font: "F3", color: "1 1 1 rg", text: "Skinbeauty4u" });
   }
 
   ops.push(
@@ -890,9 +894,9 @@ export function generateOfficialStoredAnalysisPdf(
       x: 36,
       y: 696,
       size: 9.2,
-      font: "F1",
+      font: "F3",
       color: GOLD_TEXT,
-      text: "AI-Generated & Digitally Verified Skin Consultancy Report (Single Photograph)",
+      text: "Skinbeauty4u  -  YOUR SKIN, YOUR HAIR, OUR SCIENCE  |  Digitally Verified",
     },
     { x: 48, y: 662, size: 9.2, font: "F2", color: EMERALD_TEXT, text: "CUSTOMER & REPORT INFORMATION" },
     { x: 48, y: 632, size: 9.8, font: "F2", color: INK_TEXT, text: `Customer Name: ${userName}` },
@@ -1045,8 +1049,8 @@ export function generateOfficialStoredAnalysisPdf(
     { x: 52, y: boxTop - 124, size: 8.8, font: "F2", color: GOLD_TEXT, text: "Authorized By:" },
     { x: 52, y: boxTop - 142, size: 14.5, font: "F2", color: EMERALD_TEXT, text: "Subhranshu Sekhar" },
     { x: 52, y: boxTop - 158, size: 9.5, font: "F1", color: INK_TEXT, text: "Chief Executive Officer" },
-    { x: 52, y: boxTop - 172, size: 9.5, font: "F2", color: GOLD_TEXT, text: "Skinbeauty4u" },
-    { x: 378, y: boxTop - 110, size: 7.5, font: "F2", color: EMERALD_TEXT, text: sigExists ? "AUTHORIZED SIGNATURE ON FILE" : "SKINBEAUTY4U DIGITAL SEAL" },
+    { x: 52, y: boxTop - 172, size: 10.8, font: "F3", color: GOLD_TEXT, text: "Skinbeauty4u" },
+    { x: 382, y: boxTop - 108, size: 10.5, font: "F3", color: EMERALD_TEXT, text: sigExists ? "Authorized Signature" : "Skinbeauty4u" },
     { x: 376, y: boxTop - 126, size: 8.8, font: "F2", color: INK_TEXT, text: sigExists ? "Verified Asset" : "DIGITALLY VERIFIED" },
     { x: 392, y: boxTop - 142, size: 7.2, font: "F1", color: MUTED_TEXT, text: `${verificationCode.slice(0, 14)}...` },
     { x: 52, y: boxTop - 208, size: 8.8, font: "F1", color: INK_TEXT, text: `Unique Report ID: ${analysis.id}` },

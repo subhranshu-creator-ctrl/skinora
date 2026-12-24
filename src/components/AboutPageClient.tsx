@@ -17,8 +17,11 @@ export function AboutPageClient() {
         <article className="w-full max-w-[820px] mx-auto px-6 sm:px-10 py-14 sm:py-20 lg:py-24 flex flex-col gap-12">
           <header className="flex flex-col gap-4 pb-8 border-b border-outline-variant/60">
             <h1 className="font-display text-[38px] sm:text-[46px] lg:text-[52px] leading-[1.08] tracking-[-0.01em] text-on-surface">
-              About Skinbeauty4u
+              About <em className="italic font-medium">Skinbeauty4u</em>
             </h1>
+            <p className="font-tagline uppercase text-[11px] tracking-[0.2em] text-[#7A6448]">
+              YOUR SKIN, YOUR HAIR, OUR SCIENCE
+            </p>
           </header>
 
           <section
@@ -29,19 +32,30 @@ export function AboutPageClient() {
               id="about-ceo-heading"
               className="font-display text-[26px] sm:text-[32px] leading-[1.18] tracking-[-0.01em] text-on-surface"
             >
-              Meet Our CEO
+              Leadership
             </h2>
+
+            <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
+              CEO – Subhranshu Sekhar Panda
+            </p>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
               <strong className="font-semibold text-on-surface">
-                Subhranshu Sekhar, the Chief Executive Officer (CEO) of
-                Skinbeauty4u.
+                Subhranshu Sekhar Panda, Chief Executive Officer (CEO) of{" "}
+                <em className="font-display italic font-medium text-[1.08em]">
+                  Skinbeauty4u
+                </em>
+                .
               </strong>
             </p>
 
             <p>
-              We started Skinbeauty4u with a simple vision: to make personalised
+              We started{" "}
+              <em className="font-display italic text-[1.08em] text-on-surface">
+                Skinbeauty4u
+              </em>{" "}
+              with a simple vision: to make personalised
               skincare guidance more accessible, convenient, and understandable
               for everyone.
             </p>
@@ -54,7 +68,11 @@ export function AboutPageClient() {
             </p>
 
             <p>
-              We created Skinbeauty4u to bring technology and skincare together.
+              We created{" "}
+              <em className="font-display italic text-[1.08em] text-on-surface">
+                Skinbeauty4u
+              </em>{" "}
+              to bring technology and skincare together.
               Through our platform, users can explore AI-assisted skin analysis,
               understand visible skin concerns, receive personalised skincare
               guidance, and track their skin journey over time — all from the
@@ -69,7 +87,10 @@ export function AboutPageClient() {
 
             <p className="text-on-surface border-l-2 border-[#C5A477] pl-5 sm:pl-6 py-1.5">
               <strong className="font-semibold text-on-surface">
-                Skinbeauty4u is more than a skincare platform; it is our journey
+                <em className="font-display italic font-medium text-[1.08em]">
+                  Skinbeauty4u
+                </em>{" "}
+                is more than a skincare platform; it is our journey
                 towards making smarter, more accessible skincare a reality for
                 everyone.
               </strong>
@@ -135,7 +156,11 @@ export function AboutPageClient() {
 
             <p className="pt-4 text-on-surface">
               <strong className="font-semibold text-on-surface">
-                Back to Skinbeauty4u:
+                Back to{" "}
+                <em className="font-display italic font-medium text-[1.06em]">
+                  Skinbeauty4u
+                </em>
+                :
               </strong>{" "}
               <a
                 href="https://skinbeauty4u.in"
