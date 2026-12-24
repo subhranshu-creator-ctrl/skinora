@@ -220,7 +220,7 @@ test("Sliding footer reviews carousel renders below Consultancy Form without fak
   for (const token of [
     "Loved by Our Customers",
     "Your experience inspires us to make skincare more personal.",
-    "Customer stories are on their way",
+    "Be the first to share your",
     "skinbeauty:reviews-updated",
     "getPrefersReducedMotion",
     "Previous customer reviews",
@@ -231,6 +231,8 @@ test("Sliding footer reviews carousel renders below Consultancy Form without fak
   ]) {
     assert.equal(carouselSrc.includes(token), true, `Missing carousel token: ${token}`);
   }
+  assert.equal(carouselSrc.includes("Visit Customer Reviews"), false);
+  assert.equal(carouselSrc.includes("Customer stories are on their way"), false);
 
   const serviceSrc = fs.readFileSync(
     path.join(projectRoot, "src/lib/reviews/service.ts"),

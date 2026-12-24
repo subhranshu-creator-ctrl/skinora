@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { PublicReviewItem, PublicReviewsPayload } from "@/lib/reviews/service";
 import { getPrefersReducedMotion } from "@/lib/scrollMotion";
@@ -74,6 +73,7 @@ export function CustomerReviewsCarousel() {
   const [reviews, setReviews] = useState<PublicReviewItem[]>([]);
   const [averageRating, setAverageRating] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
 
   const [cardsPerView, setCardsPerView] = useState(1);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -90,14 +90,18 @@ export function CustomerReviewsCarousel() {
         credentials: "same-origin",
       })
         .then(async (res) => {
-          if (!res.ok || !active) return;
+          if (!res.ok) {
+            if (active) setFetchError(true);
+            return;
+          }
           const data = (await res.json()) as PublicReviewsPayload;
           if (!active) return;
+          setFetchError(false);
           setReviews(Array.isArray(data.reviews) ? data.reviews : []);
           setAverageRating(data.averageRating ?? null);
         })
         .catch(() => {
-          // Fail gracefully without inventing fake reviews
+          if (active) setFetchError(true);
         })
         .finally(() => {
           if (active) setLoaded(true);
@@ -253,6 +257,12 @@ export function CustomerReviewsCarousel() {
               />
             ))}
           </div>
+        ) : fetchError ? (
+          <div className="rounded-2xl border border-[#DFD7C5] bg-[#FFFFFF] px-6 py-8 text-center flex flex-col items-center gap-2">
+            <p className="font-body text-[14px] text-[#5D584F]">
+              Unable to load customer reviews right now. Please refresh shortly.
+            </p>
+          </div>
         ) : reviews.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#C5A477]/70 bg-[#FFFFFF] px-6 py-8 text-center flex flex-col items-center gap-2.5">
             <span className="inline-flex items-center gap-1 text-[#B69A69]">
@@ -261,17 +271,8 @@ export function CustomerReviewsCarousel() {
               ))}
             </span>
             <p className="font-display text-[21px] text-[#27211C]">
-              Customer stories are on their way
-            </p>
-            <p className="font-body text-[14px] text-[#5D584F] max-w-[460px]">
-              Genuine reviews shared by Skinbeauty4u members after completing a skin analysis appear here automatically.{" "}
-              <Link
-                href="/reviews"
-                className="text-[#7A6448] underline underline-offset-4 hover:text-[#27211C]"
-              >
-                Visit Customer Reviews
-              </Link>
-              .
+              Be the first to share your{" "}
+              <em className="italic">Skinbeauty4u</em> experience.
             </p>
           </div>
         ) : (

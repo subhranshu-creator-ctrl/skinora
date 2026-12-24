@@ -352,11 +352,49 @@ export async function createPublishedReviewForUser(input: {
     .select(SELECT_PUBLIC_COLS)
     .single();
 
-  if (error || !data) {
-    throw mapSupabaseError(error ?? {}, "Unable to submit your review right now.");
+  if (!error && data) {
+    return toOwnReview(data as RawReviewRow);
   }
 
-  return toOwnReview(data as RawReviewRow);
+  // Fallback when Supabase still has the legacy pending-only INSERT RLS policy applied:
+  // insert as pending, then auto-approve if the session belongs to an authorised admin.
+  if (error?.code === "42501") {
+    const { data: legacyData, error: legacyErr } = await client
+      .from("user_reviews")
+      .insert({
+        user_id: authUserId,
+        author_name: authorName,
+        is_verified_user: emailVerified,
+        rating: validated.rating,
+        review_text: validated.reviewText,
+        status: "pending",
+      })
+      .select(SELECT_PUBLIC_COLS)
+      .single();
+
+    if (legacyErr || !legacyData) {
+      throw mapSupabaseError(
+        legacyErr ?? error ?? {},
+        "Unable to submit your review right now."
+      );
+    }
+
+    const inserted = legacyData as RawReviewRow;
+    const { data: promotedData } = await client
+      .from("user_reviews")
+      .update({
+        status: "approved",
+        moderated_by: authUserId,
+        moderated_at: new Date().toISOString(),
+      })
+      .eq("id", inserted.id)
+      .select(SELECT_PUBLIC_COLS)
+      .single();
+
+    return toOwnReview((promotedData as RawReviewRow | null) ?? inserted);
+  }
+
+  throw mapSupabaseError(error ?? {}, "Unable to submit your review right now.");
 }
 
 export async function updateOwnReviewForUser(

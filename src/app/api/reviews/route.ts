@@ -75,7 +75,9 @@ export async function POST(request: Request) {
       {
         review,
         message:
-          "Thank you for sharing your experience! Your review is now live.",
+          review.status === "approved"
+            ? "Thank you for sharing your experience! Your review is now live."
+            : "Thank you for sharing your experience! Your review has been saved.",
       },
       { status: 201 }
     );
