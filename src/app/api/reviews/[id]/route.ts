@@ -39,8 +39,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         review,
-        message:
-          "Your updated review has been saved and resubmitted for approval.",
+        message: "Your updated review has been published.",
       },
       { status: 200 }
     );

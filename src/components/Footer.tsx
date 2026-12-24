@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CustomerReviewsCarousel } from "@/components/CustomerReviewsCarousel";
 import { AlbaLogoMark, InstagramIcon } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
@@ -9,11 +10,16 @@ const FEEDBACK_FORM_URL = "https://forms.gle/N1cLABqRguDVvVKe8";
 
 interface FooterProps {
   onOpenDialog: (dialog: AlbaDialogState) => void;
+  showReviewsCarousel?: boolean;
 }
 
-export function Footer({ onOpenDialog }: FooterProps) {
+export function Footer({
+  onOpenDialog,
+  showReviewsCarousel = true,
+}: FooterProps) {
   return (
     <footer className="w-full bg-dark-surface text-on-dark-surface border-t border-on-dark-surface/15">
+      {showReviewsCarousel && <CustomerReviewsCarousel />}
       <div className="w-full max-w-[1440px] mx-auto px-6 md:px-10 lg:px-16 pt-16 pb-12 flex flex-col gap-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* LEFT: Brand Logo & Support Email */}

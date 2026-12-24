@@ -331,7 +331,7 @@ export async function fetchPublicReviewsPayload(
   };
 }
 
-export async function createPendingReviewForUser(input: {
+export async function createPublishedReviewForUser(input: {
   rating: unknown;
   reviewText: unknown;
 }): Promise<OwnReviewItem> {
@@ -347,7 +347,7 @@ export async function createPendingReviewForUser(input: {
       is_verified_user: emailVerified,
       rating: validated.rating,
       review_text: validated.reviewText,
-      status: "pending",
+      status: "approved",
     })
     .select(SELECT_PUBLIC_COLS)
     .single();
@@ -374,7 +374,7 @@ export async function updateOwnReviewForUser(
     .update({
       rating: validated.rating,
       review_text: validated.reviewText,
-      status: "pending",
+      status: "approved",
     })
     .eq("id", reviewId)
     .eq("user_id", authUserId)

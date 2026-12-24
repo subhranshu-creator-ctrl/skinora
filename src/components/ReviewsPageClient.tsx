@@ -198,12 +198,15 @@ export function ReviewsPageClient({
 
       setFormSuccess(
         data.message ||
-          "Thank you! Your review has been submitted and awaits admin approval."
+          "Thank you! Your review is now published."
       );
       setReviewTextInput("");
       setEditingId(null);
       setComposerOpen(false);
       await refreshReviews();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
+      }
     } catch {
       setFormError("Network error while saving your review. Please try again.");
     } finally {
@@ -235,6 +238,9 @@ export function ReviewsPageClient({
       }
       setFormSuccess(data.message || "Your review was removed.");
       await refreshReviews();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
+      }
     } catch {
       setFormError("Network error while removing your review.");
     } finally {
@@ -356,7 +362,7 @@ export function ReviewsPageClient({
                   </h2>
                 </div>
                 <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#6B655D]">
-                  All submissions are reviewed prior to publishing
+                  Published directly to Customer Reviews
                 </span>
               </div>
 
@@ -460,7 +466,7 @@ export function ReviewsPageClient({
                   Your Submitted Reviews
                 </h2>
                 <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-                  Only approved reviews appear publicly
+                  Manage or update your feedback
                 </span>
               </div>
 
@@ -542,11 +548,11 @@ export function ReviewsPageClient({
                   Be the First to Share Your Experience
                 </h3>
                 <p className="font-body text-[14.5px] text-[#5D584F] max-w-[460px]">
-                  No published reviews yet. Approved feedback from{" "}
+                  No reviews yet. Be the first{" "}
                   <em className="font-display italic text-[1.06em]">
                     Skinbeauty4u
                   </em>{" "}
-                  members appears here once reviewed by our team.
+                  member to share your experience.
                 </p>
               </div>
             ) : (
@@ -590,7 +596,7 @@ export function ReviewsPageClient({
         </div>
       </main>
 
-      <Footer onOpenDialog={setDialog} />
+      <Footer onOpenDialog={setDialog} showReviewsCarousel={false} />
       <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );

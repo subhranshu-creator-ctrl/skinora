@@ -9,7 +9,7 @@ import {
   REVIEW_INVITATION_COOKIE,
 } from "@/lib/reviews/invitations";
 import {
-  createPendingReviewForUser,
+  createPublishedReviewForUser,
   fetchPublicReviewsPayload,
   ReviewServiceError,
 } from "@/lib/reviews/service";
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const review = await createPendingReviewForUser({
+    const review = await createPublishedReviewForUser({
       rating: bodyResult.data.rating,
       reviewText: bodyResult.data.reviewText,
     });
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       {
         review,
         message:
-          "Thank you for sharing your experience! Your review has been submitted for approval.",
+          "Thank you for sharing your experience! Your review is now live.",
       },
       { status: 201 }
     );

@@ -176,3 +176,65 @@ test("Dashboard review invitation lifecycle is idempotent, respects Maybe Later 
   // Clean unused import warning prevention check
   await fsp.access(tmpInvDir);
 });
+
+test("Instant-publish SQL migration sets approved default and RLS policies", () => {
+  const instantSql = fs.readFileSync(
+    path.join(projectRoot, "supabase/migrations/20261224_reviews_instant_publish.sql"),
+    "utf8"
+  );
+  for (const token of [
+    "ALTER COLUMN status SET DEFAULT 'approved'",
+    "NEW.status := 'approved'",
+    'CREATE POLICY "Authenticated users insert approved reviews"',
+    "AND status = 'approved'",
+  ]) {
+    assert.equal(
+      instantSql.includes(token),
+      true,
+      `Missing instant-publish SQL clause: ${token}`
+    );
+  }
+});
+
+test("Sliding footer reviews carousel renders below Consultancy Form without fake data", () => {
+  const homeSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/HomepageShell.tsx"),
+    "utf8"
+  );
+  const consultIdx = homeSrc.indexOf("<ConsultSection");
+  const footerIdx = homeSrc.indexOf("<Footer");
+  assert.equal(consultIdx > 0, true);
+  assert.equal(footerIdx > consultIdx, true);
+
+  const footerSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/Footer.tsx"),
+    "utf8"
+  );
+  assert.equal(footerSrc.includes("CustomerReviewsCarousel"), true);
+  assert.equal(footerSrc.includes("showReviewsCarousel = true"), true);
+
+  const carouselSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/CustomerReviewsCarousel.tsx"),
+    "utf8"
+  );
+  for (const token of [
+    "Loved by Our Customers",
+    "Your experience inspires us to make skincare more personal.",
+    "Customer stories are on their way",
+    "skinbeauty:reviews-updated",
+    "getPrefersReducedMotion",
+    "Previous customer reviews",
+    "Next customer reviews",
+    "onTouchStart",
+    "onTouchEnd",
+    "/api/reviews",
+  ]) {
+    assert.equal(carouselSrc.includes(token), true, `Missing carousel token: ${token}`);
+  }
+
+  const serviceSrc = fs.readFileSync(
+    path.join(projectRoot, "src/lib/reviews/service.ts"),
+    "utf8"
+  );
+  assert.equal(serviceSrc.includes("createPublishedReviewForUser"), true);
+});

@@ -252,7 +252,7 @@ export function UserDashboardShell({
   >(null);
   const [adminReviewFilter, setAdminReviewFilter] = useState<
     "all" | "pending" | "approved" | "rejected"
-  >("pending");
+  >("all");
   const [adminReviewsLoading, setAdminReviewsLoading] = useState(false);
   const [adminReviewsNotice, setAdminReviewsNotice] = useState("");
   const [adminReviewsError, setAdminReviewsError] = useState("");
@@ -2770,8 +2770,13 @@ export function UserDashboardShell({
                     });
                     setReviewFormNotice(
                       data.message ||
-                        "Thank you! Your review has been submitted for approval."
+                        "Thank you! Your review is now live on Customer Reviews."
                     );
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(
+                        new CustomEvent("skinbeauty:reviews-updated")
+                      );
+                    }
                     setReviewModalOpen(false);
                   })
                   .catch((err) =>
@@ -2851,7 +2856,7 @@ export function UserDashboardShell({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="font-body text-[12px] text-[#6B655D]">
-                  Reviews publish only after admin approval.
+                  Your review is published to Customer Reviews immediately.
                 </span>
                 <div className="flex items-center gap-2">
                   <button
