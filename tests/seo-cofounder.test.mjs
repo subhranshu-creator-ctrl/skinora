@@ -26,11 +26,11 @@ const sitemapMod = await import("../src/app/sitemap.ts");
 
 test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CEO designation and second co-founder privacy", () => {
   const cofounder = seoMod.getPrimaryPublicCofounder();
-  assert.equal(cofounder.name, "Subhranshu Sekhar");
+  assert.equal(cofounder.name, "Subhranshu Sekhar Panda");
   assert.equal(cofounder.designation, "Co-Founder & CEO");
   assert.equal(
     cofounder.organizationDesignation,
-    "Co-Founder & CEO of Skinbeauty4u"
+    "Co-Founder and CEO of Skinbeauty4u"
   );
   assert.equal(cofounder.slug, "/cofounder");
   assert.equal(
@@ -64,7 +64,8 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.ok(profilePage);
   assert.ok(breadcrumb);
   assert.ok(Array.isArray(person.knowsAbout) && person.knowsAbout.length > 0);
-  assert.equal(person.name, "Subhranshu Sekhar");
+  assert.equal(person.name, "Subhranshu Sekhar Panda");
+  assert.equal(person.alternateName, "Subhranshu Sekhar");
   assert.equal(person.jobTitle, "Co-Founder & CEO");
   assert.equal(person.url, "https://skinora-sand.vercel.app/cofounder");
   assert.equal(
@@ -109,12 +110,21 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.ok(robotsCfg.rules[0].disallow.includes("/api/"));
   assert.ok(robotsCfg.rules[0].allow.includes("/cofounder"));
 
-  // Verify homepage links directly to /cofounder and public routes preserve privacy
+  // Verify homepage does NOT display the removed Consultancy leadership links,
+  // while About Us links directly via Leadership Profile to /cofounder
   const homeShellContent = fs.readFileSync(
     path.join(projectRoot, "src/components/HomepageShell.tsx"),
     "utf8"
   );
-  assert.ok(homeShellContent.includes('href="/cofounder"'));
+  assert.equal(homeShellContent.includes("Led by Subhranshu Sekhar"), false);
+  assert.equal(homeShellContent.includes('href="/cofounder"'), false);
+
+  const aboutClientContent = fs.readFileSync(
+    path.join(projectRoot, "src/components/AboutPageClient.tsx"),
+    "utf8"
+  );
+  assert.ok(aboutClientContent.includes('href="/cofounder"'));
+  assert.ok(aboutClientContent.includes("Leadership Profile"));
 
   const cofounderClientContent = fs.readFileSync(
     path.join(projectRoot, "src/components/CofounderProfileClient.tsx"),

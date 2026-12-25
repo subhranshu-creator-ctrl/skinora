@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
@@ -56,11 +57,20 @@ export function AboutPageClient() {
                   Co-Founder and CEO
                 </p>
                 <p className="font-body text-[14px] text-on-surface-variant leading-relaxed">
-                  Subhranshu Sekhar Panda — Co-Founder and CEO of{" "}
+                  Co-Founder and CEO of{" "}
                   <em className="font-display italic text-[1.06em] text-on-surface">
                     Skinbeauty4u
                   </em>
                 </p>
+                <div className="pt-2">
+                  <Link
+                    href="/cofounder"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#27211C] text-[#FAF8F2] px-5 py-2 font-body text-[13px] font-medium hover:bg-[#3A352E] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C]"
+                  >
+                    <span>Leadership Profile</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
               </div>
             </div>
 

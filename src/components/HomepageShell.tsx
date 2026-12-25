@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { AlbaDialogState } from "@/data/alba";
 import type { WebsiteSettingsConfig } from "@/lib/serverStore";
@@ -71,36 +70,6 @@ export function HomepageShell() {
         <PricingSection onOpenDialog={setDialog} />
         <ProductsSection />
         <ConsultSection />
-        <aside
-          aria-label="Skinbeauty4u Leadership"
-          className="w-full border-t border-[#C5A477]/25 bg-[#FAF8F2] py-5 px-6 md:px-10 lg:px-16"
-        >
-          <div className="w-full max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3 text-[13px] font-body text-[#5D584F]">
-            <p>
-              Led by{" "}
-              <Link
-                href="/cofounder"
-                className="font-medium text-[#27211C] underline underline-offset-4 decoration-[#C5A477] hover:text-[#7A6448] transition-colors"
-              >
-                Subhranshu Sekhar – Co-Founder &amp; CEO of Skinbeauty4u
-              </Link>
-            </p>
-            <div className="flex items-center gap-5">
-              <Link
-                href="/cofounder"
-                className="hover:text-[#27211C] transition-colors"
-              >
-                Leadership Profile
-              </Link>
-              <Link
-                href="/about"
-                className="hover:text-[#27211C] transition-colors"
-              >
-                About Skinbeauty4u
-              </Link>
-            </div>
-          </div>
-        </aside>
       </main>
 
       <Footer onOpenDialog={setDialog} />
