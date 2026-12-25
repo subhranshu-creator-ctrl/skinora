@@ -17,24 +17,25 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const statusParam = url.searchParams.get("status") ?? "all";
+  const ratingParam = url.searchParams.get("rating") ?? "all";
   const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
 
   try {
     const statusFilter =
-      statusParam === "pending" ||
-      statusParam === "approved" ||
-      statusParam === "rejected"
-        ? statusParam
-        : "all";
+      statusParam === "deleted" ? "deleted" : "all";
     const result = await fetchAllReviewsForAdmin(statusFilter);
-    const filtered = q
-      ? result.reviews.filter(
-          (r) =>
-            r.authorName.toLowerCase().includes(q) ||
-            r.reviewText.toLowerCase().includes(q) ||
-            r.id.toLowerCase().includes(q)
-        )
-      : result.reviews;
+    const ratingNum =
+      ratingParam !== "all" ? Number.parseInt(ratingParam, 10) : NaN;
+    const filtered = result.reviews.filter((r) => {
+      if (Number.isInteger(ratingNum) && r.rating !== ratingNum) {
+        return false;
+      }
+      if (q) {
+        const hay = `${r.authorName} ${r.reviewText} ${r.id} ${r.userId} ${r.analysisId ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
     return NextResponse.json(
       { reviews: filtered, tableReady: result.tableReady, notice: result.notice },
       { status: 200 }

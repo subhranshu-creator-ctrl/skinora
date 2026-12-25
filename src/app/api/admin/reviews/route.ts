@@ -8,9 +8,11 @@ import {
 
 const VALID_FILTERS = new Set<ReviewStatus | "all">([
   "all",
+  "published",
   "pending",
   "approved",
   "rejected",
+  "deleted",
 ]);
 
 export async function GET(request: Request) {

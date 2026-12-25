@@ -244,17 +244,18 @@ export function UserDashboardShell({
   const [adminReviews, setAdminReviews] = useState<
     Array<{
       id: string;
+      analysisId?: string | null;
       authorName: string;
       rating: number;
       reviewText: string;
       isVerifiedUser: boolean;
-      status: "pending" | "approved" | "rejected";
+      status: string;
       createdAt: string;
     }> | null
   >(null);
-  const [adminReviewFilter, setAdminReviewFilter] = useState<
-    "all" | "pending" | "approved" | "rejected"
-  >("all");
+  const [adminReviewFilter, setAdminReviewFilter] = useState<"all" | "deleted">(
+    "all"
+  );
   const [adminReviewsLoading, setAdminReviewsLoading] = useState(false);
   const [adminReviewsNotice, setAdminReviewsNotice] = useState("");
   const [adminReviewsError, setAdminReviewsError] = useState("");
@@ -269,6 +270,10 @@ export function UserDashboardShell({
     initialData.reviewState.ownReview?.rating ?? 5
   );
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewTargetAnalysisId, setReviewTargetAnalysisId] = useState<
+    string | null
+  >(initialData.reviewState.triggeredByAnalysisId ?? null);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [reviewDraftText, setReviewDraftText] = useState(
     initialData.reviewState.ownReview?.reviewText ?? ""
   );
@@ -985,8 +990,8 @@ export function UserDashboardShell({
           {/* 1. DASHBOARD OVERVIEW */}
           {activeSection === "overview" && (
             <div className="flex flex-col gap-6">
-              {/* Review Invitation Card — triggered idempotently after a successful skin analysis */}
-              {reviewState.status === "pending" && !reviewState.ownReview && (
+              {/* Review Invitation Card — triggered after completing a skin analysis */}
+              {reviewState.status === "pending" && (
                 <section
                   aria-labelledby="dashboard-review-invite-heading"
                   className="animate-gentle-float rounded-2xl border border-[#C5A477]/80 bg-gradient-to-br from-[#FBF9F3] via-[#FFFFFF] to-[#F7F1E3] p-6 sm:p-7 shadow-[0_18px_40px_-18px_rgba(145,121,88,0.28)] flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-all"
@@ -1054,6 +1059,10 @@ export function UserDashboardShell({
                       <button
                         type="button"
                         onClick={() => {
+                          setEditingReviewId(null);
+                          setReviewTargetAnalysisId(
+                            reviewState.triggeredByAnalysisId ?? null
+                          );
                           setReviewDraftText("");
                           setReviewFormError("");
                           setReviewFormNotice("");
@@ -1100,55 +1109,79 @@ export function UserDashboardShell({
                 >
                   <span>{reviewFormNotice}</span>
                   <Link
-                    href="/reviews"
+                    href="/#footer-customer-reviews-heading"
                     className="font-medium underline underline-offset-4 hover:text-[#27211C]"
                   >
-                    View Public Reviews
+                    View on Homepage
                   </Link>
                 </div>
               )}
 
               {/* Subtle access to review submission/editing after dismissal or prior submission */}
               {(reviewState.status === "dismissed" ||
+                (reviewState.myReviews?.length ?? 0) > 0 ||
                 reviewState.ownReview !== null) && (
                 <div className="rounded-xl border border-[#E5DEC9] bg-[#FBF9F3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-body text-[13px] text-[#5D584F]">
                     {reviewState.ownReview
-                      ? `Your review (${reviewState.ownReview.rating}/5 stars · ${
-                          reviewState.ownReview.status === "approved"
-                            ? "Published"
-                            : reviewState.ownReview.status === "rejected"
-                              ? "Not published"
-                              : "Pending approval"
+                      ? `Latest review published (${reviewState.ownReview.rating}/5 stars${
+                          (reviewState.myReviews?.length ?? 0) > 1
+                            ? ` · ${reviewState.myReviews.length} total reviews`
+                            : ""
                         })`
                       : "Want to share feedback about your AI skin analysis later?"}
                   </span>
                   <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInviteSelectedRating(
-                          reviewState.ownReview?.rating ?? 5
+                    {(() => {
+                      const reviewedSet = new Set(
+                        reviewState.reviewedAnalysisIds ?? []
+                      );
+                      const unreviewedSkin = dashboard.history.find(
+                        (h) => h.domain === "skin" && !reviewedSet.has(h.id)
+                      );
+                      if (unreviewedSkin) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(null);
+                              setReviewTargetAnalysisId(unreviewedSkin.id);
+                              setInviteSelectedRating(5);
+                              setReviewDraftText("");
+                              setReviewFormError("");
+                              setReviewFormNotice("");
+                              setReviewModalOpen(true);
+                            }}
+                            className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
+                          >
+                            Review Latest Analysis
+                          </button>
                         );
-                        setReviewDraftText(
-                          reviewState.ownReview?.reviewText ?? ""
+                      }
+                      if (reviewState.ownReview) {
+                        const latestRev = reviewState.ownReview;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(latestRev.id);
+                              setReviewTargetAnalysisId(
+                                latestRev.analysisId ?? null
+                              );
+                              setInviteSelectedRating(latestRev.rating);
+                              setReviewDraftText(latestRev.reviewText);
+                              setReviewFormError("");
+                              setReviewFormNotice("");
+                              setReviewModalOpen(true);
+                            }}
+                            className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
+                          >
+                            Edit Latest Review
+                          </button>
                         );
-                        setReviewFormError("");
-                        setReviewFormNotice("");
-                        setReviewModalOpen(true);
-                      }}
-                      className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
-                    >
-                      {reviewState.ownReview
-                        ? "Edit Your Review"
-                        : "Write a Review"}
-                    </button>
-                    <Link
-                      href="/reviews"
-                      className="font-body text-[12.5px] text-[#0F3D2E] hover:underline"
-                    >
-                      Customer Reviews
-                    </Link>
+                      }
+                      return null;
+                    })()}
                   </div>
                 </div>
               )}
@@ -1564,15 +1597,15 @@ export function UserDashboardShell({
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
                     <div>
                       <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
-                        Admin Moderation · Founder &amp; CEO Only
+                        Published Customer Reviews · Official Controls
                       </span>
                       <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
-                        Customer Review Moderation
+                        Customer Review Management
                       </h3>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(["pending", "approved", "rejected", "all"] as const).map(
+                      {(["all", "deleted"] as const).map(
                         (tab) => (
                           <button
                             key={tab}
@@ -1599,11 +1632,12 @@ export function UserDashboardShell({
                                     tableReady?: boolean;
                                     reviews?: Array<{
                                       id: string;
+                                      analysisId?: string | null;
                                       authorName: string;
                                       rating: number;
                                       reviewText: string;
                                       isVerifiedUser: boolean;
-                                      status: "pending" | "approved" | "rejected";
+                                      status: string;
                                       createdAt: string;
                                     }>;
                                     notice?: string;
@@ -1627,7 +1661,7 @@ export function UserDashboardShell({
                                 : "bg-[#FAF8F2] text-[#4A433D] border-[#D7D1C5] hover:border-[#8D6E42]"
                             }`}
                           >
-                            {tab}
+                            {tab === "all" ? "Published" : "Deleted"}
                           </button>
                         )
                       )}
@@ -1654,11 +1688,12 @@ export function UserDashboardShell({
                                 tableReady?: boolean;
                                 reviews?: Array<{
                                   id: string;
+                                  analysisId?: string | null;
                                   authorName: string;
                                   rating: number;
                                   reviewText: string;
                                   isVerifiedUser: boolean;
-                                  status: "pending" | "approved" | "rejected";
+                                  status: string;
                                   createdAt: string;
                                 }>;
                                 notice?: string;
@@ -1702,7 +1737,7 @@ export function UserDashboardShell({
                   {adminReviews ? (
                     adminReviews.length === 0 ? (
                       <p className="font-body text-[13px] text-[#5D584F]">
-                        No {adminReviewFilter === "all" ? "" : adminReviewFilter} reviews found right now.
+                        No customer reviews found.
                       </p>
                     ) : (
                       <div className="flex flex-col gap-3">
@@ -1729,158 +1764,24 @@ export function UserDashboardShell({
 
                               <span
                                 className={`rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] ${
-                                  rev.status === "approved"
-                                    ? "bg-[#EAF2EE] text-[#0F3D2E]"
-                                    : rev.status === "rejected"
-                                      ? "bg-[#FDF3F2] text-[#8E2A2A]"
-                                      : "bg-[#FBF6EA] text-[#7A6448]"
+                                  rev.status === "deleted"
+                                    ? "bg-[#FDF3F2] text-[#8E2A2A]"
+                                    : "bg-[#EAF2EE] text-[#0F3D2E]"
                                 }`}
                               >
-                                {rev.status}
+                                {rev.status === "deleted" ? "Deleted" : "Published"}
                               </span>
                             </div>
 
                             <p className="font-body text-[13.5px] text-[#3A332C] leading-relaxed">
-                              {rev.reviewText}
+                              {rev.reviewText || "Rating only (no written comment)."}
                             </p>
 
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E5DEC9] text-[12px]">
                               <span className="font-body text-[#6B655D]">
                                 Submitted {formatShortDate(rev.createdAt)}
                               </span>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {rev.status !== "approved" && (
-                                  <button
-                                    type="button"
-                                    disabled={moderatingReviewId === rev.id}
-                                    onClick={() => {
-                                      setModeratingReviewId(rev.id);
-                                      setAdminReviewsError("");
-                                      void fetch(
-                                        `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
-                                        {
-                                          method: "PATCH",
-                                          headers: {
-                                            "Content-Type": "application/json",
-                                          },
-                                          credentials: "same-origin",
-                                          body: JSON.stringify({
-                                            status: "approved",
-                                          }),
-                                        }
-                                      )
-                                        .then(async (res) => {
-                                          if (!res.ok) {
-                                            throw new Error(
-                                              "Unable to approve review."
-                                            );
-                                          }
-                                          return res.json();
-                                        })
-                                        .then(() => {
-                                          setAdminReviews((prev) =>
-                                            prev
-                                              ? prev
-                                                  .map((item) =>
-                                                    item.id === rev.id
-                                                      ? {
-                                                          ...item,
-                                                          status: "approved" as const,
-                                                        }
-                                                      : item
-                                                  )
-                                                  .filter((item) =>
-                                                    adminReviewFilter === "all"
-                                                      ? true
-                                                      : item.status ===
-                                                        adminReviewFilter
-                                                  )
-                                              : prev
-                                          );
-                                        })
-                                        .catch((err) =>
-                                          setAdminReviewsError(
-                                            err instanceof Error
-                                              ? err.message
-                                              : "Approval failed."
-                                          )
-                                        )
-                                        .finally(() =>
-                                          setModeratingReviewId(null)
-                                        );
-                                    }}
-                                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-3.5 py-1 font-body text-[11.5px] font-medium hover:bg-[#175540] disabled:opacity-60"
-                                  >
-                                    Approve
-                                  </button>
-                                )}
-
-                                {rev.status !== "rejected" && (
-                                  <button
-                                    type="button"
-                                    disabled={moderatingReviewId === rev.id}
-                                    onClick={() => {
-                                      setModeratingReviewId(rev.id);
-                                      setAdminReviewsError("");
-                                      void fetch(
-                                        `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
-                                        {
-                                          method: "PATCH",
-                                          headers: {
-                                            "Content-Type": "application/json",
-                                          },
-                                          credentials: "same-origin",
-                                          body: JSON.stringify({
-                                            status: "rejected",
-                                          }),
-                                        }
-                                      )
-                                        .then(async (res) => {
-                                          if (!res.ok) {
-                                            throw new Error(
-                                              "Unable to reject review."
-                                            );
-                                          }
-                                          return res.json();
-                                        })
-                                        .then(() => {
-                                          setAdminReviews((prev) =>
-                                            prev
-                                              ? prev
-                                                  .map((item) =>
-                                                    item.id === rev.id
-                                                      ? {
-                                                          ...item,
-                                                          status: "rejected" as const,
-                                                        }
-                                                      : item
-                                                  )
-                                                  .filter((item) =>
-                                                    adminReviewFilter === "all"
-                                                      ? true
-                                                      : item.status ===
-                                                        adminReviewFilter
-                                                  )
-                                              : prev
-                                          );
-                                        })
-                                        .catch((err) =>
-                                          setAdminReviewsError(
-                                            err instanceof Error
-                                              ? err.message
-                                              : "Rejection failed."
-                                          )
-                                        )
-                                        .finally(() =>
-                                          setModeratingReviewId(null)
-                                        );
-                                    }}
-                                    className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3.5 py-1 font-body text-[11.5px] text-[#4A433D] hover:border-[#8D6E42] disabled:opacity-60"
-                                  >
-                                    Reject
-                                  </button>
-                                )}
-
+                              {rev.status !== "deleted" && (
                                 <button
                                   type="button"
                                   disabled={moderatingReviewId === rev.id}
@@ -1907,6 +1808,13 @@ export function UserDashboardShell({
                                               )
                                             : prev
                                         );
+                                        if (typeof window !== "undefined") {
+                                          window.dispatchEvent(
+                                            new CustomEvent(
+                                              "skinbeauty:reviews-updated"
+                                            )
+                                          );
+                                        }
                                       })
                                       .catch((err) =>
                                         setAdminReviewsError(
@@ -1923,7 +1831,7 @@ export function UserDashboardShell({
                                 >
                                   Delete
                                 </button>
-                              </div>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -1931,7 +1839,7 @@ export function UserDashboardShell({
                     )
                   ) : (
                     <p className="font-body text-[13px] text-[#5D584F]">
-                      Click &ldquo;Load Reviews&rdquo; or select a status filter to moderate customer reviews.
+                      Reviews are published automatically. Click &ldquo;Load Reviews&rdquo; to inspect submitted reviews or delete inappropriate feedback.
                     </p>
                   )}
                 </section>
@@ -2105,6 +2013,52 @@ export function UserDashboardShell({
                                 : "Download PDF"}
                             </button>
                           )}
+                          {item.domain === "skin" && (() => {
+                            const existingForAnalysis =
+                              reviewState.myReviews?.find(
+                                (r) => r.analysisId === item.id
+                              ) ?? null;
+                            if (existingForAnalysis) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingReviewId(existingForAnalysis.id);
+                                    setReviewTargetAnalysisId(item.id);
+                                    setInviteSelectedRating(
+                                      existingForAnalysis.rating
+                                    );
+                                    setReviewDraftText(
+                                      existingForAnalysis.reviewText
+                                    );
+                                    setReviewFormError("");
+                                    setReviewFormNotice("");
+                                    setReviewModalOpen(true);
+                                  }}
+                                  className="cursor-pointer rounded-full border border-[#C5A477]/70 bg-[#FBF6EA] px-3 py-1.5 font-body text-[12px] font-medium text-[#7A5B2B]"
+                                >
+                                  Reviewed ★ {existingForAnalysis.rating}/5
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingReviewId(null);
+                                  setReviewTargetAnalysisId(item.id);
+                                  setInviteSelectedRating(5);
+                                  setReviewDraftText("");
+                                  setReviewFormError("");
+                                  setReviewFormNotice("");
+                                  setReviewModalOpen(true);
+                                }}
+                                className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FFFFFF] px-3 py-1.5 font-body text-[12px] font-medium text-[#7A5B2B] hover:bg-[#FBF6EA]"
+                              >
+                                Leave Review
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         <button
@@ -3213,7 +3167,7 @@ export function UserDashboardShell({
                   id="dashboard-review-modal-title"
                   className="font-display text-[26px] leading-tight text-[#27211C] mt-0.5"
                 >
-                  {reviewState.ownReview
+                  {editingReviewId
                     ? "Edit Your Review"
                     : "Share Your Experience"}
                 </h3>
@@ -3233,24 +3187,26 @@ export function UserDashboardShell({
                 event.preventDefault();
                 setReviewFormError("");
                 const trimmed = reviewDraftText.trim();
-                if (trimmed.length < 10) {
+                if (trimmed.length > 1500) {
                   setReviewFormError(
-                    "Please write at least 10 characters sharing your experience."
+                    "Review feedback must be 1500 characters or fewer."
                   );
                   return;
                 }
                 setReviewSubmitting(true);
-                const existingId = reviewState.ownReview?.id;
-                const endpoint = existingId
-                  ? `/api/reviews/${encodeURIComponent(existingId)}`
+                const endpoint = editingReviewId
+                  ? `/api/reviews/${encodeURIComponent(editingReviewId)}`
                   : "/api/reviews";
                 void fetch(endpoint, {
-                  method: existingId ? "PATCH" : "POST",
+                  method: editingReviewId ? "PATCH" : "POST",
                   headers: { "Content-Type": "application/json" },
                   credentials: "same-origin",
                   body: JSON.stringify({
                     rating: inviteSelectedRating,
                     reviewText: trimmed,
+                    ...(editingReviewId || !reviewTargetAnalysisId
+                      ? {}
+                      : { analysisId: reviewTargetAnalysisId }),
                   }),
                 })
                   .then(async (res) => {
@@ -3259,11 +3215,12 @@ export function UserDashboardShell({
                       message?: string;
                       review?: {
                         id: string;
+                        analysisId?: string | null;
                         authorName: string;
                         isVerifiedUser: boolean;
                         rating: number;
                         reviewText: string;
-                        status: "pending" | "approved" | "rejected";
+                        status: "published" | "approved" | "pending" | "rejected" | "deleted";
                         createdAt: string;
                         updatedAt: string;
                       };
@@ -3274,14 +3231,39 @@ export function UserDashboardShell({
                           "Unable to save your review right now. Please try again."
                       );
                     }
-                    setReviewState({
-                      status: "submitted",
-                      triggeredByAnalysisId: reviewState.triggeredByAnalysisId,
-                      ownReview: data.review,
+                    const savedRev = {
+                      ...data.review,
+                      analysisId:
+                        data.review.analysisId ?? reviewTargetAnalysisId ?? null,
+                    };
+                    setReviewState((prev) => {
+                      const prevList = prev.myReviews ?? [];
+                      const nextList = editingReviewId
+                        ? prevList.map((r) =>
+                            r.id === editingReviewId ? savedRev : r
+                          )
+                        : [savedRev, ...prevList];
+                      const nextReviewedIds = Array.from(
+                        new Set(
+                          nextList
+                            .map((r) => r.analysisId)
+                            .filter(
+                              (id): id is string =>
+                                typeof id === "string" && id.length > 0
+                            )
+                        )
+                      );
+                      return {
+                        status: "submitted",
+                        triggeredByAnalysisId: savedRev.analysisId,
+                        ownReview: savedRev,
+                        myReviews: nextList,
+                        reviewedAnalysisIds: nextReviewedIds,
+                      };
                     });
                     setReviewFormNotice(
                       data.message ||
-                        "Thank you! Your review is now live on Customer Reviews."
+                        "Thank you! Your review has been published on our homepage."
                     );
                     if (typeof window !== "undefined") {
                       window.dispatchEvent(
@@ -3339,7 +3321,7 @@ export function UserDashboardShell({
               <label className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
-                    Written Feedback (10–1500 chars)
+                    Written Feedback (Optional, max 1500 chars)
                   </span>
                   <span className="font-mono text-[11px] text-[#7A6448]">
                     {reviewDraftText.trim().length} / 1500
@@ -3348,10 +3330,9 @@ export function UserDashboardShell({
                 <textarea
                   rows={4}
                   maxLength={1500}
-                  required
                   value={reviewDraftText}
                   onChange={(e) => setReviewDraftText(e.target.value)}
-                  placeholder="Share how your AI skin analysis and recommendations felt..."
+                  placeholder="Share how your AI skin analysis and recommendations felt (optional)..."
                   className="w-full rounded-xl border border-[#D8D0BE] bg-[#FFFFFF] px-4 py-3 font-body text-[14px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
                 />
               </label>
@@ -3367,7 +3348,7 @@ export function UserDashboardShell({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="font-body text-[12px] text-[#6B655D]">
-                  Your review is published to Customer Reviews immediately.
+                  Your review is published automatically to our homepage.
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -3385,7 +3366,7 @@ export function UserDashboardShell({
                   >
                     {reviewSubmitting
                       ? "Saving..."
-                      : reviewState.ownReview
+                      : editingReviewId
                         ? "Update Review"
                         : "Submit Review"}
                   </button>

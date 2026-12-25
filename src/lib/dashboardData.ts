@@ -262,9 +262,13 @@ export async function getDashboardDataForUser(
     getUserAgreedSubscription(user.id).catch(() => null),
     fetchUserPaymentHistorySafe(user.id),
   ]);
+  const skinAnalysisIds = history
+    .filter((item) => item.domain === "skin")
+    .map((item) => item.id);
   const reviewState = await resolveDashboardReviewState(
     user.id,
-    totalSkinAnalyses > 0
+    totalSkinAnalyses > 0,
+    skinAnalysisIds
   );
 
   return {

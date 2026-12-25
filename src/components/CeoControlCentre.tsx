@@ -246,6 +246,7 @@ export function CeoControlCentre({
   // Reviews state
   const [reviews, setReviews] = useState<AdminReviewItem[]>([]);
   const [reviewStatusFilter, setReviewStatusFilter] = useState("all");
+  const [reviewRatingFilter, setReviewRatingFilter] = useState("all");
   const [reviewSearch, setReviewSearch] = useState("");
 
   // Payments & Subscriptions state
@@ -404,6 +405,7 @@ export function CeoControlCentre({
         } else if (section === "reviews") {
           const params = new URLSearchParams({
             status: reviewStatusFilter,
+            rating: reviewRatingFilter,
             ...(reviewSearch ? { q: reviewSearch } : {}),
           });
           const res = await fetch(`/api/ceo/reviews?${params.toString()}`, {
@@ -477,6 +479,7 @@ export function CeoControlCentre({
       messageSearch,
       messageStatusFilter,
       reportSearch,
+      reviewRatingFilter,
       reviewSearch,
       reviewStatusFilter,
       userPage,
@@ -609,34 +612,32 @@ export function CeoControlCentre({
 
   const handleModerateReview = (
     review: AdminReviewItem,
-    action: "approve" | "hide" | "restore" | "delete"
+    action: "delete"
   ) => {
-    const execute = async () => {
+    const execute = async (reason?: string) => {
       const res = await fetch("/api/ceo/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviewId: review.id, action }),
+        body: JSON.stringify({ reviewId: review.id, action, reason }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Review moderation failed");
-      notifySuccess(`Review updated (${action}).`);
+      if (!res.ok) throw new Error(data.error || "Unable to delete review");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
+      }
+      notifySuccess("Review deleted from public homepage and audit-logged.");
       await fetchSectionData("reviews");
     };
 
-    if (action === "delete") {
-      openConfirmation({
-        title: "Delete Customer Review?",
-        description: `Permanently delete review by "${review.authorName}"? This removes it from public visibility immediately and logs the deletion.`,
-        confirmLabel: "Delete Review",
-        tone: "danger",
-        onConfirm: execute,
-      });
-      return;
-    }
-
-    void execute().catch((err) =>
-      notifyError(err instanceof Error ? err.message : "Failed to update review")
-    );
+    openConfirmation({
+      title: "Delete Customer Review?",
+      description: `Delete the review submitted by "${review.authorName}"? It will disappear immediately from the homepage footer and be recorded in the CEO audit log.`,
+      confirmLabel: "Delete Review",
+      tone: "danger",
+      requireReason: true,
+      defaultReason: "Inappropriate, spam, or abusive feedback",
+      onConfirm: execute,
+    });
   };
 
   const handleSaveWebsiteSettings = async (e: React.FormEvent) => {
@@ -1601,23 +1602,76 @@ export function CeoControlCentre({
         {/* 6. REVIEWS MANAGEMENT */}
         {activeSection === "reviews" && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 flex flex-wrap gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4">
+                <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Published Reviews Shown
+                </p>
+                <p className="font-display text-[26px] font-medium text-[#27211C] mt-1">
+                  {reviews.filter((r) => r.status !== "deleted").length}
+                </p>
+                <p className="font-body text-[11.5px] text-[#6B655D] mt-0.5">
+                  Auto-published without approval delay
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4">
+                <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Average Rating
+                </p>
+                <p className="font-display text-[26px] font-medium text-[#27211C] mt-1">
+                  {reviews.length > 0
+                    ? `${(
+                        reviews.reduce((sum, r) => sum + r.rating, 0) /
+                        reviews.length
+                      ).toFixed(1)} / 5`
+                    : "—"}
+                </p>
+                <p className="font-body text-[11.5px] text-[#6B655D] mt-0.5">
+                  Across matching reviews
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4">
+                <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  5-Star Reviews
+                </p>
+                <p className="font-display text-[26px] font-medium text-[#27211C] mt-1">
+                  {reviews.filter((r) => r.rating === 5).length}
+                </p>
+                <p className="font-body text-[11.5px] text-[#6B655D] mt-0.5">
+                  Verified member ratings
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 flex flex-wrap items-center gap-3">
               <input
                 type="search"
                 value={reviewSearch}
                 onChange={(e) => setReviewSearch(e.target.value)}
-                placeholder="Search customer name or review text..."
+                placeholder="Search reviewer name, feedback, review ID, or analysis ID..."
                 className="flex-1 min-w-[210px] rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2 font-body text-[13.5px]"
               />
               <select
+                aria-label="Filter by star rating"
+                value={reviewRatingFilter}
+                onChange={(e) => setReviewRatingFilter(e.target.value)}
+                className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+              >
+                <option value="all">All Star Ratings</option>
+                <option value="5">5 Stars</option>
+                <option value="4">4 Stars</option>
+                <option value="3">3 Stars</option>
+                <option value="2">2 Stars</option>
+                <option value="1">1 Star</option>
+              </select>
+              <select
+                aria-label="Filter by review state"
                 value={reviewStatusFilter}
                 onChange={(e) => setReviewStatusFilter(e.target.value)}
                 className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
               >
-                <option value="all">All Statuses</option>
-                <option value="approved">Approved / Public</option>
-                <option value="pending">Pending</option>
-                <option value="rejected">Hidden / Rejected</option>
+                <option value="all">Published Reviews</option>
+                <option value="deleted">Deleted Archive</option>
               </select>
             </div>
 
@@ -1638,57 +1692,44 @@ export function CeoControlCentre({
                           {rev.authorName}
                         </span>
                         <StatusBadge
-                          tone={
-                            rev.status === "approved"
-                              ? "emerald"
-                              : rev.status === "rejected"
-                                ? "rose"
-                                : "gold"
-                          }
+                          tone={rev.status === "deleted" ? "rose" : "emerald"}
                         >
-                          {rev.status === "rejected" ? "Hidden" : rev.status}
+                          {rev.status === "deleted" ? "Deleted" : "Published"}
                         </StatusBadge>
                       </div>
                       <p className="text-[#C5A477] text-[14px]">
                         {"★".repeat(rev.rating)}
-                        {"☆".repeat(Math.max(0, 5 - rev.rating))}
+                        {"☆".repeat(Math.max(0, 5 - rev.rating))} ({rev.rating}/5)
                       </p>
                       <p className="font-body text-[13.5px] text-[#4D4840] leading-relaxed">
-                        {rev.reviewText}
+                        {rev.reviewText || "Rating only (no written comment)."}
                       </p>
                       <p className="font-body text-[11.5px] text-[#8E877D]">
                         {formatDateTime(rev.createdAt)} ·{" "}
                         {rev.isVerifiedUser ? "Verified account" : "Member"}
+                        {rev.analysisId ? ` · Analysis ${rev.analysisId.slice(0, 8)}` : ""}
                       </p>
+                      {rev.status === "deleted" && rev.deletionReason && (
+                        <p className="font-body text-[11.5px] text-[#8E352B]">
+                          Deleted: {rev.deletionReason}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EFECE4]">
-                      {rev.status !== "approved" && (
+                    {rev.status !== "deleted" && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFECE4]">
+                        <span className="font-mono text-[10.5px] text-[#8E877D]">
+                          ID: {rev.id.slice(0, 8)}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleModerateReview(rev, "restore")}
-                          className="cursor-pointer rounded-lg border border-[#B8D0C3] bg-[#EAF2EE] px-3 py-1 text-[12px] font-medium text-[#0F3D2E]"
+                          onClick={() => handleModerateReview(rev, "delete")}
+                          className="cursor-pointer rounded-lg border border-[#E8C5BF] bg-[#FBECEA] px-3 py-1 text-[12px] font-medium text-[#8E352B]"
                         >
-                          {rev.status === "rejected" ? "Restore" : "Approve"}
+                          Delete Review
                         </button>
-                      )}
-                      {rev.status !== "rejected" && (
-                        <button
-                          type="button"
-                          onClick={() => handleModerateReview(rev, "hide")}
-                          className="cursor-pointer rounded-lg border border-[#E4D1AA] bg-[#FBF4E6] px-3 py-1 text-[12px] font-medium text-[#7A5B2B]"
-                        >
-                          Hide
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleModerateReview(rev, "delete")}
-                        className="cursor-pointer rounded-lg border border-[#E8C5BF] bg-[#FBECEA] px-3 py-1 text-[12px] font-medium text-[#8E352B]"
-                      >
-                        Delete
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

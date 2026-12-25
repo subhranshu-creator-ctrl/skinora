@@ -17,6 +17,8 @@ export interface DashboardReviewState {
   status: DashboardReviewInvitationStatus;
   triggeredByAnalysisId: string | null;
   ownReview: OwnReviewItem | null;
+  myReviews: OwnReviewItem[];
+  reviewedAnalysisIds: string[];
 }
 
 export const REVIEW_INVITATION_COOKIE = "sb4u_rev_inv";
@@ -89,31 +91,8 @@ export async function triggerReviewInvitationOnAnalysisSuccess(
       return resolvedStatus;
     }
 
-    // Check if user already submitted a review in Supabase user_reviews
-    const { data: existingReview } = await supabase
-      .from("user_reviews")
-      .select("id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-
-    if (existingReview?.id) {
-      await updateLocalReviewInvitationStatus(userId, "submitted");
-      await supabase
-        .from("review_invitations")
-        .upsert(
-          {
-            user_id: userId,
-            triggered_by_analysis_id: analysisId,
-            status: "submitted",
-            submitted_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id" }
-        );
-      return "submitted";
-    }
-
+    // Keep existing review_invitations pending cleanly when a brand-new unreviewed analysis arrives
+    // only if not dismissed; otherwise user can review per-analysis directly from their history/card
     const { data: existingInvite, error: fetchErr } = await supabase
       .from("review_invitations")
       .select("status")
@@ -190,36 +169,58 @@ export async function markReviewInvitationSubmittedForUser(
 
 export async function resolveDashboardReviewState(
   userId: string,
-  hasCompletedSkinAnalysis: boolean
+  hasCompletedSkinAnalysis: boolean,
+  completedSkinAnalysisIds: string[] = []
 ): Promise<DashboardReviewState> {
-  let ownReview: OwnReviewItem | null = null;
+  let myReviews: OwnReviewItem[] = [];
   let dbInviteStatus: "pending" | "dismissed" | "submitted" | null = null;
   let dbAnalysisId: string | null = null;
 
   try {
     const supabase = await createClient();
     if (supabase) {
-      const { data: revRow } = await supabase
+      const fullRes = await supabase
         .from("user_reviews")
         .select(
-          "id, author_name, is_verified_user, rating, review_text, status, created_at, updated_at"
+          "id, analysis_id, author_name, is_verified_user, rating, review_text, status, deleted_at, created_at, updated_at"
         )
         .eq("user_id", userId)
+        .is("deleted_at", null)
+        .neq("status", "deleted")
         .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .limit(50);
 
-      if (revRow && revRow.id) {
-        ownReview = {
-          id: String(revRow.id),
-          authorName: String(revRow.author_name || "Skinbeauty4u Member"),
-          isVerifiedUser: Boolean(revRow.is_verified_user),
-          rating: Number(revRow.rating),
-          reviewText: String(revRow.review_text || ""),
-          status: revRow.status as "pending" | "approved" | "rejected",
-          createdAt: String(revRow.created_at),
-          updatedAt: String(revRow.updated_at),
-        };
+      let revRows = fullRes.data as Record<string, unknown>[] | null;
+      if (fullRes.error) {
+        const legacyRes = await supabase
+          .from("user_reviews")
+          .select(
+            "id, author_name, is_verified_user, rating, review_text, status, created_at, updated_at"
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        revRows = (legacyRes.data as Record<string, unknown>[] | null) ?? null;
+      }
+
+      if (Array.isArray(revRows)) {
+        myReviews = revRows
+          .filter((r) => !r.deleted_at && r.status !== "deleted")
+          .map((revRow) => ({
+            id: String(revRow.id),
+            analysisId:
+              typeof revRow.analysis_id === "string" ? revRow.analysis_id : null,
+            authorName: String(revRow.author_name || "Skinbeauty4u Member"),
+            isVerifiedUser: Boolean(revRow.is_verified_user),
+            rating: Number(revRow.rating),
+            reviewText: String(revRow.review_text || ""),
+            status:
+              revRow.status === "approved"
+                ? "published"
+                : (revRow.status as OwnReviewItem["status"]),
+            createdAt: String(revRow.created_at),
+            updatedAt: String(revRow.updated_at),
+          }));
       }
 
       const { data: invRow, error: invErr } = await supabase
@@ -240,14 +241,12 @@ export async function resolveDashboardReviewState(
     // Fallback cleanly to local/cookie state
   }
 
-  // If user already submitted a review, never show pending invitation popup again
-  if (ownReview) {
-    return {
-      status: "submitted",
-      triggeredByAnalysisId: dbAnalysisId,
-      ownReview,
-    };
-  }
+  const reviewedAnalysisIds = myReviews
+    .map((r) => r.analysisId)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  const unreviewedSkinId =
+    completedSkinAnalysisIds.find((id) => !reviewedAnalysisIds.includes(id)) ?? null;
+  const ownReview = myReviews[0] ?? null;
 
   const localInvite = await getLocalReviewInvitation(userId);
   let cookieInvite: {
@@ -270,30 +269,77 @@ export async function resolveDashboardReviewState(
     cookieInvite?.status ?? null,
   ];
   const analysisId =
+    unreviewedSkinId ??
     dbAnalysisId ??
     localInvite?.triggeredByAnalysisId ??
     cookieInvite?.analysisId ??
     null;
 
+  // If user has a brand-new unreviewed skin analysis different from any already submitted review, keep invitation available unless explicitly dismissed
+  if (ownReview && !unreviewedSkinId) {
+    return {
+      status: "submitted",
+      triggeredByAnalysisId: analysisId,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
+    };
+  }
+
+  if (statuses.includes("dismissed") && !unreviewedSkinId) {
+    return {
+      status: "dismissed",
+      triggeredByAnalysisId: analysisId,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
+    };
+  }
+
+  if (unreviewedSkinId) {
+    if (statuses.includes("dismissed") && dbAnalysisId === unreviewedSkinId) {
+      return {
+        status: "dismissed",
+        triggeredByAnalysisId: analysisId,
+        ownReview,
+        myReviews,
+        reviewedAnalysisIds,
+      };
+    }
+    return {
+      status: "pending",
+      triggeredByAnalysisId: unreviewedSkinId,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
+    };
+  }
+
   if (statuses.includes("submitted")) {
     return {
       status: "submitted",
       triggeredByAnalysisId: analysisId,
-      ownReview: null,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
     };
   }
   if (statuses.includes("dismissed")) {
     return {
       status: "dismissed",
       triggeredByAnalysisId: analysisId,
-      ownReview: null,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
     };
   }
   if (statuses.includes("pending") || hasCompletedSkinAnalysis) {
     return {
       status: "pending",
       triggeredByAnalysisId: analysisId,
-      ownReview: null,
+      ownReview,
+      myReviews,
+      reviewedAnalysisIds,
     };
   }
 
@@ -301,6 +347,8 @@ export async function resolveDashboardReviewState(
     status: "none",
     triggeredByAnalysisId: null,
     ownReview: null,
+    myReviews: [],
+    reviewedAnalysisIds: [],
   };
 }
 

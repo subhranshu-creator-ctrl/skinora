@@ -123,10 +123,19 @@ export function CustomerReviewsCarousel() {
     const handleUpdated = () => {
       load();
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        load();
+      }
+    };
     window.addEventListener("skinbeauty:reviews-updated", handleUpdated);
+    window.addEventListener("focus", handleUpdated);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       active = false;
       window.removeEventListener("skinbeauty:reviews-updated", handleUpdated);
+      window.removeEventListener("focus", handleUpdated);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
@@ -334,9 +343,15 @@ export function CustomerReviewsCarousel() {
                           )}
                         </div>
 
-                        <p className="font-body text-[14.5px] text-[#2E2721] leading-relaxed line-clamp-5">
-                          &ldquo;{rev.reviewText}&rdquo;
-                        </p>
+                        {rev.reviewText ? (
+                          <p className="font-body text-[14.5px] text-[#2E2721] leading-relaxed line-clamp-5">
+                            &ldquo;{rev.reviewText}&rdquo;
+                          </p>
+                        ) : (
+                          <p className="font-body text-[13px] italic text-[#6B655D]">
+                            Rated {rev.rating} out of 5 stars after completing a Skinbeauty4u AI skin analysis.
+                          </p>
+                        )}
                       </div>
 
                       <footer className="pt-3 border-t border-[#EFECE4] flex items-center justify-between gap-2">

@@ -1182,13 +1182,14 @@ export async function moderateCeoReview(params: {
   reason?: string;
 }) {
   if (params.action === "delete") {
-    await deleteReviewAsAdmin(params.reviewId);
+    const reason = params.reason || "Deleted inappropriate customer review";
+    await deleteReviewAsAdmin(params.reviewId, reason);
     await recordCeoAuditEvent({
       actor: params.actor,
       actionType: "review_deleted",
       targetType: "user_review",
       targetId: params.reviewId,
-      reason: params.reason || "Deleted inappropriate customer review",
+      reason,
     });
     return { deleted: true, review: null };
   }

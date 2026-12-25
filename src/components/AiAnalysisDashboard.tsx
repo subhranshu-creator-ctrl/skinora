@@ -393,6 +393,16 @@ export function AiAnalysisDashboard({
   const [concernStatus, setConcernStatus] = useState("");
   const [savingConcerns, setSavingConcerns] = useState(false);
 
+  // Per-analysis automatic customer review submission state
+  const [analysisReviewRating, setAnalysisReviewRating] = useState(5);
+  const [analysisReviewText, setAnalysisReviewText] = useState("");
+  const [analysisReviewSubmitting, setAnalysisReviewSubmitting] =
+    useState(false);
+  const [analysisReviewError, setAnalysisReviewError] = useState("");
+  const [submittedReviewByAnalysis, setSubmittedReviewByAnalysis] = useState<
+    Record<string, { rating: number; reviewText: string }>
+  >({});
+
   // Photo Upload & Camera State
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -2631,6 +2641,180 @@ export function AiAnalysisDashboard({
                 )}
               </div>
             </Interactive3DCard>
+
+            {/* E1b. AUTOMATIC CUSTOMER REVIEW SUBMISSION AFTER SKIN ANALYSIS */}
+            {!isHairMode && activeResult && activeResult.id && (
+              <div className="rounded-2xl border border-[#C5A477]/70 bg-gradient-to-br from-[#FBF9F3] via-[#FFFFFF] to-[#F7F1E3] p-6 sm:p-7 flex flex-col gap-4 shadow-[0_14px_34px_-18px_rgba(145,121,88,0.22)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                      Real Member Experiences · Skinbeauty4u
+                    </span>
+                    <h3 className="font-display text-[22px] sm:text-[25px] text-[#27211C] mt-0.5">
+                      Rate Your Skin Analysis Experience
+                    </h3>
+                  </div>
+                  {submittedReviewByAnalysis[activeResult.id] && (
+                    <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3 py-1 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                      Published Automatically
+                    </span>
+                  )}
+                </div>
+
+                {submittedReviewByAnalysis[activeResult.id] ? (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E] flex flex-col gap-1"
+                  >
+                    <p className="font-medium">
+                      Thank you for sharing your {submittedReviewByAnalysis[activeResult.id].rating}/5 star review! Your feedback is now live on the homepage.
+                    </p>
+                    {submittedReviewByAnalysis[activeResult.id].reviewText && (
+                      <p className="text-[#27211C]/85 text-[13px]">
+                        &ldquo;{submittedReviewByAnalysis[activeResult.id].reviewText}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setAnalysisReviewError("");
+                      const trimmed = analysisReviewText.trim();
+                      if (trimmed.length > 1500) {
+                        setAnalysisReviewError(
+                          "Review feedback must be 1500 characters or fewer."
+                        );
+                        return;
+                      }
+                      setAnalysisReviewSubmitting(true);
+                      void fetch("/api/reviews", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "same-origin",
+                        body: JSON.stringify({
+                          analysisId: activeResult.id,
+                          rating: analysisReviewRating,
+                          reviewText: trimmed,
+                        }),
+                      })
+                        .then(async (res) => {
+                          const payload = (await res.json()) as {
+                            error?: string;
+                            code?: string;
+                            review?: { rating: number; reviewText: string };
+                          };
+                          if (!res.ok) {
+                            if (payload.code === "DUPLICATE_ANALYSIS_REVIEW") {
+                              setSubmittedReviewByAnalysis((prev) => ({
+                                ...prev,
+                                [activeResult.id]: {
+                                  rating: analysisReviewRating,
+                                  reviewText: trimmed,
+                                },
+                              }));
+                              return;
+                            }
+                            throw new Error(
+                              payload.error ||
+                                "Unable to publish your review right now."
+                            );
+                          }
+                          setSubmittedReviewByAnalysis((prev) => ({
+                            ...prev,
+                            [activeResult.id]: {
+                              rating: payload.review?.rating ?? analysisReviewRating,
+                              reviewText: payload.review?.reviewText ?? trimmed,
+                            },
+                          }));
+                          setAnalysisReviewText("");
+                          if (typeof window !== "undefined") {
+                            window.dispatchEvent(
+                              new CustomEvent("skinbeauty:reviews-updated")
+                            );
+                          }
+                        })
+                        .catch((err) =>
+                          setAnalysisReviewError(
+                            err instanceof Error
+                              ? err.message
+                              : "Unable to publish your review right now."
+                          )
+                        )
+                        .finally(() => setAnalysisReviewSubmitting(false));
+                    }}
+                    className="flex flex-col gap-3.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                        Your Rating
+                      </span>
+                      <div className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#DFD5BE] px-3 py-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            aria-label={`Rate ${star} out of 5 stars`}
+                            onClick={() => setAnalysisReviewRating(star)}
+                            className={`cursor-pointer p-0.5 transition-transform hover:scale-110 ${
+                              star <= analysisReviewRating
+                                ? "text-[#B69A69]"
+                                : "text-[#D4CCB9]"
+                            }`}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill={
+                                star <= analysisReviewRating ? "currentColor" : "none"
+                              }
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              className="h-5 w-5"
+                            >
+                              <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                            </svg>
+                          </button>
+                        ))}
+                      </div>
+                      <span className="font-body text-[12.5px] text-[#5D584F]">
+                        {analysisReviewRating} / 5 Stars
+                      </span>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      maxLength={1500}
+                      value={analysisReviewText}
+                      onChange={(e) => setAnalysisReviewText(e.target.value)}
+                      placeholder="Optional feedback: How helpful was your AI skin analysis?"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FFFFFF] px-4 py-2.5 font-body text-[13.5px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
+                    />
+
+                    {analysisReviewError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#FDF3F2] px-3.5 py-2 font-body text-[12.5px] text-[#8E2A2A]"
+                      >
+                        {analysisReviewError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-body text-[12px] text-[#6B655D]">
+                        One review per completed skin analysis · Published automatically.
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={analysisReviewSubmitting}
+                        className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] disabled:opacity-60"
+                      >
+                        {analysisReviewSubmitting ? "Publishing..." : "Submit Review"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
 
             {/* E2. FASTAPI COMPUTER VISION TELEMETRY & MODEL REGISTRY REPORT (when FastAPI ran) */}
             {backendReport && (

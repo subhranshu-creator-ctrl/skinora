@@ -155,8 +155,8 @@ export function ReviewsPageClient({
     setFormSuccess("");
 
     const trimmed = reviewTextInput.trim();
-    if (trimmed.length < 10) {
-      setFormError("Please write at least 10 characters sharing your experience.");
+    if (trimmed.length > 1500) {
+      setFormError("Review feedback must be 1500 characters or fewer.");
       return;
     }
     if (ratingInput < 1 || ratingInput > 5) {
@@ -403,7 +403,7 @@ export function ReviewsPageClient({
                 <label className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className="font-label text-[11px] uppercase tracking-[0.12em] text-[#5D584F]">
-                      Your Review (10–1500 characters)
+                      Your Review (Optional, max 1500 characters)
                     </span>
                     <span className="font-mono text-[11px] text-[#7A6448]">
                       {reviewTextInput.trim().length} / 1500
@@ -412,10 +412,9 @@ export function ReviewsPageClient({
                   <textarea
                     rows={4}
                     maxLength={1500}
-                    required
                     value={reviewTextInput}
                     onChange={(e) => setReviewTextInput(e.target.value)}
-                    placeholder="Share how Skinbeauty4u's skin or hair experience worked for you..."
+                    placeholder="Share how Skinbeauty4u's skin experience worked for you (optional)..."
                     className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-4 py-3 font-body text-[14.5px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
                   />
                 </label>

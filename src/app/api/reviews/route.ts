@@ -57,6 +57,7 @@ export async function POST(request: Request) {
   const bodyResult = await readJsonBodyWithLimit<{
     rating?: unknown;
     reviewText?: unknown;
+    analysisId?: unknown;
   }>(request, MAX_TEXT_JSON_BYTES);
   if (!bodyResult.ok) {
     return NextResponse.json(
@@ -69,15 +70,13 @@ export async function POST(request: Request) {
     const review = await createPublishedReviewForUser({
       rating: bodyResult.data.rating,
       reviewText: bodyResult.data.reviewText,
+      analysisId: bodyResult.data.analysisId,
     });
     await markReviewInvitationSubmittedForUser(sessionUser.id);
     const response = NextResponse.json(
       {
         review,
-        message:
-          review.status === "approved"
-            ? "Thank you for sharing your experience! Your review is now live."
-            : "Thank you for sharing your experience! Your review has been saved.",
+        message: "Thank you for sharing your experience! Your review is now live.",
       },
       { status: 201 }
     );
