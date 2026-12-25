@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Sign Up — Skinbeauty4u",
   description:
     "Create your free Skinbeauty4u account to access AI skin, hair, and scalp analysis.",
+  robots: { index: false, follow: false },
 };
 
 async function SignUpGate({

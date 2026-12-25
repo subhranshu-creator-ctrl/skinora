@@ -56,11 +56,8 @@ export function CofounderProfileClient({
                       <p className="font-label text-[10.5px] uppercase tracking-[0.16em] text-[#7A6448]">
                         {profile.designation}
                       </p>
-                      <p className="font-body text-[12px] text-[#5D584F] max-w-[26ch] mx-auto pt-2 leading-relaxed">
-                        Official leadership portrait slot — ready for{" "}
-                        <code className="font-mono text-[11px] bg-[#EAE3D2] px-1.5 py-0.5 rounded">
-                          public/images/subhranshu-sekhar.jpg
-                        </code>
+                      <p className="font-body text-[12px] text-[#5D584F] max-w-[26ch] mx-auto pt-1.5 leading-relaxed">
+                        Skinbeauty4u Leadership Profile
                       </p>
                     </div>
                   </div>

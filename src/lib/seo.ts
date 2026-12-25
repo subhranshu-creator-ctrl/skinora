@@ -39,12 +39,13 @@ const LEADERSHIP_REGISTRY: PublicLeadershipProfile[] = [
     name: "Subhranshu Sekhar",
     designation: "Co-Founder & CEO",
     organizationDesignation: "Co-Founder & CEO of Skinbeauty4u",
-    pageTitle: "Subhranshu Sekhar | Co-Founder & CEO of Skinbeauty4u",
+    pageTitle: "Subhranshu Sekhar – Co-Founder & CEO of Skinbeauty4u",
     shortBio:
-      "Subhranshu Sekhar is the Co-Founder & CEO of Skinbeauty4u, an AI-powered skin analysis and personalised skincare guidance online platform.",
+      "Subhranshu Sekhar is Co-Founder & CEO of Skinbeauty4u, an AI-powered skin analysis and personalised skincare guidance online platform.",
     paragraphs: [
-      "Subhranshu Sekhar serves as the Co-Founder & CEO of Skinbeauty4u, an online beauty-technology platform built to make structured, personalised skin and hair guidance understandable and accessible from anywhere.",
-      "With a focus on product clarity, user trust, and responsible beauty-tech communication, Subhranshu leads Skinbeauty4u's product direction, customer experience, and platform operations — bridging modern AI visual assessment with transparent, everyday self-care routines.",
+      "Subhranshu Sekhar is the Co-Founder & CEO of Skinbeauty4u, leading product strategy, customer experience, and digital operations for the online beauty-technology platform.",
+      "At Skinbeauty4u, Subhranshu focuses on making structured, visual skin analysis and personalised skincare routines accessible online — combining computer-vision image assessment, transparent AI reporting, and practical daily care education.",
+      "Under his leadership as Co-Founder & CEO, Skinbeauty4u prioritizes honest communication, clear distinctions between cosmetic observations and medical care, and strict protection of user privacy across every report and analysis session.",
     ],
     whyFounded: [
       "Everyday consumers often navigate conflicting skincare advice, confusing ingredient lists, and expensive guesswork without knowing which visible characteristics matter most for their routine.",
@@ -127,6 +128,11 @@ export function buildCofounderPersonJsonLd(hasPortrait = false) {
     description: cofounder.shortBio,
     url: `${SITE_URL}${cofounder.slug}`,
     image: resolveCofounderImageUrl(hasPortrait),
+    knowsAbout: [
+      "AI Skin Analysis",
+      "Personalised Skincare Guidance",
+      "Digital Beauty Intelligence",
+    ],
     worksFor: {
       "@id": `${SITE_URL}/#organization`,
     },
@@ -150,12 +156,31 @@ export function buildCofounderProfilePageGraphJsonLd(hasPortrait = false) {
     "@graph": [
       personEntity,
       {
+        "@type": "BreadcrumbList",
+        "@id": `${SITE_URL}${cofounder.slug}#breadcrumb`,
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "Skinbeauty4u",
+            item: SITE_URL,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: `${cofounder.name} – ${cofounder.designation}`,
+            item: `${SITE_URL}${cofounder.slug}`,
+          },
+        ],
+      },
+      {
         "@type": "ProfilePage",
         "@id": `${SITE_URL}${cofounder.slug}#profilepage`,
         url: `${SITE_URL}${cofounder.slug}`,
         name: cofounder.pageTitle,
         description: cofounder.shortBio,
         isPartOf: { "@id": `${SITE_URL}/#website` },
+        breadcrumb: { "@id": `${SITE_URL}${cofounder.slug}#breadcrumb` },
         about: { "@id": `${SITE_URL}${cofounder.slug}#person` },
         mainEntity: { "@id": `${SITE_URL}${cofounder.slug}#person` },
       },

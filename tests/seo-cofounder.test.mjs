@@ -35,7 +35,7 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(cofounder.slug, "/cofounder");
   assert.equal(
     cofounder.pageTitle,
-    "Subhranshu Sekhar | Co-Founder & CEO of Skinbeauty4u"
+    "Subhranshu Sekhar – Co-Founder & CEO of Skinbeauty4u"
   );
   assert.equal(cofounder.linkedInUrl, null);
   assert.equal(seoMod.getPublicLeadershipProfiles().length, 1);
@@ -57,8 +57,13 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   const profilePage = profileGraph["@graph"].find(
     (n) => n["@type"] === "ProfilePage"
   );
+  const breadcrumb = profileGraph["@graph"].find(
+    (n) => n["@type"] === "BreadcrumbList"
+  );
   assert.ok(person);
   assert.ok(profilePage);
+  assert.ok(breadcrumb);
+  assert.ok(Array.isArray(person.knowsAbout) && person.knowsAbout.length > 0);
   assert.equal(person.name, "Subhranshu Sekhar");
   assert.equal(person.jobTitle, "Co-Founder & CEO");
   assert.equal(person.url, "https://skinora-sand.vercel.app/cofounder");
@@ -104,10 +109,28 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.ok(robotsCfg.rules[0].disallow.includes("/api/"));
   assert.ok(robotsCfg.rules[0].allow.includes("/cofounder"));
 
+  // Verify homepage links directly to /cofounder and public routes preserve privacy
+  const homeShellContent = fs.readFileSync(
+    path.join(projectRoot, "src/components/HomepageShell.tsx"),
+    "utf8"
+  );
+  assert.ok(homeShellContent.includes('href="/cofounder"'));
+
+  const cofounderClientContent = fs.readFileSync(
+    path.join(projectRoot, "src/components/CofounderProfileClient.tsx"),
+    "utf8"
+  );
+  assert.equal(
+    cofounderClientContent.includes("public/images/"),
+    false,
+    "Do not leak internal repository paths onto public HTML"
+  );
+
   // Verify zero public exposure of second founder in public components
   for (const rel of [
     "src/app/cofounder/page.tsx",
     "src/components/CofounderProfileClient.tsx",
+    "src/components/HomepageShell.tsx",
     "src/components/AboutPageClient.tsx",
     "src/components/Footer.tsx",
     "src/app/layout.tsx",

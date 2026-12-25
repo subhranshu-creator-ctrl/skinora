@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: "Member Dashboard — Skinbeauty4u",
   description:
     "Your personal Skinbeauty4u studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
+  robots: { index: false, follow: false },
 };
 
 async function DashboardGate({

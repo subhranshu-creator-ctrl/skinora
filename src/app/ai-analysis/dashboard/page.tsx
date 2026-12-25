@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "AI Analysis Dashboard — Skinbeauty4u",
   description:
     "Authenticated Skinbeauty4u AI skin, hair, and scalp analysis dashboard.",
+  robots: { index: false, follow: false },
 };
 
 async function DashboardGate({
