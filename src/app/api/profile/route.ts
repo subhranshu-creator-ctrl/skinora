@@ -8,6 +8,8 @@ import {
 import { getWhatsAppDeliveryStatus } from "@/lib/whatsapp/service";
 
 const FORBIDDEN_PRIVILEGE_KEYS = [
+  "memberId",
+  "member_id",
   "role",
   "isCeo",
   "isFounder",

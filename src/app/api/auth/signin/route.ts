@@ -5,32 +5,53 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
-import { findUserByEmail, recordLocalUserLogin, toPublicUser } from "@/lib/serverStore";
+import {
+  isValidMemberId,
+  looksLikeMemberIdInput,
+} from "@/lib/memberId/generator";
+import {
+  findUserByEmail,
+  findUserByMemberId,
+  recordLocalUserLogin,
+  toPublicUser,
+} from "@/lib/serverStore";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
+      identifier?: unknown;
       email?: unknown;
       password?: unknown;
     };
 
-    const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const rawIdentifier =
+      typeof body.identifier === "string"
+        ? body.identifier.trim()
+        : typeof body.email === "string"
+          ? body.email.trim()
+          : "";
     const password = typeof body.password === "string" ? body.password : "";
 
-    if (!EMAIL_PATTERN.test(email) || !password) {
+    const isMemberId = looksLikeMemberIdInput(rawIdentifier);
+    if (
+      !password ||
+      (!isMemberId && !EMAIL_PATTERN.test(rawIdentifier.toLowerCase())) ||
+      (isMemberId && !isValidMemberId(rawIdentifier))
+    ) {
       return NextResponse.json(
-        { error: "Please enter both a valid email and password." },
+        { error: "Please enter a valid Email or Member ID and password." },
         { status: 400 }
       );
     }
 
-    const stored = await findUserByEmail(email);
+    const stored = isMemberId
+      ? await findUserByMemberId(rawIdentifier)
+      : await findUserByEmail(rawIdentifier.toLowerCase());
     if (!stored || !verifyPassword(password, stored.passwordHash)) {
       return NextResponse.json(
-        { error: "Invalid email or password." },
+        { error: "Invalid credentials." },
         { status: 401 }
       );
     }

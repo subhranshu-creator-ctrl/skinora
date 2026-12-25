@@ -5,6 +5,11 @@ import path from "node:path";
 import { SUBSCRIPTION_PLANS, type AnalysisFocusId, type AnalysisTierId } from "@/data/alba";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {
+  generateSecureMemberId,
+  isValidMemberId,
+  normalizeMemberId,
+} from "@/lib/memberId/generator";
+import {
   hasUnlimitedAccessEmail,
   hasVerifiedCeoRole,
   isCeoEmail,
@@ -49,6 +54,7 @@ export interface ReviewInvitationRecord {
 
 export interface StoredUser {
   id: string;
+  memberId?: string | null;
   name: string;
   email: string;
   emailVerified?: boolean;
@@ -72,6 +78,7 @@ export interface StoredUser {
 
 export interface PublicUser {
   id: string;
+  memberId?: string | null;
   name: string;
   email: string;
   plan: SubscriptionPlanId;
@@ -522,6 +529,7 @@ export function toPublicUser(user: StoredUser): PublicUser {
         : user.plan;
   return {
     id: user.id,
+    memberId: user.memberId ?? null,
     name: user.name,
     email: user.email,
     plan: safePlan,
@@ -538,6 +546,37 @@ export function toPublicUser(user: StoredUser): PublicUser {
     preferredReportDelivery: user.preferredReportDelivery ?? "email",
     createdAt: user.createdAt,
   };
+}
+
+function allocateStoreMemberId(store: StoreShape, preferred?: string | null): string {
+  const normPref = normalizeMemberId(preferred);
+  if (
+    normPref &&
+    isValidMemberId(normPref) &&
+    !store.users.some((u) => normalizeMemberId(u.memberId) === normPref)
+  ) {
+    return normPref;
+  }
+  for (let i = 0; i < 64; i += 1) {
+    const candidate = generateSecureMemberId();
+    if (!store.users.some((u) => normalizeMemberId(u.memberId) === candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error("UNABLE_TO_ALLOCATE_MEMBER_ID");
+}
+
+function ensureUserMemberId(store: StoreShape, user: StoredUser): boolean {
+  if (user.memberId && isValidMemberId(user.memberId)) {
+    const upper = normalizeMemberId(user.memberId);
+    if (user.memberId !== upper) {
+      user.memberId = upper;
+      return true;
+    }
+    return false;
+  }
+  user.memberId = allocateStoreMemberId(store);
+  return true;
 }
 
 function applyFreeAllowanceUpgrade(user: StoredUser): boolean {
@@ -569,6 +608,23 @@ export async function findUserByEmail(
   return withStoreLock(async () => {
     const store = await readStore();
     const user = store.users.find((u) => u.email === normalized) ?? null;
+    if (user && (applyFreeAllowanceUpgrade(user) || ensureUserMemberId(store, user))) {
+      await writeStore(store);
+    }
+    return user;
+  });
+}
+
+export async function findUserByMemberId(
+  memberId: string
+): Promise<StoredUser | null> {
+  const normalized = normalizeMemberId(memberId);
+  if (!isValidMemberId(normalized)) return null;
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user =
+      store.users.find((u) => normalizeMemberId(u.memberId) === normalized) ??
+      null;
     if (user && applyFreeAllowanceUpgrade(user)) {
       await writeStore(store);
     }
@@ -580,7 +636,7 @@ export async function findUserById(id: string): Promise<StoredUser | null> {
   return withStoreLock(async () => {
     const store = await readStore();
     const user = store.users.find((u) => u.id === id) ?? null;
-    if (user && applyFreeAllowanceUpgrade(user)) {
+    if (user && (applyFreeAllowanceUpgrade(user) || ensureUserMemberId(store, user))) {
       await writeStore(store);
     }
     return user;
@@ -676,6 +732,7 @@ export async function createFreePlanUser(input: {
     const now = new Date().toISOString();
     const user: StoredUser = {
       id: crypto.randomUUID(),
+      memberId: allocateStoreMemberId(store),
       name: input.name.trim(),
       email: normalizedEmail,
       emailVerified: false,
@@ -753,6 +810,9 @@ export async function ensureSupabaseUserRecord(input: {
     const byId = store.users.find((u) => u.id === input.id);
     if (byId) {
       let dirty = applyFreeAllowanceUpgrade(byId);
+      if (ensureUserMemberId(store, byId)) {
+        dirty = true;
+      }
       if (normalizedEmail && byId.email !== normalizedEmail) {
         byId.email = normalizedEmail;
         dirty = true;
@@ -816,6 +876,7 @@ export async function ensureSupabaseUserRecord(input: {
       byEmail.id = input.id;
       byEmail.emailVerified = verified;
       applyFreeAllowanceUpgrade(byEmail);
+      ensureUserMemberId(store, byEmail);
       if (displayName && !byEmail.name) {
         byEmail.name = displayName;
       }
@@ -868,6 +929,7 @@ export async function ensureSupabaseUserRecord(input: {
     const now = new Date().toISOString();
     const user: StoredUser = {
       id: input.id,
+      memberId: allocateStoreMemberId(store),
       name: displayName,
       email: normalizedEmail,
       emailVerified: verified,

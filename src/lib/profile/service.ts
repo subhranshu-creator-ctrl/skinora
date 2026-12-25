@@ -144,6 +144,10 @@ export async function updateAuthenticatedUserProfile(params: {
         emailChanged,
         user: {
           ...params.user,
+          memberId:
+            typeof p.memberId === "string" && p.memberId.trim()
+              ? p.memberId.trim().toUpperCase()
+              : params.user.memberId ?? null,
           name: cleanName,
           email: cleanEmail,
           whatsappNumber: waResult.normalized,

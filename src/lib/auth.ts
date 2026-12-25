@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import { ensureAuthoritativeCreditAccount } from "@/lib/credits/service";
+import { isValidMemberId, normalizeMemberId } from "@/lib/memberId/generator";
+import { ensureMemberIdForAuthenticatedUser } from "@/lib/memberId/service";
 import {
   findUserById,
   toPublicUser,
@@ -197,6 +199,10 @@ export async function getSessionUser(): Promise<PublicUser | null> {
         const p = profileData as Record<string, unknown>;
         hydratedUser = {
           ...hydratedUser,
+          memberId:
+            typeof p.memberId === "string" && isValidMemberId(p.memberId)
+              ? normalizeMemberId(p.memberId)
+              : hydratedUser.memberId ?? null,
           name:
             typeof p.fullName === "string" && p.fullName.trim()
               ? p.fullName.trim()
@@ -212,10 +218,29 @@ export async function getSessionUser(): Promise<PublicUser | null> {
           whatsappVerified: Boolean(p.whatsappVerified),
           preferredReportDelivery:
             p.preferredReportDelivery === "whatsapp" ? "whatsapp" : "email",
+          createdAt:
+            typeof p.registeredAt === "string" && p.registeredAt.trim()
+              ? p.registeredAt
+              : hydratedUser.createdAt,
         };
       }
     } catch {
       // Optional before profile migration is applied
+    }
+
+    if (!hydratedUser.memberId) {
+      const ensuredMember = await ensureMemberIdForAuthenticatedUser({
+        userId: user.id,
+        email: hydratedUser.email,
+        fullName: hydratedUser.name,
+        supabaseClient: supabase,
+      }).catch(() => ({ memberId: null, registeredAt: null }));
+      if (ensuredMember.memberId) {
+        hydratedUser.memberId = ensuredMember.memberId;
+      }
+      if (ensuredMember.registeredAt) {
+        hydratedUser.createdAt = ensuredMember.registeredAt;
+      }
     }
 
     return hydratedUser;

@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from "react";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { AlbaModal } from "@/components/AlbaModal";
 import { ConsultSection } from "@/components/ConsultSection";
+import { DigitalMemberIdCard } from "@/components/DigitalMemberIdCard";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { PasswordInput } from "@/components/PasswordInput";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
@@ -291,6 +292,7 @@ export function UserDashboardShell({
   const [reportDeliveryNotice, setReportDeliveryNotice] = useState("");
   const [reportDeliveryError, setReportDeliveryError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [copiedProfileMemberId, setCopiedProfileMemberId] = useState(false);
 
   // Edit Profile (name, email, optional WhatsApp, delivery preference) state
   const [editFullName, setEditFullName] = useState(initialData.user.name);
@@ -1217,6 +1219,9 @@ export function UserDashboardShell({
                   </button>
                 </div>
               </section>
+
+              {/* Digital Member ID Card */}
+              <DigitalMemberIdCard user={user} />
 
               {/* Real Statistics Row */}
               <section
@@ -2481,6 +2486,40 @@ export function UserDashboardShell({
                 </div>
 
                 <dl className="flex flex-col gap-3 pt-3 border-t border-[#EFECE4] font-body text-[13.5px]">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#C5A477]/55 bg-[#FBF8F0] px-3 py-2">
+                    <dt className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+                      Member ID
+                    </dt>
+                    <dd className="flex items-center gap-2">
+                      <span
+                        data-testid="profile-member-id"
+                        className="font-mono text-[13px] font-semibold text-[#27211C]"
+                      >
+                        {user.memberId || "Pending Sync"}
+                      </span>
+                      {user.memberId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!user.memberId) return;
+                            void navigator.clipboard
+                              ?.writeText(user.memberId)
+                              .then(() => {
+                                setCopiedProfileMemberId(true);
+                                window.setTimeout(
+                                  () => setCopiedProfileMemberId(false),
+                                  2000
+                                );
+                              })
+                              .catch(() => undefined);
+                          }}
+                          className="cursor-pointer rounded-full border border-[#C5A477]/80 bg-[#FFFFFF] px-2.5 py-0.5 font-label text-[9.5px] uppercase tracking-[0.08em] text-[#27211C] hover:border-[#8D6E42]"
+                        >
+                          {copiedProfileMemberId ? "Copied" : "Copy"}
+                        </button>
+                      )}
+                    </dd>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-[#6B655D]">Account Tier</dt>
                     <dd className="font-medium text-[#0F3D2E]">
@@ -2525,7 +2564,7 @@ export function UserDashboardShell({
                       Edit Profile
                     </h3>
                     <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
-                      Update your full name, email address (no confirmation email required), optional WhatsApp number, and preferred report delivery channel.
+                      Update your full name, email address (no confirmation email required), optional WhatsApp number, and preferred report delivery channel. Your permanent Member ID stays unchanged.
                     </p>
                   </div>
 

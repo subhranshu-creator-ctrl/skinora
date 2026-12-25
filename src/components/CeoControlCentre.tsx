@@ -219,6 +219,7 @@ export function CeoControlCentre({
   const [userStats, setUserStats] = useState<CeoUserManagementStats | null>(null);
   const [userSource, setUserSource] = useState<"supabase" | "local_store" | null>(null);
   const [selectedUserDetail, setSelectedUserDetail] = useState<CeoManagedUserRow | null>(null);
+  const [copiedCeoMemberId, setCopiedCeoMemberId] = useState<string | null>(null);
 
   // Analyses state
   const [analyses, setAnalyses] = useState<CeoAnalysisItem[]>([]);
@@ -1081,7 +1082,7 @@ export function CeoControlCentre({
                     setUserSearch(e.target.value);
                     setUserPage(1);
                   }}
-                  placeholder="Search by name, email, or user ID..."
+                  placeholder="Search by real name, email, Member ID (SB4U-...), or ID..."
                   className="flex-1 min-w-[210px] rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2 font-body text-[13.5px]"
                 />
                 <select
@@ -1134,12 +1135,12 @@ export function CeoControlCentre({
               <table className="w-full text-left border-collapse font-body text-[13px]">
                 <thead>
                   <tr className="border-b border-[#E4DFD4] bg-[#FAF8F2] text-[#7A6448] font-label text-[10px] uppercase tracking-[0.12em]">
-                    <th className="py-3 px-4">User ID</th>
+                    <th className="py-3 px-4">Member ID</th>
                     <th className="py-3 px-4">Name</th>
                     <th className="py-3 px-4">Email</th>
                     <th className="py-3 px-4">Registration Date</th>
                     <th className="py-3 px-4">Last Login</th>
-                    <th className="py-3 px-4">Subscription</th>
+                    <th className="py-3 px-4">Subscription &amp; Credits</th>
                     <th className="py-3 px-4">Account Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -1154,11 +1155,40 @@ export function CeoControlCentre({
                   ) : (
                     users.map((u) => (
                       <tr key={u.id} className="hover:bg-[#FAF8F2]/60">
-                        <td
-                          className="py-3 px-4 font-mono text-[11.5px] text-[#5D584F] max-w-[140px] truncate"
-                          title={u.id}
-                        >
-                          {u.id}
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[12px] font-semibold text-[#27211C]">
+                              {u.memberId || "Pending"}
+                            </span>
+                            {u.memberId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!u.memberId) return;
+                                  void navigator.clipboard
+                                    ?.writeText(u.memberId)
+                                    .then(() => {
+                                      setCopiedCeoMemberId(u.id);
+                                      window.setTimeout(
+                                        () => setCopiedCeoMemberId(null),
+                                        1800
+                                      );
+                                    })
+                                    .catch(() => undefined);
+                                }}
+                                title="Copy Member ID"
+                                className="cursor-pointer rounded border border-[#D8D0BE] bg-[#FAF8F2] px-1.5 py-0.5 font-label text-[9px] uppercase text-[#5D584F] hover:border-[#C5A477]"
+                              >
+                                {copiedCeoMemberId === u.id ? "Copied" : "Copy"}
+                              </button>
+                            )}
+                          </div>
+                          <p
+                            className="font-mono text-[10px] text-[#8E877D] max-w-[140px] truncate mt-0.5"
+                            title={u.id}
+                          >
+                            {u.id}
+                          </p>
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1184,9 +1214,14 @@ export function CeoControlCentre({
                           </p>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="capitalize font-medium text-[#27211C]">
+                          <p className="capitalize font-medium text-[#27211C]">
                             {u.plan}
-                          </span>
+                          </p>
+                          <p className="text-[11px] text-[#6B655D]">
+                            {u.basicCredits >= 999999
+                              ? "Unlimited credits"
+                              : `${u.basicCredits} Basic · ${u.advancedCredits} Adv`}
+                          </p>
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-col items-start gap-1">
@@ -3060,12 +3095,40 @@ export function CeoControlCentre({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] font-body">
-              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+              <div className="rounded-xl bg-[#FBF8F0] border border-[#C5A477]/60 p-3">
                 <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-                  User ID
+                  Skinbeauty4u Member ID
                 </p>
-                <p className="font-mono text-[12px] text-[#27211C] break-all mt-1">
-                  {selectedUserDetail.id}
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <p className="font-mono text-[14px] font-bold text-[#27211C]">
+                    {selectedUserDetail.memberId || "Pending Sync"}
+                  </p>
+                  {selectedUserDetail.memberId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!selectedUserDetail.memberId) return;
+                        void navigator.clipboard
+                          ?.writeText(selectedUserDetail.memberId)
+                          .then(() => {
+                            setCopiedCeoMemberId(selectedUserDetail.id);
+                            window.setTimeout(
+                              () => setCopiedCeoMemberId(null),
+                              1800
+                            );
+                          })
+                          .catch(() => undefined);
+                      }}
+                      className="cursor-pointer rounded-full border border-[#C5A477] bg-white px-2.5 py-0.5 font-label text-[9.5px] uppercase text-[#27211C]"
+                    >
+                      {copiedCeoMemberId === selectedUserDetail.id
+                        ? "Copied"
+                        : "Copy"}
+                    </button>
+                  )}
+                </div>
+                <p className="font-mono text-[10.5px] text-[#6B655D] break-all mt-1">
+                  UUID: {selectedUserDetail.id}
                 </p>
               </div>
               <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">

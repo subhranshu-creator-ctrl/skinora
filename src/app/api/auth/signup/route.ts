@@ -5,6 +5,7 @@ import {
   hashPassword,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
+import { sendMemberRegistrationEmail } from "@/lib/memberId/email";
 import { createFreePlanUser } from "@/lib/serverStore";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -49,8 +50,24 @@ export async function POST(request: Request) {
       passwordHash,
     });
 
+    const emailDelivery = user.memberId
+      ? await sendMemberRegistrationEmail({
+          toEmail: user.email,
+          fullName: user.name,
+          memberId: user.memberId,
+        })
+      : {
+          sent: false,
+          configured: false,
+          provider: null,
+          message: "Member ID welcome email not configured.",
+        };
+
     const token = createSessionToken(user.id);
-    const response = NextResponse.json({ user }, { status: 201 });
+    const response = NextResponse.json(
+      { user, memberId: user.memberId ?? null, emailDelivery },
+      { status: 201 }
+    );
     response.cookies.set(
       SESSION_COOKIE_NAME,
       token,

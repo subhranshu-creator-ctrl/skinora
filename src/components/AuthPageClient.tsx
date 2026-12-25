@@ -21,7 +21,7 @@ interface AuthPageClientProps {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function mapSupabaseAuthError(message: string, isSignUp: boolean): string {
+function mapAuthError(message: string, isSignUp: boolean): string {
   const lower = message.toLowerCase();
   if (lower.includes("already registered") || lower.includes("already exists")) {
     return "An account with this email already exists. Please sign in instead.";
@@ -29,8 +29,8 @@ function mapSupabaseAuthError(message: string, isSignUp: boolean): string {
   if (lower.includes("email not confirmed")) {
     return "Please verify your email address using the confirmation link sent to your inbox before signing in.";
   }
-  if (lower.includes("invalid login credentials")) {
-    return "Invalid email or password. Please check your credentials and try again.";
+  if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
+    return "Invalid credentials. Please check your Email / Member ID and password and try again.";
   }
   if (lower.includes("password") && lower.includes("at least")) {
     return "Password must be at least 8 characters long.";
@@ -49,6 +49,15 @@ function mapSupabaseAuthError(message: string, isSignUp: boolean): string {
   );
 }
 
+interface RegistrationSuccessData {
+  memberId: string | null;
+  hasSession: boolean;
+  email: string;
+  name: string;
+  emailDeliveryMessage: string;
+  emailSent: boolean;
+}
+
 export function AuthPageClient({
   mode,
   nextPath,
@@ -57,11 +66,13 @@ export function AuthPageClient({
   const [dialog, setDialog] = useState<AlbaDialogState>(null);
 
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState(initialError);
-  const [verificationSentTo, setVerificationSentTo] = useState("");
+  const [registrationSuccess, setRegistrationSuccess] =
+    useState<RegistrationSuccessData | null>(null);
+  const [copiedMemberId, setCopiedMemberId] = useState(false);
   const [resendEmailTarget, setResendEmailTarget] = useState("");
   const [resendStatus, setResendStatus] = useState("");
   const [resending, setResending] = useState(false);
@@ -71,53 +82,89 @@ export function AuthPageClient({
   const safeNextPath = sanitizeNextPath(nextPath, "/dashboard");
   const switchHref = `${isSignUp ? "/signin" : "/signup"}?next=${encodeURIComponent(safeNextPath)}`;
 
+  const handleCopyMemberId = async () => {
+    if (!registrationSuccess?.memberId) return;
+    try {
+      await navigator.clipboard.writeText(registrationSuccess.memberId);
+      setCopiedMemberId(true);
+      window.setTimeout(() => setCopiedMemberId(false), 2400);
+    } catch {
+      setCopiedMemberId(false);
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
-    setVerificationSentTo("");
+    setRegistrationSuccess(null);
 
     const trimmedName = name.trim();
-    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedIdentifier = identifier.trim();
 
     if (isSignUp && trimmedName.length < 2) {
       setError("Please enter your full name (at least 2 characters).");
       return;
     }
-    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < (isSignUp ? 8 : 1)) {
-      setError(
-        isSignUp
-          ? "Password must be at least 8 characters long."
-          : "Please enter your password."
-      );
-      return;
-    }
-    if (isSignUp && password !== confirmPassword) {
-      setError("Password confirmation does not match.");
-      return;
-    }
 
-    setSubmitting(true);
-
-    try {
-      const { configured } = getSupabaseConfig();
-      if (!configured) {
-        setError(
-          "Supabase authentication is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to .env.local."
-        );
-        setSubmitting(false);
+    if (isSignUp) {
+      const normalizedEmail = trimmedIdentifier.toLowerCase();
+      if (!normalizedEmail || !EMAIL_PATTERN.test(normalizedEmail)) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+      if (password.length < 8) {
+        setError("Password must be at least 8 characters long.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Password confirmation does not match.");
         return;
       }
 
-      const supabase = createClient();
+      setSubmitting(true);
+      try {
+        const { configured } = getSupabaseConfig();
+        if (!configured) {
+          // Offline / local fallback registration
+          const localRes = await fetch("/api/auth/signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              name: trimmedName,
+              email: normalizedEmail,
+              password,
+            }),
+          });
+          const localData = (await localRes.json()) as {
+            error?: string;
+            user?: { memberId?: string | null; name?: string; email?: string };
+            memberId?: string | null;
+            emailDelivery?: { sent?: boolean; message?: string };
+          };
+          if (!localRes.ok || !localData.user) {
+            setError(localData.error || "Unable to create your account right now.");
+            setSubmitting(false);
+            return;
+          }
+          setRegistrationSuccess({
+            memberId: localData.memberId ?? localData.user.memberId ?? null,
+            hasSession: true,
+            email: normalizedEmail,
+            name: trimmedName,
+            emailSent: Boolean(localData.emailDelivery?.sent),
+            emailDeliveryMessage:
+              localData.emailDelivery?.message ||
+              "Your account has been created. Please copy and save your Member ID above.",
+          });
+          setSubmitting(false);
+          return;
+        }
 
-      if (isSignUp) {
+        const supabase = createClient();
         const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`;
         const { data, error: signUpError } = await supabase.auth.signUp({
-          email: trimmedEmail,
+          email: normalizedEmail,
           password,
           options: {
             data: {
@@ -128,12 +175,11 @@ export function AuthPageClient({
         });
 
         if (signUpError) {
-          setError(mapSupabaseAuthError(signUpError.message, true));
+          setError(mapAuthError(signUpError.message, true));
           setSubmitting(false);
           return;
         }
 
-        // Supabase returns empty identities array when email is already registered (anti-enumeration)
         if (
           data.user &&
           Array.isArray(data.user.identities) &&
@@ -151,51 +197,101 @@ export function AuthPageClient({
             method: "POST",
             credentials: "same-origin",
           }).catch(() => undefined);
-          await fetch("/api/auth/track-login", {
-        method: "POST",
-        credentials: "same-origin",
-      }).catch(() => undefined);
-
-      window.location.assign(safeNextPath);
-          return;
         }
 
-        setVerificationSentTo(trimmedEmail);
-        setResendEmailTarget(trimmedEmail);
-        setSubmitting(false);
-        return;
-      }
-
-      const { data, error: signInError } =
-        await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
-          password,
+        // Only display generated Member ID after backend confirms creation
+        const regConfirmRes = await fetch("/api/auth/complete-registration", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ userId: data.user?.id ?? "" }),
         });
 
-      if (signInError || !data.session) {
-        const rawMsg = signInError?.message ?? "Invalid email or password.";
-        if (rawMsg.toLowerCase().includes("email not confirmed")) {
-          setResendEmailTarget(trimmedEmail);
+        let confirmedMemberId: string | null = null;
+        let emailSent = false;
+        let emailDeliveryMessage = data.session
+          ? "Your account has been created. Save your Skinbeauty4u Member ID above."
+          : `We sent a confirmation email to ${normalizedEmail}. Verify your email link before signing in.`;
+
+        if (regConfirmRes.ok) {
+          const confirmPayload = (await regConfirmRes.json()) as {
+            confirmed?: boolean;
+            memberId?: string | null;
+            emailDelivery?: { sent?: boolean; message?: string };
+          };
+          if (confirmPayload.confirmed) {
+            confirmedMemberId = confirmPayload.memberId ?? null;
+            emailSent = Boolean(confirmPayload.emailDelivery?.sent);
+            if (confirmPayload.emailDelivery?.message) {
+              emailDeliveryMessage = confirmPayload.emailDelivery.message;
+            }
+          }
         }
-        setError(mapSupabaseAuthError(rawMsg, false));
+
+        setResendEmailTarget(normalizedEmail);
+        setRegistrationSuccess({
+          memberId: confirmedMemberId,
+          hasSession: Boolean(data.session),
+          email: normalizedEmail,
+          name: trimmedName,
+          emailSent,
+          emailDeliveryMessage,
+        });
+        setSubmitting(false);
+        return;
+      } catch {
+        setError("Network error while connecting to authentication service.");
         setSubmitting(false);
         return;
       }
+    }
 
-      await fetch("/api/auth/track-login", {
+    // Dual-Login flow (accepts either Email Address OR SB4U-XXXXXX Member ID + Password)
+    if (!trimmedIdentifier) {
+      setError("Please enter your Email Address or Skinbeauty4u User ID.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-      }).catch(() => undefined);
+        body: JSON.stringify({
+          identifier: trimmedIdentifier,
+          password,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+        allowResendEmail?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        if (data.allowResendEmail) {
+          setResendEmailTarget(data.allowResendEmail);
+        }
+        setError(mapAuthError(data.error || "", false));
+        setSubmitting(false);
+        return;
+      }
 
       window.location.assign(safeNextPath);
     } catch {
-      setError("Network error while connecting to Supabase authentication.");
+      setError("Network error while signing in. Please try again.");
       setSubmitting(false);
     }
   };
 
   const handleResendVerification = async () => {
-    const targetEmail = (resendEmailTarget || email).trim().toLowerCase();
+    const targetEmail = (resendEmailTarget || identifier).trim().toLowerCase();
     if (!targetEmail || !EMAIL_PATTERN.test(targetEmail)) return;
     setResending(true);
     setResendStatus("");
@@ -208,7 +304,7 @@ export function AuthPageClient({
         options: { emailRedirectTo: redirectTo },
       });
       if (resendErr) {
-        setResendStatus(mapSupabaseAuthError(resendErr.message, true));
+        setResendStatus(mapAuthError(resendErr.message, true));
       } else {
         setResendStatus(`Verification link re-sent to ${targetEmail}.`);
       }
@@ -227,59 +323,124 @@ export function AuthPageClient({
         <Interactive3DCard
           tone="light"
           intensity="subtle"
-          className="w-full max-w-[520px] rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 shadow-[0_22px_52px_-18px_rgba(145,121,88,0.22)] p-7 sm:p-10 flex flex-col gap-7"
+          className="w-full max-w-[540px] rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 shadow-[0_22px_52px_-18px_rgba(145,121,88,0.22)] p-7 sm:p-10 flex flex-col gap-7"
         >
           <div className="flex flex-col gap-2.5 pb-5 border-b border-outline-variant/60">
             <span className="font-label text-mono-xs uppercase tracking-[0.16em] text-[#7A6448]">
-              {isSignUp ? "Create Free Account" : "Welcome Back"}
+              {registrationSuccess
+                ? "Registration Complete"
+                : isSignUp
+                  ? "Create Free Account"
+                  : "Welcome Back"}
             </span>
             <h1 className="font-display text-headline-lg text-on-surface">
-              {isSignUp ? (
+              {registrationSuccess ? (
+                "Welcome to Skinbeauty4u!"
+              ) : isSignUp ? (
                 "Start Your Free Analysis."
               ) : (
                 <>
-                  Sign In to{" "}
+                  Welcome Back to{" "}
                   <em className="italic font-medium">Skinbeauty4u</em>.
                 </>
               )}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant text-pretty">
-              {isSignUp
-                ? "Create your account to unlock 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) on the Free plan."
-                : "Sign in to access your personal AI Analysis dashboard and remaining credits."}
+              {registrationSuccess
+                ? "Your account has been successfully created."
+                : isSignUp
+                  ? "Create your account to unlock 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) on the Free plan."
+                  : "Sign in using either your registered Email Address or Skinbeauty4u Member ID."}
             </p>
           </div>
 
-          {verificationSentTo ? (
+          {registrationSuccess ? (
             <div
               role="status"
-              className="relative z-20 rounded-xl border border-[#C5A477] bg-[#EDE5D8]/75 p-5 flex flex-col gap-3"
+              className="relative z-20 rounded-2xl border border-[#C5A477] bg-gradient-to-br from-[#FBF8F0] to-[#F3EAD5] p-6 flex flex-col gap-4"
             >
-              <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
-                Verify Your Email
-              </span>
-              <p className="font-body text-body-md text-on-surface">
-                We sent a confirmation email to{" "}
-                <strong className="font-medium">{verificationSentTo}</strong>.
-                Please click the verification link in your inbox before signing
-                in.
-              </p>
+              {registrationSuccess.memberId ? (
+                <>
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#7A6448]">
+                    Your unique Skinbeauty4u Member ID
+                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5A477]/80 bg-[#FFFFFF] px-4 py-3.5 shadow-2xs">
+                    <span
+                      data-testid="registration-member-id"
+                      className="font-mono text-[22px] sm:text-[25px] font-bold tracking-[0.08em] text-[#27211C]"
+                    >
+                      {registrationSuccess.memberId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyMemberId()}
+                      className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FAF8F2] px-4 py-1.5 font-label text-[10.5px] uppercase tracking-[0.1em] text-[#27211C] hover:bg-[#EFE5D1] transition-colors"
+                    >
+                      {copiedMemberId ? "Copied User ID!" : "Copy User ID"}
+                    </button>
+                  </div>
+                  <p className="font-body text-[13.5px] text-[#4A433D] leading-relaxed">
+                    Please save this ID now. You can use{" "}
+                    <strong className="font-medium text-[#27211C]">
+                      {registrationSuccess.memberId}
+                    </strong>{" "}
+                    instead of your email address when logging in with your password.
+                  </p>
+                </>
+              ) : (
+                <p className="font-body text-[14px] text-[#27211C] leading-relaxed">
+                  We sent a verification link to{" "}
+                  <strong className="font-medium">{registrationSuccess.email}</strong>. Your unique Skinbeauty4u Member ID will appear on your dashboard right after verifying your email.
+                </p>
+              )}
+
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 font-body text-[12.5px] leading-relaxed ${
+                  registrationSuccess.emailSent
+                    ? "border-[#B8D0C3] bg-[#EAF2EE] text-[#0F3D2E]"
+                    : "border-[#DFD5BE] bg-[#FFFFFF]/80 text-[#5D584F]"
+                }`}
+              >
+                {registrationSuccess.emailDeliveryMessage}
+              </div>
+
+              {!registrationSuccess.hasSession && (
+                <p className="font-body text-[13px] text-[#5D584F]">
+                  Please confirm the verification link sent to{" "}
+                  <strong className="text-[#27211C]">{registrationSuccess.email}</strong>{" "}
+                  before signing in.
+                </p>
+              )}
+
               <div className="pt-1 flex flex-wrap items-center gap-3">
-                <Link
-                  href={`/signin?next=${encodeURIComponent(safeNextPath)}`}
-                  className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md hover:bg-secondary transition-colors"
-                >
-                  <span>Go to Sign In</span>
-                  <ArrowForwardIcon className="h-4 w-4" />
-                </Link>
-                <button
-                  type="button"
-                  disabled={resending}
-                  onClick={() => void handleResendVerification()}
-                  className="cursor-pointer rounded-full border border-[#C5A477] bg-surface px-4 py-2 font-body text-label-md text-on-surface hover:bg-[#EDE5D8] disabled:opacity-50"
-                >
-                  {resending ? "Sending..." : "Resend Verification"}
-                </button>
+                {registrationSuccess.hasSession ? (
+                  <button
+                    type="button"
+                    onClick={() => window.location.assign(safeNextPath)}
+                    className="cursor-pointer inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md hover:bg-secondary transition-colors"
+                  >
+                    <span>Continue to Dashboard</span>
+                    <ArrowForwardIcon className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <>
+                    <Link
+                      href={`/signin?next=${encodeURIComponent(safeNextPath)}`}
+                      className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary px-6 py-2.5 font-body text-label-md hover:bg-secondary transition-colors"
+                    >
+                      <span>Go to Sign In</span>
+                      <ArrowForwardIcon className="h-4 w-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={resending}
+                      onClick={() => void handleResendVerification()}
+                      className="cursor-pointer rounded-full border border-[#C5A477] bg-surface px-4 py-2 font-body text-label-md text-on-surface hover:bg-[#EDE5D8] disabled:opacity-50"
+                    >
+                      {resending ? "Sending..." : "Resend Verification"}
+                    </button>
+                  </>
+                )}
               </div>
               {resendStatus && (
                 <p className="font-body text-xs text-[#7A6448]">{resendStatus}</p>
@@ -314,19 +475,25 @@ export function AuthPageClient({
 
               <div className="flex flex-col gap-2">
                 <label
-                  htmlFor="auth-email"
+                  htmlFor="auth-identifier"
                   className="font-label text-mono-xs uppercase tracking-[0.12em] text-on-surface-variant"
                 >
-                  Email
+                  {isSignUp
+                    ? "Email"
+                    : "Email Address or Skinbeauty4u User ID"}
                 </label>
                 <input
-                  id="auth-email"
-                  type="email"
+                  id="auth-identifier"
+                  type={isSignUp ? "email" : "text"}
                   required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  autoComplete={isSignUp ? "email" : "username"}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={
+                    isSignUp
+                      ? "you@example.com"
+                      : "Enter your email or SB4U User ID"
+                  }
                   className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                 />
               </div>

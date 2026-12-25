@@ -128,6 +128,7 @@ export async function requireCeoSession(
 
 export interface CeoManagedUserRow {
   id: string;
+  memberId: string | null;
   name: string;
   email: string;
   emailVerified: boolean;
@@ -246,6 +247,7 @@ export async function listCeoUsers(filters?: {
               : lastLoginAt;
             return {
               id: String(r.id),
+              memberId: r.member_id ? String(r.member_id).toUpperCase() : null,
               name: String(r.name ?? "Member"),
               email: String(r.email ?? ""),
               emailVerified: Boolean(r.email_verified),
@@ -287,7 +289,7 @@ export async function listCeoUsers(filters?: {
             supabase
               .from("user_profiles")
               .select(
-                "user_id, full_name, email, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
+                "user_id, member_id, full_name, email, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
               )
               .order("created_at", { ascending: false }),
             supabase
@@ -320,6 +322,7 @@ export async function listCeoUsers(filters?: {
                 : lastLoginAt;
               return {
                 id: uid,
+                memberId: p.member_id ? String(p.member_id).toUpperCase() : null,
                 name: String(p.full_name ?? credit?.name ?? "Member"),
                 email,
                 emailVerified: Boolean(p.email_verified),
@@ -365,6 +368,7 @@ export async function listCeoUsers(filters?: {
     const local = await listLocalUsersWithStats();
     rows = local.map((u) => ({
       id: u.id,
+      memberId: u.memberId ?? null,
       name: u.name,
       email: u.email,
       emailVerified: u.emailVerified,
@@ -406,7 +410,7 @@ export async function listCeoUsers(filters?: {
 
   const filtered = rows.filter((u) => {
     if (q) {
-      const hay = `${u.name} ${u.email} ${u.id}`.toLowerCase();
+      const hay = `${u.name} ${u.email} ${u.memberId ?? ""} ${u.id}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (plan && plan !== "all" && u.plan.toLowerCase() !== plan) return false;
