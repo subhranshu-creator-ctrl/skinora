@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+
+const projectRoot = process.cwd();
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      const targetNoExt = path.join(projectRoot, "src", specifier.slice(2));
+      const tsPath = targetNoExt + ".ts";
+      if (fs.existsSync(tsPath)) {
+        return { url: pathToFileURL(tsPath).href, shortCircuit: true };
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const seoMod = await import("../src/lib/seo.ts");
+const robotsMod = await import("../src/app/robots.ts");
+const sitemapMod = await import("../src/app/sitemap.ts");
+
+test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CEO designation and second co-founder privacy", () => {
+  const cofounder = seoMod.getPrimaryPublicCofounder();
+  assert.equal(cofounder.name, "Subhranshu Sekhar");
+  assert.equal(cofounder.designation, "Co-Founder & CEO");
+  assert.equal(
+    cofounder.organizationDesignation,
+    "Co-Founder & CEO of Skinbeauty4u"
+  );
+  assert.equal(cofounder.slug, "/cofounder");
+  assert.equal(
+    cofounder.pageTitle,
+    "Subhranshu Sekhar | Co-Founder & CEO of Skinbeauty4u"
+  );
+  assert.equal(cofounder.linkedInUrl, null);
+  assert.equal(seoMod.getPublicLeadershipProfiles().length, 1);
+
+  // Validate Root JSON-LD Graph
+  const rootGraph = seoMod.buildRootGraphJsonLd();
+  assert.equal(rootGraph["@context"], "https://schema.org");
+  assert.equal(rootGraph["@graph"].length, 2);
+  const org = rootGraph["@graph"].find((n) => n["@type"] === "Organization");
+  assert.ok(org);
+  assert.equal(org.name, "Skinbeauty4u");
+  assert.equal(org.url, "https://skinora-sand.vercel.app");
+  assert.deepEqual(org.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+
+  // Validate Cofounder ProfilePage JSON-LD Graph
+  const profileGraph = seoMod.buildCofounderProfilePageGraphJsonLd(false);
+  const serialized = JSON.stringify(profileGraph);
+  const person = profileGraph["@graph"].find((n) => n["@type"] === "Person");
+  const profilePage = profileGraph["@graph"].find(
+    (n) => n["@type"] === "ProfilePage"
+  );
+  assert.ok(person);
+  assert.ok(profilePage);
+  assert.equal(person.name, "Subhranshu Sekhar");
+  assert.equal(person.jobTitle, "Co-Founder & CEO");
+  assert.equal(person.url, "https://skinora-sand.vercel.app/cofounder");
+  assert.equal(
+    person.image,
+    "https://skinora-sand.vercel.app/images/skinbeauty-logo.png"
+  );
+  assert.equal(serialized.includes("linkedin.com"), false);
+  assert.equal(serialized.includes("Private Limited"), false);
+  assert.equal(serialized.includes("Pvt"), false);
+  assert.equal(/kanhu/i.test(serialized), false);
+
+  // Validate Portrait URL when portrait exists
+  const withPortraitGraph = seoMod.buildCofounderProfilePageGraphJsonLd(true);
+  const personWithImg = withPortraitGraph["@graph"].find(
+    (n) => n["@type"] === "Person"
+  );
+  assert.equal(
+    personWithImg.image,
+    "https://skinora-sand.vercel.app/images/subhranshu-sekhar.jpg"
+  );
+
+  // Validate Sitemap
+  const sitemapEntries = sitemapMod.default();
+  const urls = sitemapEntries.map((e) => e.url);
+  assert.ok(urls.includes("https://skinora-sand.vercel.app/"));
+  assert.ok(urls.includes("https://skinora-sand.vercel.app/cofounder"));
+  assert.ok(urls.includes("https://skinora-sand.vercel.app/about"));
+  assert.ok(urls.includes("https://skinora-sand.vercel.app/contact"));
+  for (const u of urls) {
+    assert.equal(u.includes("/ceo"), false);
+    assert.equal(u.includes("/dashboard"), false);
+    assert.equal(u.includes("/founder"), false);
+    assert.equal(u.includes("/signin"), false);
+    assert.equal(u.includes("/signup"), false);
+  }
+
+  // Validate Robots.txt
+  const robotsCfg = robotsMod.default();
+  assert.equal(robotsCfg.sitemap, "https://skinora-sand.vercel.app/sitemap.xml");
+  assert.ok(robotsCfg.rules[0].disallow.includes("/ceo"));
+  assert.ok(robotsCfg.rules[0].disallow.includes("/dashboard"));
+  assert.ok(robotsCfg.rules[0].disallow.includes("/api/"));
+  assert.ok(robotsCfg.rules[0].allow.includes("/cofounder"));
+
+  // Verify zero public exposure of second founder in public components
+  for (const rel of [
+    "src/app/cofounder/page.tsx",
+    "src/components/CofounderProfileClient.tsx",
+    "src/components/AboutPageClient.tsx",
+    "src/components/Footer.tsx",
+    "src/app/layout.tsx",
+    "src/app/page.tsx",
+    "src/app/about/page.tsx",
+    "src/app/contact/page.tsx",
+  ]) {
+    const content = fs.readFileSync(path.join(projectRoot, rel), "utf8");
+    assert.equal(
+      /kanhu/i.test(content),
+      false,
+      `${rel} must not expose private co-founder identity`
+    );
+    assert.equal(
+      /\bFounder\s*&\s*CEO\b/i.test(content) && !/Co-Founder\s*&\s*CEO/i.test(content),
+      false,
+      `${rel} must use Co-Founder & CEO designation`
+    );
+  }
+});

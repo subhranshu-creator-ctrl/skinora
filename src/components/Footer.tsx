@@ -94,6 +94,12 @@ export function Footer({
               >
                 About Us
               </Link>
+              <Link
+                href="/cofounder"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Co-Founder &amp; CEO
+              </Link>
             </nav>
           </div>
 
@@ -106,13 +112,12 @@ export function Footer({
               aria-label="Footer Legal Navigation"
               className="flex flex-col gap-2.5 items-start"
             >
-              <button
-                type="button"
-                onClick={() => onOpenDialog({ type: "contact" })}
-                className="cursor-pointer font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              <Link
+                href="/contact"
+                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
                 Contact Us
-              </button>
+              </Link>
               <a
                 href={FEEDBACK_FORM_URL}
                 target="_blank"

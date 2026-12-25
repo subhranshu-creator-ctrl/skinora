@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
@@ -36,19 +37,29 @@ export function AboutPageClient() {
             </h2>
 
             <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
-              CEO – Subhranshu Sekhar
+              Co-Founder &amp; CEO – Subhranshu Sekhar
             </p>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
               <strong className="font-semibold text-on-surface">
-                Subhranshu Sekhar, Chief Executive Officer (CEO) of{" "}
+                Subhranshu Sekhar, Co-Founder &amp; CEO of{" "}
                 <em className="font-display italic font-medium text-[1.08em]">
                   Skinbeauty4u
                 </em>
                 .
               </strong>
             </p>
+
+            <div>
+              <Link
+                href="/cofounder"
+                className="inline-flex items-center gap-2 rounded-full border border-[#C5A477] bg-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:border-[#27211C] transition-colors"
+              >
+                <span>Read Co-Founder &amp; CEO Profile</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
 
             <p>
               We started{" "}

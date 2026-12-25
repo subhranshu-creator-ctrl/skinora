@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   title: "Customer Reviews — Skinbeauty4u",
   description:
     "Your experience matters to us. Read approved customer reviews and share your feedback with Skinbeauty4u.",
+  alternates: {
+    canonical: "/reviews",
+  },
 };
 
 async function ReviewsContent() {
