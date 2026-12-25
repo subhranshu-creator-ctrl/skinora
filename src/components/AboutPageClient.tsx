@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
@@ -34,42 +33,41 @@ export function AboutPageClient() {
               id="about-ceo-heading"
               className="font-display text-[26px] sm:text-[32px] leading-[1.18] tracking-[-0.01em] text-on-surface"
             >
-              Leadership
+              Meet the People Behind Skinbeauty4u
             </h2>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <Link
-                href="/cofounder"
-                className="shrink-0 h-[76px] w-[76px] rounded-full p-1 bg-gradient-to-br from-[#F4EDE0] via-[#FAF8F2] to-[#E9DBC3] border border-[#C5A477]/75 shadow-sm overflow-hidden block"
-                aria-label="Subhranshu Sekhar — Co-Founder & CEO of Skinbeauty4u"
-              >
-                <span className="relative block w-full h-full overflow-hidden rounded-full">
+            <div className="rounded-2xl border border-[#C5A477]/55 bg-[#FAF8F2] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+              <div className="shrink-0 h-24 w-24 sm:h-28 sm:w-28 rounded-full p-1.5 bg-gradient-to-br from-[#F4EDE0] via-[#FAF8F2] to-[#E9DBC3] border border-[#C5A477]/75 shadow-sm overflow-hidden mx-auto sm:mx-0">
+                <div className="relative w-full h-full overflow-hidden rounded-full">
                   <Image
                     src="/images/subhranshu-sekhar.jpg"
-                    alt="Subhranshu Sekhar — Co-Founder & CEO of Skinbeauty4u"
+                    alt="Subhranshu Sekhar Panda — Co-Founder and CEO of Skinbeauty4u"
                     fill
-                    sizes="76px"
+                    sizes="(max-width: 640px) 96px, 112px"
                     className="object-cover object-center scale-[1.13]"
                   />
-                </span>
-              </Link>
-              <div className="flex flex-col gap-1">
-                <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
-                  Co-Founder &amp; CEO – Subhranshu Sekhar
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5 text-center sm:text-left">
+                <h3 className="font-display text-[24px] sm:text-[26px] leading-tight text-on-surface font-medium">
+                  Subhranshu Sekhar Panda
+                </h3>
+                <p className="font-label text-[12px] uppercase tracking-[0.14em] text-[#7A6448]">
+                  Co-Founder and CEO
                 </p>
-                <Link
-                  href="/cofounder"
-                  className="font-body text-[13px] text-on-surface underline underline-offset-4 decoration-[#C5A477] hover:text-[#7A6448] self-start"
-                >
-                  View Co-Founder &amp; CEO Profile →
-                </Link>
+                <p className="font-body text-[14px] text-on-surface-variant leading-relaxed">
+                  Subhranshu Sekhar Panda — Co-Founder and CEO of{" "}
+                  <em className="font-display italic text-[1.06em] text-on-surface">
+                    Skinbeauty4u
+                  </em>
+                </p>
               </div>
             </div>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
               <strong className="font-semibold text-on-surface">
-                Subhranshu Sekhar, Co-Founder &amp; CEO of{" "}
+                Subhranshu Sekhar Panda, Co-Founder and CEO of{" "}
                 <em className="font-display italic font-medium text-[1.08em]">
                   Skinbeauty4u
                 </em>

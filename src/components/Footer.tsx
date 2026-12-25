@@ -94,12 +94,6 @@ export function Footer({
               >
                 About Us
               </Link>
-              <Link
-                href="/cofounder"
-                className="font-body text-body-md text-on-dark-surface/85 hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-              >
-                Co-Founder &amp; CEO
-              </Link>
             </nav>
           </div>
 

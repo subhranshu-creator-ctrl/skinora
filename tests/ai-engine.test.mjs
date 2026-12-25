@@ -528,6 +528,6 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
     path.join(process.cwd(), "src/components/AboutPageClient.tsx"),
     "utf8"
   );
-  assert.equal(aboutSrc.includes("Subhranshu Sekhar"), true);
-  assert.equal(aboutSrc.includes("Subhranshu Sekhar Panda"), false);
+  assert.equal(aboutSrc.includes("Subhranshu Sekhar Panda"), true);
+  assert.equal(aboutSrc.includes("Co-Founder and CEO"), true);
 });
