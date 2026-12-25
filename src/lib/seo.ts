@@ -126,9 +126,10 @@ export function buildCofounderPersonJsonLd(hasPortrait = false) {
     "@id": `${SITE_URL}${cofounder.slug}#person`,
     name: cofounder.name,
     alternateName: "Subhranshu Sekhar",
-    jobTitle: cofounder.designation,
+    jobTitle: "Co-Founder and CEO",
     description: cofounder.shortBio,
     url: `${SITE_URL}${cofounder.slug}`,
+    mainEntityOfPage: `${SITE_URL}${cofounder.slug}`,
     image: resolveCofounderImageUrl(hasPortrait),
     knowsAbout: [
       "AI Skin Analysis",
@@ -138,14 +139,21 @@ export function buildCofounderPersonJsonLd(hasPortrait = false) {
     worksFor: {
       "@id": `${SITE_URL}/#organization`,
     },
+    affiliation: {
+      "@id": `${SITE_URL}/#organization`,
+    },
     sameAs: personSameAs,
   };
 }
 
-export function buildRootGraphJsonLd() {
+export function buildRootGraphJsonLd(hasPortrait = false) {
   return {
     "@context": "https://schema.org",
-    "@graph": [buildWebsiteJsonLd(), buildOrganizationJsonLd()],
+    "@graph": [
+      buildWebsiteJsonLd(),
+      buildOrganizationJsonLd(),
+      buildCofounderPersonJsonLd(hasPortrait),
+    ],
   };
 }
 

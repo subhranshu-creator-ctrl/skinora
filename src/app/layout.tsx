@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { Metadata } from "next";
 import { Cormorant_Garamond, DM_Mono, Inter, Manrope, Montserrat } from "next/font/google";
 import { AriaAssistant } from "@/components/AriaAssistant";
@@ -89,7 +91,10 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const organizationGraph = buildRootGraphJsonLd();
+  const hasPortrait = fs.existsSync(
+    path.join(process.cwd(), "public", "images", "subhranshu-sekhar.jpg")
+  );
+  const organizationGraph = buildRootGraphJsonLd(hasPortrait);
 
   return (
     <html

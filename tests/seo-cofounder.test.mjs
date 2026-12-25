@@ -40,15 +40,29 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(cofounder.linkedInUrl, null);
   assert.equal(seoMod.getPublicLeadershipProfiles().length, 1);
 
-  // Validate Root JSON-LD Graph
-  const rootGraph = seoMod.buildRootGraphJsonLd();
+  // Validate Root JSON-LD Graph (WebSite + Organization + connected Person)
+  const rootGraph = seoMod.buildRootGraphJsonLd(true);
   assert.equal(rootGraph["@context"], "https://schema.org");
-  assert.equal(rootGraph["@graph"].length, 2);
+  assert.equal(rootGraph["@graph"].length, 3);
   const org = rootGraph["@graph"].find((n) => n["@type"] === "Organization");
   assert.ok(org);
   assert.equal(org.name, "Skinbeauty4u");
   assert.equal(org.url, "https://skinora-sand.vercel.app");
+  assert.equal(org.founder["@id"], "https://skinora-sand.vercel.app/cofounder#person");
   assert.deepEqual(org.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+
+  const rootPerson = rootGraph["@graph"].find((n) => n["@type"] === "Person");
+  assert.ok(rootPerson);
+  assert.equal(rootPerson.name, "Subhranshu Sekhar Panda");
+  assert.equal(rootPerson.alternateName, "Subhranshu Sekhar");
+  assert.equal(rootPerson.jobTitle, "Co-Founder and CEO");
+  assert.equal(rootPerson.worksFor["@id"], "https://skinora-sand.vercel.app/#organization");
+  assert.equal(rootPerson.affiliation["@id"], "https://skinora-sand.vercel.app/#organization");
+  assert.deepEqual(rootPerson.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+  assert.equal(
+    rootPerson.image,
+    "https://skinora-sand.vercel.app/images/subhranshu-sekhar.jpg"
+  );
 
   // Validate Cofounder ProfilePage JSON-LD Graph
   const profileGraph = seoMod.buildCofounderProfilePageGraphJsonLd(false);
@@ -66,8 +80,10 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.ok(Array.isArray(person.knowsAbout) && person.knowsAbout.length > 0);
   assert.equal(person.name, "Subhranshu Sekhar Panda");
   assert.equal(person.alternateName, "Subhranshu Sekhar");
-  assert.equal(person.jobTitle, "Co-Founder & CEO");
+  assert.equal(person.jobTitle, "Co-Founder and CEO");
   assert.equal(person.url, "https://skinora-sand.vercel.app/cofounder");
+  assert.equal(person.worksFor["@id"], "https://skinora-sand.vercel.app/#organization");
+  assert.deepEqual(person.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
   assert.equal(
     person.image,
     "https://skinora-sand.vercel.app/images/skinbeauty-logo.png"
