@@ -11,7 +11,9 @@ export interface MemberCardDisplayData {
   statusLabel: "Active" | "Suspended";
 }
 
-export function formatMembershipLabel(user: Pick<PublicUser, "plan" | "isFounder" | "isCeo">): string {
+export function formatMembershipLabel(
+  user: Pick<PublicUser, "plan" | "isFounder" | "isCeo">
+): string {
   if (user.isFounder) return "Founder Access";
   if (user.isCeo) return "CEO Access";
   const plan = (user.plan || "free").trim().toLowerCase();
@@ -23,11 +25,13 @@ export function formatMemberSinceDate(isoDate: string | null | undefined): strin
   if (!isoDate) return "Registered Member";
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return "Registered Member";
-  return d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  return d
+    .toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    })
+    .toUpperCase();
 }
 
 /**
@@ -35,11 +39,21 @@ export function formatMemberSinceDate(isoDate: string | null | undefined): strin
  * Never substitutes email address or Member ID for real name.
  */
 export function resolveMemberCardDisplayData(
-  user: Pick<PublicUser, "name" | "memberId" | "email" | "plan" | "isFounder" | "isCeo" | "accountStatus" | "createdAt">
+  user: Pick<
+    PublicUser,
+    | "name"
+    | "memberId"
+    | "email"
+    | "plan"
+    | "isFounder"
+    | "isCeo"
+    | "accountStatus"
+    | "createdAt"
+  >
 ): MemberCardDisplayData {
   const rawName = (user.name || "").trim();
   const cleanEmail = (user.email || "").trim().toLowerCase();
-  const memberId = (user.memberId || "").trim().toUpperCase() || "Pending Sync";
+  const memberId = (user.memberId || "").trim().toUpperCase() || "PENDING";
   const looksLikeEmailOrId =
     !rawName ||
     rawName.toLowerCase() === cleanEmail ||
@@ -49,7 +63,7 @@ export function resolveMemberCardDisplayData(
     realName: looksLikeEmailOrId ? "Skinbeauty4u Member" : rawName,
     memberId,
     email: cleanEmail || "Not provided",
-    maskedEmail: cleanEmail ? maskEmailForPrivacy(cleanEmail) : "Hidden for Privacy",
+    maskedEmail: cleanEmail ? maskEmailForPrivacy(cleanEmail) : "Hidden",
     membershipLabel: formatMembershipLabel(user),
     memberSince: formatMemberSinceDate(user.createdAt),
     statusLabel: user.accountStatus === "suspended" ? "Suspended" : "Active",
@@ -77,12 +91,182 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+function drawOrnamentalDivider(
+  ctx: CanvasRenderingContext2D,
+  xStart: number,
+  xEnd: number,
+  y: number
+) {
+  const mid = (xStart + xEnd) / 2;
+  ctx.save();
+  ctx.strokeStyle = "#C5A477";
+  ctx.lineWidth = 1.6;
+
+  // Left & right main horizontal lines
+  ctx.beginPath();
+  ctx.moveTo(xStart, y);
+  ctx.lineTo(mid - 74, y);
+  ctx.moveTo(mid + 74, y);
+  ctx.lineTo(xEnd, y);
+  ctx.stroke();
+
+  // Subtle ornamental center diamond filigree (< ◆ >)
+  ctx.beginPath();
+  ctx.moveTo(mid - 74, y);
+  ctx.quadraticCurveTo(mid - 34, y - 5, mid - 14, y);
+  ctx.quadraticCurveTo(mid - 34, y + 5, mid - 74, y);
+  ctx.moveTo(mid + 74, y);
+  ctx.quadraticCurveTo(mid + 34, y - 5, mid + 14, y);
+  ctx.quadraticCurveTo(mid + 34, y + 5, mid + 74, y);
+  ctx.moveTo(mid, y - 7);
+  ctx.lineTo(mid + 12, y);
+  ctx.lineTo(mid, y + 7);
+  ctx.lineTo(mid - 12, y);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBotanicalMolecularCrest(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number
+) {
+  ctx.save();
+  ctx.strokeStyle = "#A98650";
+  ctx.fillStyle = "#A98650";
+  ctx.lineWidth = 2;
+
+  // Outer circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Diagonal botanical stem curve
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.56, cy + r * 0.56);
+  ctx.quadraticCurveTo(cx - r * 0.05, cy - r * 0.05, cx + r * 0.56, cy - r * 0.56);
+  ctx.stroke();
+
+  // Leaves along top-left
+  ctx.lineWidth = 1.7;
+  const drawLeaf = (lx: number, ly: number, angle: number, len: number, wid: number) => {
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len * 0.5, -wid, len, 0);
+    ctx.quadraticCurveTo(len * 0.5, wid, 0, 0);
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawLeaf(cx - r * 0.48, cy + r * 0.25, -1.05, r * 0.42, r * 0.16);
+  drawLeaf(cx - r * 0.25, cy - r * 0.02, -1.25, r * 0.48, r * 0.18);
+  drawLeaf(cx + r * 0.02, cy - r * 0.28, -0.75, r * 0.44, r * 0.15);
+
+  // Subtle molecular nodes on bottom-right half
+  const nodes: [number, number, number][] = [
+    [cx + r * 0.14, cy + r * 0.12, 3.2],
+    [cx + r * 0.45, cy + r * 0.02, 2.8],
+    [cx + r * 0.26, cy + r * 0.46, 3.2],
+    [cx + r * 0.58, cy + r * 0.34, 2.5],
+  ];
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(nodes[0][0], nodes[0][1]);
+  ctx.lineTo(nodes[1][0], nodes[1][1]);
+  ctx.lineTo(nodes[3][0], nodes[3][1]);
+  ctx.moveTo(nodes[0][0], nodes[0][1]);
+  ctx.lineTo(nodes[2][0], nodes[2][1]);
+  ctx.lineTo(nodes[3][0], nodes[3][1]);
+  ctx.stroke();
+
+  for (const [nx, ny, nr] of nodes) {
+    ctx.beginPath();
+    ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+    ctx.fillStyle = "#FAF7EE";
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSilhouettePortrait(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Warm parchment circular backdrop inside frame
+  const discGrad = ctx.createRadialGradient(cx, cy - r * 0.25, r * 0.1, cx, cy, r);
+  discGrad.addColorStop(0, "#FCF9F2");
+  discGrad.addColorStop(1, "#F3ECE0");
+  ctx.fillStyle = discGrad;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  // Elegant champagne-gold silhouette matching reference visual
+  const silGrad = ctx.createLinearGradient(cx - r * 0.5, cy - r * 0.6, cx + r * 0.5, cy + r * 0.85);
+  silGrad.addColorStop(0, "#D6BD94");
+  silGrad.addColorStop(0.6, "#C5AA7E");
+  silGrad.addColorStop(1, "#B29568");
+  ctx.fillStyle = silGrad;
+
+  // Shoulders bust
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.72, cy + r * 0.84);
+  ctx.quadraticCurveTo(cx - r * 0.68, cy + r * 0.34, cx - r * 0.20, cy + r * 0.26);
+  ctx.lineTo(cx + r * 0.20, cy + r * 0.26);
+  ctx.quadraticCurveTo(cx + r * 0.68, cy + r * 0.34, cx + r * 0.72, cy + r * 0.84);
+  ctx.closePath();
+  ctx.fill();
+
+  // Neck
+  ctx.fillRect(cx - r * 0.14, cy + r * 0.08, r * 0.28, r * 0.24);
+
+  // Soft hair silhouette + head oval
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - r * 0.14, r * 0.38, r * 0.42, 0, Math.PI * 0.82, Math.PI * 2.18);
+  ctx.quadraticCurveTo(cx + r * 0.42, cy + r * 0.16, cx + r * 0.24, cy + r * 0.16);
+  ctx.lineTo(cx - r * 0.24, cy + r * 0.16);
+  ctx.quadraticCurveTo(cx - r * 0.42, cy + r * 0.16, cx - r * 0.37, cy - r * 0.05);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner soft highlight on face profile
+  ctx.fillStyle = "#E5D3B3";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - r * 0.10, r * 0.23, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair sweep across brow
+  ctx.fillStyle = silGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.03, cy - r * 0.32, r * 0.25, r * 0.14, -0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // "MEMBER PHOTO" subtle caption inside lower portion of circle
+  ctx.fillStyle = "#7A6448";
+  ctx.font = "600 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("MEMBER PHOTO", cx, cy + r * 0.68);
+  ctx.textAlign = "left";
+
+  ctx.restore();
+}
+
 export function renderMemberCardToCanvas(
   data: MemberCardDisplayData,
-  options?: { hideEmail?: boolean }
+  options?: { hideEmail?: boolean; avatarImage?: HTMLImageElement | null }
 ): HTMLCanvasElement {
-  const width = 1200;
-  const height = 740;
+  const width = 1400;
+  const height = 860;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -91,148 +275,208 @@ export function renderMemberCardToCanvas(
     throw new Error("Canvas 2D rendering is not supported in this browser.");
   }
 
-  // Outer warm cream backdrop
-  ctx.fillStyle = "#F5F0E5";
+  // Soft studio parchment outer background with subtle radial vignette
+  const studioGrad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.45,
+    120,
+    width * 0.5,
+    height * 0.5,
+    width * 0.72
+  );
+  studioGrad.addColorStop(0, "#F6F2E9");
+  studioGrad.addColorStop(1, "#EAE4D7");
+  ctx.fillStyle = studioGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Luxury champagne-gold card frame
-  drawRoundedRectPath(ctx, 28, 28, width - 56, height - 56, 36);
-  const bgGrad = ctx.createLinearGradient(28, 28, width - 28, height - 28);
-  bgGrad.addColorStop(0, "#FDFBF6");
-  bgGrad.addColorStop(0.55, "#F9F3E4");
-  bgGrad.addColorStop(1, "#EFE2C8");
-  ctx.fillStyle = bgGrad;
-  ctx.fill();
+  const cardX = 64;
+  const cardY = 58;
+  const cardW = width - 128;
+  const cardH = height - 116;
 
-  ctx.lineWidth = 3;
-  const goldStroke = ctx.createLinearGradient(28, 28, width - 28, height - 28);
+  // Ambient card drop shadow matching luxury physical card mockup
+  ctx.save();
+  ctx.shadowColor = "rgba(62, 48, 28, 0.22)";
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 20;
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 30);
+  const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  cardGrad.addColorStop(0, "#FDFBF5");
+  cardGrad.addColorStop(0.55, "#FAF6EB");
+  cardGrad.addColorStop(1, "#F6EFE0");
+  ctx.fillStyle = cardGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp subtle outer ivory edge bevel
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 30);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#E7DFCE";
+  ctx.stroke();
+
+  // Inner metallic champagne-gold frame
+  drawRoundedRectPath(ctx, cardX + 20, cardY + 20, cardW - 40, cardH - 40, 22);
+  const goldStroke = ctx.createLinearGradient(
+    cardX + 20,
+    cardY + 20,
+    cardX + cardW - 20,
+    cardY + cardH - 20
+  );
   goldStroke.addColorStop(0, "#C5A477");
-  goldStroke.addColorStop(0.5, "#E0C99E");
-  goldStroke.addColorStop(1, "#9B7A4A");
+  goldStroke.addColorStop(0.35, "#D9C198");
+  goldStroke.addColorStop(0.7, "#B08B55");
+  goldStroke.addColorStop(1, "#C9AA79");
+  ctx.lineWidth = 2.4;
   ctx.strokeStyle = goldStroke;
   ctx.stroke();
 
-  // Inner fine double border
-  drawRoundedRectPath(ctx, 44, 44, width - 88, height - 88, 26);
-  ctx.lineWidth = 1.25;
-  ctx.strokeStyle = "rgba(182, 154, 105, 0.42)";
-  ctx.stroke();
+  // Header row: Botanical emblem + Skinbeauty4u wordmark (left) | DIGITAL MEMBER CARD (right)
+  drawBotanicalMolecularCrest(ctx, cardX + 94, cardY + 86, 36);
 
-  // Subtle decorative gold emblem arc on top right
-  ctx.save();
-  ctx.strokeStyle = "rgba(197, 164, 119, 0.20)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(width - 140, 145, 92, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(width - 140, 145, 64, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  // Header brand
-  ctx.fillStyle = "#27211C";
-  ctx.font = "italic 600 44px Georgia, serif";
-  ctx.fillText("Skinbeauty4u", 84, 118);
-
-  ctx.fillStyle = "#7A6448";
-  ctx.font = "600 16px 'Courier New', monospace";
-  ctx.fillText("DIGITAL MEMBER CARD", 84, 150);
-
-  // Status badge pill on top right
-  const pillW = 148;
-  const pillH = 42;
-  const pillX = width - 84 - pillW;
-  const pillY = 88;
-  drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 21);
-  ctx.fillStyle =
-    data.statusLabel === "Active" ? "#EAF2EE" : "#FBECEA";
-  ctx.fill();
-  ctx.strokeStyle =
-    data.statusLabel === "Active" ? "#B8D0C3" : "#E8C5BF";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle =
-    data.statusLabel === "Active" ? "#0F3D2E" : "#8E352B";
-  ctx.font = "700 15px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(data.statusLabel.toUpperCase(), pillX + pillW / 2, pillY + 26);
-  ctx.textAlign = "left";
-
-  // Divider line
-  ctx.strokeStyle = "rgba(197, 164, 119, 0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(84, 186);
-  ctx.lineTo(width - 84, 186);
-  ctx.stroke();
-
-  // Row 1: MEMBER NAME & MEMBER ID
-  ctx.fillStyle = "#7A6448";
-  ctx.font = "600 14px 'Courier New', monospace";
-  ctx.fillText("MEMBER NAME", 84, 240);
-  ctx.fillText("MEMBER ID", 720, 240);
-
-  ctx.fillStyle = "#27211C";
-  ctx.font = "600 38px Georgia, serif";
-  ctx.fillText(data.realName.slice(0, 28), 84, 290);
-
-  // Member ID champagne highlight pill
-  drawRoundedRectPath(ctx, 720, 254, 396, 62, 14);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fill();
-  ctx.strokeStyle = "#C5A477";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.fillStyle = "#27211C";
-  ctx.font = "700 30px 'Courier New', monospace";
-  ctx.fillText(data.memberId, 746, 295);
-
-  // Row 2: REGISTERED EMAIL
-  const emailDisplay = options?.hideEmail ? "Private (Hidden for Sharing)" : data.email;
-  ctx.fillStyle = "#7A6448";
-  ctx.font = "600 14px 'Courier New', monospace";
-  ctx.fillText("REGISTERED EMAIL", 84, 366);
-
-  ctx.fillStyle = "#3A332C";
-  ctx.font = "500 24px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText(emailDisplay.slice(0, 56), 84, 404);
-
-  // Row 3: MEMBERSHIP & MEMBER SINCE
-  ctx.fillStyle = "#7A6448";
-  ctx.font = "600 14px 'Courier New', monospace";
-  ctx.fillText("MEMBERSHIP", 84, 482);
-  ctx.fillText("MEMBER SINCE", 460, 482);
-  ctx.fillText("STATUS", 840, 482);
-
-  ctx.fillStyle = "#0F3D2E";
-  ctx.font = "600 26px Georgia, serif";
-  ctx.fillText(data.membershipLabel, 84, 522);
-
-  ctx.fillStyle = "#27211C";
-  ctx.font = "500 24px Georgia, serif";
-  ctx.fillText(data.memberSince, 460, 522);
-
-  ctx.fillStyle = data.statusLabel === "Active" ? "#0F3D2E" : "#8E352B";
-  ctx.font = "600 24px Georgia, serif";
-  ctx.fillText(data.statusLabel, 840, 522);
-
-  // Footer band
-  ctx.strokeStyle = "rgba(197, 164, 119, 0.45)";
-  ctx.beginPath();
-  ctx.moveTo(84, 588);
-  ctx.lineTo(width - 84, 588);
-  ctx.stroke();
-
-  ctx.fillStyle = "#7A6448";
-  ctx.font = "600 15px 'Courier New', monospace";
-  ctx.fillText("YOUR SKIN, YOUR HAIR, OUR SCIENCE", 84, 636);
+  ctx.fillStyle = "#A98650";
+  ctx.font = "500 46px Georgia, 'Times New Roman', serif";
+  ctx.fillText("Skinbeauty4u", cardX + 146, cardY + 101);
 
   ctx.textAlign = "right";
-  ctx.fillStyle = "#6B655D";
-  ctx.font = "500 14px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("skinora-sand.vercel.app", width - 84, 636);
+  ctx.fillStyle = "#8B714A";
+  ctx.font = "500 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText("D I G I T A L   M E M B E R   C A R D", cardX + cardW - 64, cardY + 97);
+  ctx.textAlign = "left";
+
+  // Top ornamental divider
+  drawOrnamentalDivider(ctx, cardX + 58, cardX + cardW - 58, cardY + 148);
+
+  // Left Column: Circular Framed Member Photo with double gold rings & cardinal dots
+  const photoCx = cardX + 258;
+  const photoCy = cardY + 382;
+  const innerR = 148;
+  const midR = 166;
+  const outerR = 180;
+
+  // Inner circle photo or soft champagne silhouette
+  if (options?.avatarImage) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(photoCx, photoCy, innerR, 0, Math.PI * 2);
+    ctx.clip();
+    const img = options.avatarImage;
+    const scale = Math.max((innerR * 2) / img.width, (innerR * 2) / img.height);
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    ctx.drawImage(img, photoCx - drawW / 2, photoCy - drawH / 2, drawW, drawH);
+    ctx.restore();
+  } else {
+    drawSilhouettePortrait(ctx, photoCx, photoCy, innerR);
+  }
+
+  // Concentric double metallic gold rings
+  ctx.strokeStyle = "#C5A477";
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(photoCx, photoCy, innerR + 2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = goldStroke;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(photoCx, photoCy, midR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#C5A477";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(photoCx, photoCy, outerR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Cardinal double accent dots on middle ring space (12, 3, 6, 9 o'clock)
+  const dotR = (midR + outerR) / 2;
+  ctx.fillStyle = "#9C7A46";
+  const drawDotPair = (angleRad: number) => {
+    for (const offset of [-0.045, 0.045]) {
+      const a = angleRad + offset;
+      ctx.beginPath();
+      ctx.arc(photoCx + Math.cos(a) * dotR, photoCy + Math.sin(a) * dotR, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  drawDotPair(-Math.PI / 2);
+  drawDotPair(0);
+  drawDotPair(Math.PI / 2);
+  drawDotPair(Math.PI);
+
+  // Right Column: Exact Member Details Layout
+  const colX = cardX + 510;
+  let cursorY = cardY + 234;
+
+  // MEMBER NAME
+  ctx.fillStyle = "#8C7452";
+  ctx.font = "500 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText("MEMBER NAME", colX, cursorY);
+
+  ctx.fillStyle = "#27211C";
+  ctx.font = "700 44px Georgia, 'Times New Roman', serif";
+  ctx.fillText(data.realName.slice(0, 30), colX, cursorY + 50);
+
+  // MEMBER ID
+  cursorY += 108;
+  ctx.fillStyle = "#8C7452";
+  ctx.font = "500 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText("MEMBER ID", colX, cursorY);
+
+  ctx.fillStyle = "#27211C";
+  ctx.font = "600 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(data.memberId, colX, cursorY + 34);
+
+  // MEMBERSHIP PLAN
+  cursorY += 86;
+  ctx.fillStyle = "#8C7452";
+  ctx.font = "500 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText("MEMBERSHIP PLAN", colX, cursorY);
+
+  ctx.fillStyle = "#27211C";
+  ctx.font = "600 25px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(data.membershipLabel.toUpperCase(), colX, cursorY + 32);
+
+  // Bottom 2-column sub-row: MEMBER SINCE & ACCOUNT STATUS (+ optional Registered Email if enabled)
+  cursorY += 86;
+  ctx.fillStyle = "#8C7452";
+  ctx.font = "500 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText("MEMBER SINCE", colX, cursorY);
+  ctx.fillText("ACCOUNT STATUS", colX + 365, cursorY);
+
+  ctx.fillStyle = "#27211C";
+  ctx.font = "500 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(data.memberSince, colX, cursorY + 32);
+
+  // Status dot + label
+  ctx.beginPath();
+  ctx.arc(colX + 373, cursorY + 24, 6.5, 0, Math.PI * 2);
+  ctx.fillStyle = data.statusLabel === "Active" ? "#C5A068" : "#A23E34";
+  ctx.fill();
+
+  ctx.fillStyle = data.statusLabel === "Active" ? "#27211C" : "#8E352B";
+  ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(data.statusLabel.toUpperCase(), colX + 390, cursorY + 32);
+
+  // Discreet Registered Email row below if privacy toggle is OFF
+  if (!options?.hideEmail) {
+    ctx.fillStyle = "#8C7452";
+    ctx.font = "500 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText(`REGISTERED EMAIL:  ${data.email.slice(0, 48)}`, colX, cursorY + 72);
+  }
+
+  // Bottom ornamental divider & footer tagline
+  drawOrnamentalDivider(ctx, cardX + 58, cardX + cardW - 58, cardY + cardH - 96);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#8A714C";
+  ctx.font = "500 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  ctx.fillText(
+    "Y O U R   S K I N ,   Y O U R   H A I R ,   O U R   S C I E N C E",
+    cardX + cardW / 2,
+    cardY + cardH - 50
+  );
   ctx.textAlign = "left";
 
   return canvas;
@@ -272,21 +516,17 @@ export function buildSinglePageJpegPdf(
     offsets.push(cursor);
   };
 
-  // 1: Catalog
   startObj();
   pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
 
-  // 2: Pages
   startObj();
   pushStr("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
 
-  // 3: Page
   startObj();
   pushStr(
     `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
   );
 
-  // 4: Image XObject (DCTDecode JPEG)
   startObj();
   pushStr(
     `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imageWidth} /Height ${imageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
@@ -294,7 +534,6 @@ export function buildSinglePageJpegPdf(
   pushBytes(jpegBytes);
   pushStr("\nendstream\nendobj\n");
 
-  // 5: Content stream
   startObj();
   pushStr(
     `5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`

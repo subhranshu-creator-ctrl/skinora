@@ -1,14 +1,96 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
-import { AlbaLogoMark } from "@/components/Icons";
 import {
   buildSinglePageJpegPdf,
   renderMemberCardToCanvas,
   resolveMemberCardDisplayData,
 } from "@/lib/memberId/cardExport";
 import type { PublicUser } from "@/lib/serverStore";
+
+function BotanicalMolecularCrest({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="32" cy="32" r="28" />
+      <path d="M16 48C27 37 37 27 48 16" />
+      <path d="M18 39c-2-7 3-13 10-11-1 7-4 11-10 11z" />
+      <path d="M25 30c-1-8 4-15 11-12-1 8-5 12-11 12z" />
+      <path d="M33 22c0-7 5-11 11-9-1 6-5 9-11 9z" />
+      <path d="M36 36l10-3 4 10-10 3-4-10z" />
+      <circle cx="36" cy="36" r="2.2" fill="#FAF6EB" />
+      <circle cx="46" cy="33" r="2.1" fill="#FAF6EB" />
+      <circle cx="50" cy="43" r="2" fill="#FAF6EB" />
+      <circle cx="40" cy="46" r="2.2" fill="#FAF6EB" />
+    </svg>
+  );
+}
+
+function OrnamentalDivider() {
+  return (
+    <div className="flex items-center gap-2 text-[#C5A477]" aria-hidden="true">
+      <div className="h-[1px] flex-1 bg-[#C5A477]/75" />
+      <svg viewBox="0 0 120 14" fill="none" className="h-3 w-24 shrink-0">
+        <path
+          d="M2 7c18-3.5 34-4.5 46 0-12 4.5-28 3.5-46 0zM118 7c-18-3.5-34-4.5-46 0 12 4.5 28 3.5 46 0z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M60 2l9 5-9 5-9-5 9-5z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+      </svg>
+      <div className="h-[1px] flex-1 bg-[#C5A477]/75" />
+    </div>
+  );
+}
+
+function MemberSilhouettePlaceholder() {
+  return (
+    <svg viewBox="0 0 200 200" className="h-full w-full" aria-hidden="true">
+      <defs>
+        <radialGradient id="sb4uPhotoDisc" cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stopColor="#FCF9F2" />
+          <stop offset="100%" stopColor="#F3ECE0" />
+        </radialGradient>
+        <linearGradient id="sb4uGoldSil" x1="25%" y1="15%" x2="75%" y2="85%">
+          <stop offset="0%" stopColor="#D6BD94" />
+          <stop offset="60%" stopColor="#C5AA7E" />
+          <stop offset="100%" stopColor="#B29568" />
+        </linearGradient>
+      </defs>
+      <rect width="200" height="200" fill="url(#sb4uPhotoDisc)" />
+      <path
+        d="M32 186c4-36 32-54 48-58h40c16 4 44 22 48 58H32z"
+        fill="url(#sb4uGoldSil)"
+      />
+      <rect x="86" y="106" width="28" height="24" fill="url(#sb4uGoldSil)" />
+      <path
+        d="M64 88c0-28 16-46 36-46s36 18 36 46c0 16-6 26-14 26H78c-8 0-14-10-14-26z"
+        fill="url(#sb4uGoldSil)"
+      />
+      <ellipse cx="100" cy="88" rx="22" ry="26" fill="#E5D3B3" />
+      <ellipse
+        cx="97"
+        cy="67"
+        rx="24"
+        ry="13"
+        transform="rotate(-12 97 67)"
+        fill="url(#sb4uGoldSil)"
+      />
+    </svg>
+  );
+}
 
 function CopyIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return (
@@ -57,6 +139,16 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
+function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export function DigitalMemberIdCard({
   user,
   avatarUrl = null,
@@ -67,10 +159,13 @@ export function DigitalMemberIdCard({
   const card = resolveMemberCardDisplayData(user);
   const [copied, setCopied] = useState(false);
   const [hideEmailOnExport, setHideEmailOnExport] = useState(false);
+  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(avatarUrl);
   const [downloadingFormat, setDownloadingFormat] = useState<"png" | "pdf" | null>(
     null
   );
   const [exportError, setExportError] = useState("");
+
+  const activePhoto = customPhotoUrl || avatarUrl;
 
   const handleCopyId = async () => {
     if (!user.memberId) return;
@@ -81,6 +176,18 @@ export function DigitalMemberIdCard({
     } catch {
       setCopied(false);
     }
+  };
+
+  const handlePhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setCustomPhotoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const triggerDownloadBlob = (blob: Blob, filename: string) => {
@@ -98,8 +205,10 @@ export function DigitalMemberIdCard({
     setExportError("");
     setDownloadingFormat("png");
     try {
+      const loadedAvatar = activePhoto ? await loadHtmlImage(activePhoto) : null;
       const canvas = renderMemberCardToCanvas(card, {
         hideEmail: hideEmailOnExport,
+        avatarImage: loadedAvatar,
       });
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/png", 1)
@@ -120,8 +229,10 @@ export function DigitalMemberIdCard({
     setExportError("");
     setDownloadingFormat("pdf");
     try {
+      const loadedAvatar = activePhoto ? await loadHtmlImage(activePhoto) : null;
       const canvas = renderMemberCardToCanvas(card, {
         hideEmail: hideEmailOnExport,
+        avatarImage: loadedAvatar,
       });
       const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.94);
       const jpegBytes = dataUrlToBytes(jpegDataUrl);
@@ -151,171 +262,236 @@ export function DigitalMemberIdCard({
   return (
     <section
       aria-labelledby="digital-member-card-heading"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-3.5"
     >
-      <div className="relative overflow-hidden rounded-3xl border border-[#C5A477] bg-gradient-to-br from-[#FDFBF6] via-[#F9F2E2] to-[#EFE1C3] p-6 sm:p-8 shadow-[0_22px_50px_-20px_rgba(145,121,88,0.34)]">
-        {/* Decorative metallic hairline frame */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-3 rounded-2xl border border-[#C5A477]/40"
-        />
-
-        <div className="relative z-10 flex flex-col gap-6">
-          {/* Card Header */}
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#C5A477]/40">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#C5A477]/80 bg-[#FFFFFF]/80 text-[#27211C] shadow-xs">
-                <AlbaLogoMark className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="font-display italic text-[24px] sm:text-[26px] leading-none text-[#27211C] tracking-[0.01em]">
+      {/* Luxury Ivory & Champagne Gold Physical-Style Digital Member Card */}
+      <div className="rounded-3xl bg-gradient-to-br from-[#F4EFE5] to-[#ECE5D8] p-3 sm:p-5">
+        <div className="relative overflow-hidden rounded-[22px] border border-[#E7DFCE] bg-gradient-to-br from-[#FDFBF5] via-[#FAF6EB] to-[#F6EFE0] p-3 sm:p-4 shadow-[0_24px_52px_-16px_rgba(62,48,28,0.24)]">
+          {/* Inner metallic champagne-gold frame matching reference design */}
+          <div className="rounded-[16px] border-[1.5px] border-[#C5A477] px-5 py-5 sm:px-8 sm:py-6 flex flex-col gap-5">
+            {/* Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-[#A98650]">
+                <BotanicalMolecularCrest className="h-9 w-9 sm:h-11 sm:w-11 shrink-0" />
+                <span className="font-display text-[26px] sm:text-[31px] leading-none tracking-[0.01em] text-[#A98650]">
                   Skinbeauty4u
-                </p>
-                <p
-                  id="digital-member-card-heading"
-                  className="font-label text-[9.5px] uppercase tracking-[0.18em] text-[#7A6448] mt-1"
-                >
-                  Digital Member Card
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              {avatarUrl && (
-                <Image
-                  src={avatarUrl}
-                  alt={card.realName}
-                  width={40}
-                  height={40}
-                  className="h-10 w-10 rounded-full object-cover border border-[#C5A477]"
-                />
-              )}
-              <span
-                className={`inline-flex items-center rounded-full border px-3 py-1 font-label text-[10px] uppercase tracking-[0.12em] ${
-                  card.statusLabel === "Active"
-                    ? "border-[#B8D0C3] bg-[#EAF2EE] text-[#0F3D2E]"
-                    : "border-[#E8C5BF] bg-[#FBECEA] text-[#8E352B]"
-                }`}
-              >
-                {card.statusLabel}
-              </span>
-            </div>
-          </div>
-
-          {/* Primary Identity Row */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-            <div className="md:col-span-7 flex flex-col gap-1">
-              <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Member Name
-              </span>
-              <p
-                data-testid="member-card-real-name"
-                className="font-display text-[26px] sm:text-[30px] leading-tight font-medium text-[#27211C] break-words"
-              >
-                {card.realName}
-              </p>
-            </div>
-
-            <div className="md:col-span-5 flex flex-col gap-1.5">
-              <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Member ID
-              </span>
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#C5A477]/80 bg-[#FFFFFF]/90 px-4 py-2.5 shadow-2xs">
-                <span
-                  data-testid="member-card-id"
-                  className="font-mono text-[17px] sm:text-[18px] font-semibold tracking-[0.08em] text-[#27211C]"
-                >
-                  {card.memberId}
                 </span>
-                {user.memberId && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyId()}
-                    className="cursor-pointer inline-flex items-center gap-1 rounded-full border border-[#D8CEB8] bg-[#FAF8F2] px-2.5 py-1 font-label text-[10px] uppercase tracking-[0.08em] text-[#27211C] hover:border-[#8D6E42] transition-colors"
+              </div>
+              <span
+                id="digital-member-card-heading"
+                className="font-label text-[11px] sm:text-[13px] uppercase tracking-[0.16em] text-[#8B714A]"
+              >
+                Digital Member Card
+              </span>
+            </div>
+
+            <OrnamentalDivider />
+
+            {/* Body Grid: Circular Framed Portrait + Structured Metadata */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-center py-1">
+              {/* Left: Double Gold Concentric Frame Photo */}
+              <div className="md:col-span-5 flex justify-center">
+                <div className="relative h-[186px] w-[186px] sm:h-[212px] sm:w-[212px] rounded-full border border-[#C5A477]/80 p-1.5 flex items-center justify-center">
+                  {/* Cardinal accent dots */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-[2px] left-1/2 -translate-x-1/2 text-[7px] leading-none tracking-[2px] text-[#9C7A46]"
                   >
-                    <CopyIcon className="h-3 w-3" />
-                    <span>{copied ? "Copied" : "Copy"}</span>
-                  </button>
+                    ••
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-[2px] left-1/2 -translate-x-1/2 text-[7px] leading-none tracking-[2px] text-[#9C7A46]"
+                  >
+                    ••
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-[1px] top-1/2 -translate-y-1/2 rotate-90 text-[7px] leading-none tracking-[2px] text-[#9C7A46]"
+                  >
+                    ••
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-[1px] top-1/2 -translate-y-1/2 rotate-90 text-[7px] leading-none tracking-[2px] text-[#9C7A46]"
+                  >
+                    ••
+                  </span>
+
+                  <div className="h-full w-full rounded-full border-[3px] border-[#C5A477] p-1 flex items-center justify-center">
+                    <div className="relative h-full w-full rounded-full border border-[#C5A477]/90 overflow-hidden bg-[#F8F3E8]">
+                      {activePhoto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={activePhoto}
+                          alt={card.realName}
+                          className="h-full w-full object-cover object-center"
+                        />
+                      ) : (
+                        <>
+                          <MemberSilhouettePlaceholder />
+                          <span className="pointer-events-none absolute inset-x-0 bottom-4 text-center font-body text-[10px] tracking-[0.14em] uppercase text-[#7A6448]">
+                            Member Photo
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Clean Metadata Fields */}
+              <div className="md:col-span-7 flex flex-col gap-3.5 text-center md:text-left">
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                    Member Name
+                  </span>
+                  <p
+                    data-testid="member-card-real-name"
+                    className="font-display text-[26px] sm:text-[32px] font-semibold leading-tight text-[#27211C] break-words"
+                  >
+                    {card.realName}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                    Member ID
+                  </span>
+                  <p
+                    data-testid="member-card-id"
+                    className="font-body text-[18px] sm:text-[20px] font-semibold tracking-[0.06em] text-[#27211C]"
+                  >
+                    {card.memberId}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                    Membership Plan
+                  </span>
+                  <p
+                    data-testid="member-card-membership"
+                    className="font-body text-[15.5px] sm:text-[17px] font-medium uppercase tracking-[0.05em] text-[#27211C]"
+                  >
+                    {card.membershipLabel}
+                  </p>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-4 pt-1 max-w-[400px] mx-auto md:mx-0">
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                      Member Since
+                    </dt>
+                    <dd className="font-body text-[13.5px] sm:text-[14.5px] font-medium uppercase text-[#27211C]">
+                      {card.memberSince}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                      Account Status
+                    </dt>
+                    <dd className="inline-flex items-center justify-center md:justify-start gap-1.5 font-body text-[13.5px] sm:text-[14.5px] font-medium uppercase text-[#27211C]">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-2.5 w-2.5 rounded-full ${
+                          card.statusLabel === "Active"
+                            ? "bg-[#C5A068]"
+                            : "bg-[#A23E34]"
+                        }`}
+                      />
+                      <span>{card.statusLabel}</span>
+                    </dd>
+                  </div>
+                </dl>
+
+                {!hideEmailOnExport && (
+                  <p className="font-body text-[11.5px] text-[#7A6448] truncate pt-0.5">
+                    Registered Email: <span className="text-[#3A332C]">{card.email}</span>
+                  </p>
                 )}
               </div>
             </div>
-          </div>
 
-          {/* Metadata Grid */}
-          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-[#C5A477]/35">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <dt className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Registered Email
-              </dt>
-              <dd className="font-body text-[13.5px] font-medium text-[#3A332C] truncate">
-                {hideEmailOnExport ? card.maskedEmail : card.email}
-              </dd>
-            </div>
+            <OrnamentalDivider />
 
-            <div className="flex flex-col gap-0.5">
-              <dt className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Membership
-              </dt>
-              <dd
-                data-testid="member-card-membership"
-                className="font-display text-[17px] font-medium text-[#0F3D2E]"
-              >
-                {card.membershipLabel}
-              </dd>
-            </div>
-
-            <div className="flex flex-col gap-0.5">
-              <dt className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#7A6448]">
-                Member Since
-              </dt>
-              <dd className="font-body text-[13.5px] font-medium text-[#27211C]">
-                {card.memberSince}
-              </dd>
-            </div>
-          </dl>
-
-          {/* Footer Tagline & Export Bar */}
-          <div className="pt-3 border-t border-[#C5A477]/35 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <span className="font-label text-[9.5px] uppercase tracking-[0.18em] text-[#7A6448]">
+            {/* Footer Tagline */}
+            <p className="text-center font-label text-[10.5px] sm:text-[12px] uppercase tracking-[0.2em] text-[#8A714C]">
               YOUR SKIN, YOUR HAIR, OUR SCIENCE
-            </span>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label className="inline-flex items-center gap-2 cursor-pointer rounded-full border border-[#D8CEB8] bg-[#FFFFFF]/80 px-3 py-1.5 font-body text-[12px] text-[#4A433D]">
-                <input
-                  type="checkbox"
-                  checked={hideEmailOnExport}
-                  onChange={(e) => setHideEmailOnExport(e.target.checked)}
-                  className="accent-[#0F3D2E] cursor-pointer"
-                />
-                <span>Hide email on download</span>
-              </label>
-
-              <button
-                type="button"
-                disabled={downloadingFormat !== null}
-                onClick={() => void handleDownloadPng()}
-                className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-[#27211C] bg-[#FFFFFF] px-3.5 py-1.5 font-body text-[12px] font-medium text-[#27211C] hover:bg-[#FAF8F2] disabled:opacity-60"
-              >
-                <DownloadIcon className="h-3.5 w-3.5" />
-                <span>
-                  {downloadingFormat === "png" ? "Rendering..." : "Download PNG"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={downloadingFormat !== null}
-                onClick={() => void handleDownloadPdf()}
-                className="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/70 px-3.5 py-1.5 font-body text-[12px] font-medium hover:bg-[#3A312A] disabled:opacity-60"
-              >
-                <DownloadIcon className="h-3.5 w-3.5" />
-                <span>
-                  {downloadingFormat === "pdf" ? "Rendering..." : "Download PDF"}
-                </span>
-              </button>
-            </div>
+            </p>
           </div>
+        </div>
+      </div>
+
+      {/* Action Controls Bar cleanly outside the card artwork */}
+      <div className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {user.memberId && (
+            <button
+              type="button"
+              onClick={() => void handleCopyId()}
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-[#C5A477] bg-[#FAF8F2] px-3.5 py-1.5 font-body text-[12px] font-medium text-[#27211C] hover:bg-[#EFE5D1] transition-colors"
+            >
+              <CopyIcon className="h-3.5 w-3.5" />
+              <span>{copied ? "Copied ID!" : "Copy Member ID"}</span>
+            </button>
+          )}
+
+          <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-[#D8CEB8] bg-[#FFFFFF] px-3.5 py-1.5 font-body text-[12px] text-[#4A433D] hover:border-[#8D6E42]">
+            <span>{activePhoto ? "Change Card Photo" : "Add Card Photo"}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handlePhotoPicked}
+              className="sr-only"
+            />
+          </label>
+
+          {activePhoto && !avatarUrl && (
+            <button
+              type="button"
+              onClick={() => setCustomPhotoUrl(null)}
+              className="cursor-pointer font-body text-[12px] text-[#7A6448] underline underline-offset-4 hover:text-[#27211C]"
+            >
+              Reset Photo
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex items-center gap-2 cursor-pointer rounded-full border border-[#D8CEB8] bg-[#FAF8F2] px-3 py-1.5 font-body text-[12px] text-[#4A433D]">
+            <input
+              type="checkbox"
+              checked={hideEmailOnExport}
+              onChange={(e) => setHideEmailOnExport(e.target.checked)}
+              className="accent-[#0F3D2E] cursor-pointer"
+            />
+            <span>Hide email for sharing</span>
+          </label>
+
+          <button
+            type="button"
+            disabled={downloadingFormat !== null}
+            onClick={() => void handleDownloadPng()}
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-full border border-[#27211C] bg-[#FFFFFF] px-4 py-1.5 font-body text-[12px] font-medium text-[#27211C] hover:bg-[#FAF8F2] disabled:opacity-60"
+          >
+            <DownloadIcon className="h-3.5 w-3.5" />
+            <span>
+              {downloadingFormat === "png" ? "Rendering PNG..." : "Download PNG"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={downloadingFormat !== null}
+            onClick={() => void handleDownloadPdf()}
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/70 px-4 py-1.5 font-body text-[12px] font-medium hover:bg-[#3A312A] disabled:opacity-60"
+          >
+            <DownloadIcon className="h-3.5 w-3.5" />
+            <span>
+              {downloadingFormat === "pdf" ? "Rendering PDF..." : "Download PDF"}
+            </span>
+          </button>
         </div>
       </div>
 
