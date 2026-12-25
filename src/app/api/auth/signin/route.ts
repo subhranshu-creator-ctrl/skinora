@@ -5,7 +5,7 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
-import { findUserByEmail, toPublicUser } from "@/lib/serverStore";
+import { findUserByEmail, recordLocalUserLogin, toPublicUser } from "@/lib/serverStore";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       );
     }
 
+    await recordLocalUserLogin(stored.id).catch(() => undefined);
     const user = toPublicUser(stored);
     const token = createSessionToken(user.id);
     const response = NextResponse.json({ user }, { status: 200 });

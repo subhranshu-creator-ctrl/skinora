@@ -12,6 +12,7 @@ import {
 import type {
   CeoAnalysisItem,
   CeoManagedUserRow,
+  CeoUserManagementStats,
 } from "@/lib/ceo/service";
 import type { AdminReviewItem } from "@/lib/reviews/service";
 import type {
@@ -212,8 +213,12 @@ export function CeoControlCentre({
   const [userSearch, setUserSearch] = useState("");
   const [userPlanFilter, setUserPlanFilter] = useState("all");
   const [userStatusFilter, setUserStatusFilter] = useState("all");
+  const [userRegDateFilter, setUserRegDateFilter] = useState("all");
   const [userPage, setUserPage] = useState(1);
   const [usersTotal, setUsersTotal] = useState(0);
+  const [userStats, setUserStats] = useState<CeoUserManagementStats | null>(null);
+  const [userSource, setUserSource] = useState<"supabase" | "local_store" | null>(null);
+  const [selectedUserDetail, setSelectedUserDetail] = useState<CeoManagedUserRow | null>(null);
 
   // Analyses state
   const [analyses, setAnalyses] = useState<CeoAnalysisItem[]>([]);
@@ -351,14 +356,21 @@ export function CeoControlCentre({
             ...(userSearch ? { q: userSearch } : {}),
             ...(userPlanFilter !== "all" ? { plan: userPlanFilter } : {}),
             ...(userStatusFilter !== "all" ? { status: userStatusFilter } : {}),
+            ...(userRegDateFilter !== "all" ? { regDate: userRegDateFilter } : {}),
           });
           const res = await fetch(`/api/ceo/users?${params.toString()}`, {
             cache: "no-store",
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || "Failed to load users");
-          setUsers(data.users ?? []);
+          const fetchedUsers = (data.users ?? []) as CeoManagedUserRow[];
+          setUsers(fetchedUsers);
           setUsersTotal(data.total ?? 0);
+          setUserStats(data.stats ?? null);
+          setUserSource(data.source ?? null);
+          setSelectedUserDetail((prev) =>
+            prev ? fetchedUsers.find((u) => u.id === prev.id) ?? prev : null
+          );
         } else if (section === "analyses") {
           const params = new URLSearchParams({
             ...(analysisSearch ? { q: analysisSearch } : {}),
@@ -469,6 +481,7 @@ export function CeoControlCentre({
       reviewStatusFilter,
       userPage,
       userPlanFilter,
+      userRegDateFilter,
       userSearch,
       userStatusFilter,
     ]
@@ -989,112 +1002,238 @@ export function CeoControlCentre({
 
         {/* 2. USER MANAGEMENT */}
         {activeSection === "users" && (
-          <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 flex flex-wrap items-center gap-3">
-              <input
-                type="search"
-                value={userSearch}
-                onChange={(e) => {
-                  setUserSearch(e.target.value);
-                  setUserPage(1);
-                }}
-                placeholder="Search by name, email, or user ID..."
-                className="flex-1 min-w-[210px] rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2 font-body text-[13.5px]"
-              />
-              <select
-                value={userPlanFilter}
-                onChange={(e) => {
-                  setUserPlanFilter(e.target.value);
-                  setUserPage(1);
-                }}
-                className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
-              >
-                <option value="all">All Plans</option>
-                <option value="free">Free</option>
-                <option value="starter">Starter</option>
-                <option value="progress">Progress</option>
-                <option value="premium">Premium</option>
-                <option value="founder">Founder</option>
-              </select>
-              <select
-                value={userStatusFilter}
-                onChange={(e) => {
-                  setUserStatusFilter(e.target.value);
-                  setUserPage(1);
-                }}
-                className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
-              >
-                <option value="all">All Statuses</option>
-                <option value="active">Active</option>
-                <option value="suspended">Suspended</option>
-              </select>
+          <section className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              {[
+                {
+                  label: "Total Registered Users",
+                  value:
+                    userStats?.totalRegisteredUsers ??
+                    overview.metrics.totalRegisteredUsers,
+                  note: "Verified & active directory records",
+                },
+                {
+                  label: "New Registrations Today",
+                  value: userStats?.newRegistrationsToday ?? 0,
+                  note: "Accounts created today (UTC)",
+                },
+                {
+                  label: "New Registrations This Month",
+                  value: userStats?.newRegistrationsThisMonth ?? 0,
+                  note: "Accounts created this month (UTC)",
+                },
+                {
+                  label: `Currently Active (${userStats?.activityWindowDays ?? 30}d)`,
+                  value:
+                    userStats?.currentlyActiveUsers ??
+                    overview.metrics.activeUsersLast30Days,
+                  note: `Successful login or activity within ${userStats?.activityWindowDays ?? 30} days`,
+                },
+              ].map((card) => (
+                <div
+                  key={card.label}
+                  className="rounded-2xl border border-[#E4DFD4] bg-white p-4"
+                >
+                  <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                    {card.label}
+                  </p>
+                  <p className="font-display text-[28px] font-medium text-[#27211C] mt-1">
+                    {card.value}
+                  </p>
+                  <p className="font-body text-[11.5px] text-[#6B655D] mt-1">
+                    {card.note}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Live Registration &amp; Login Tracking
+                </p>
+                <div className="flex items-center gap-2">
+                  {userSource && (
+                    <StatusBadge
+                      tone={userSource === "supabase" ? "emerald" : "gold"}
+                    >
+                      {userSource === "supabase"
+                        ? "Live Supabase Database"
+                        : "Local Store Fallback"}
+                    </StatusBadge>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void fetchSectionData("users")}
+                    className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-[#FAF8F2] px-2.5 py-1 font-body text-[12px] text-[#27211C] hover:border-[#C5A477]"
+                  >
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => {
+                    setUserSearch(e.target.value);
+                    setUserPage(1);
+                  }}
+                  placeholder="Search by name, email, or user ID..."
+                  className="flex-1 min-w-[210px] rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2 font-body text-[13.5px]"
+                />
+                <select
+                  aria-label="Filter by registration date"
+                  value={userRegDateFilter}
+                  onChange={(e) => {
+                    setUserRegDateFilter(e.target.value);
+                    setUserPage(1);
+                  }}
+                  className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                >
+                  <option value="all">All Registration Dates</option>
+                  <option value="today">Registered Today</option>
+                  <option value="last_7_days">Last 7 Days</option>
+                  <option value="this_month">This Month</option>
+                </select>
+                <select
+                  aria-label="Filter by subscription"
+                  value={userPlanFilter}
+                  onChange={(e) => {
+                    setUserPlanFilter(e.target.value);
+                    setUserPage(1);
+                  }}
+                  className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                >
+                  <option value="all">All Subscriptions</option>
+                  <option value="free">Free</option>
+                  <option value="starter">Starter</option>
+                  <option value="progress">Progress</option>
+                  <option value="premium">Premium</option>
+                  <option value="founder">Founder</option>
+                </select>
+                <select
+                  aria-label="Filter by account status"
+                  value={userStatusFilter}
+                  onChange={(e) => {
+                    setUserStatusFilter(e.target.value);
+                    setUserPage(1);
+                  }}
+                  className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-2 font-body text-[13px]"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-[#E4DFD4] bg-white overflow-x-auto">
               <table className="w-full text-left border-collapse font-body text-[13px]">
                 <thead>
                   <tr className="border-b border-[#E4DFD4] bg-[#FAF8F2] text-[#7A6448] font-label text-[10px] uppercase tracking-[0.12em]">
-                    <th className="py-3 px-4">Member</th>
-                    <th className="py-3 px-4">Role / Plan</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Credits (B / A)</th>
-                    <th className="py-3 px-4">Analyses</th>
-                    <th className="py-3 px-4">Joined</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3 px-4">User ID</th>
+                    <th className="py-3 px-4">Name</th>
+                    <th className="py-3 px-4">Email</th>
+                    <th className="py-3 px-4">Registration Date</th>
+                    <th className="py-3 px-4">Last Login</th>
+                    <th className="py-3 px-4">Subscription</th>
+                    <th className="py-3 px-4">Account Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFECE4]">
                   {users.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-[#6B655D]">
+                      <td colSpan={8} className="py-8 text-center text-[#6B655D]">
                         No users match the current filter criteria.
                       </td>
                     </tr>
                   ) : (
                     users.map((u) => (
                       <tr key={u.id} className="hover:bg-[#FAF8F2]/60">
-                        <td className="py-3 px-4">
-                          <p className="font-medium text-[#27211C]">{u.name}</p>
-                          <p className="text-[12px] text-[#6B655D]">{u.email}</p>
+                        <td
+                          className="py-3 px-4 font-mono text-[11.5px] text-[#5D584F] max-w-[140px] truncate"
+                          title={u.id}
+                        >
+                          {u.id}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="capitalize">{u.role}</span> ·{" "}
-                          <span className="capitalize font-medium">{u.plan}</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-[#27211C]">
+                              {u.name}
+                            </span>
+                            {u.role === "ceo" && (
+                              <StatusBadge tone="gold">CEO</StatusBadge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-[#433E37]">{u.email}</td>
+                        <td className="py-3 px-4 text-[12px] text-[#5D584F]">
+                          {formatDateTime(u.registeredAt || u.createdAt)}
                         </td>
                         <td className="py-3 px-4">
-                          <StatusBadge
-                            tone={
-                              u.accountStatus === "suspended" ? "rose" : "emerald"
-                            }
-                          >
-                            {u.accountStatus}
-                          </StatusBadge>
+                          <p className="text-[12px] text-[#27211C]">
+                            {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never logged in"}
+                          </p>
+                          <p className="text-[11px] text-[#8E877D]">
+                            {u.loginCount ?? 0}{" "}
+                            {u.loginCount === 1 ? "login" : "logins"}
+                          </p>
                         </td>
                         <td className="py-3 px-4">
-                          {u.basicCredits >= 999999
-                            ? "Unlimited"
-                            : `${u.basicCredits} / ${u.advancedCredits}`}
+                          <span className="capitalize font-medium text-[#27211C]">
+                            {u.plan}
+                          </span>
                         </td>
-                        <td className="py-3 px-4">{u.totalAnalyses}</td>
-                        <td className="py-3 px-4 text-[12px] text-[#6B655D]">
-                          {formatDateTime(u.createdAt)}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          {u.role !== "ceo" && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleUserStatus(u)}
-                              className={`cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-medium border transition ${
+                        <td className="py-3 px-4">
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge
+                              tone={
                                 u.accountStatus === "suspended"
-                                  ? "border-[#B8D0C3] bg-[#EAF2EE] text-[#0F3D2E]"
-                                  : "border-[#E8C5BF] bg-[#FBECEA] text-[#8E352B]"
-                              }`}
+                                  ? "rose"
+                                  : "emerald"
+                              }
                             >
                               {u.accountStatus === "suspended"
-                                ? "Reactivate"
-                                : "Suspend"}
+                                ? "Suspended"
+                                : "Active"}
+                            </StatusBadge>
+                            {u.accountStatus === "active" && (
+                              <span className="text-[11px] text-[#6B655D]">
+                                {u.activityStatus === "active_recent"
+                                  ? "Active (30d)"
+                                  : "Idle"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUserDetail(u)}
+                              className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[12px] font-medium border border-[#D8D0BE] bg-white text-[#27211C] hover:border-[#C5A477] transition"
+                            >
+                              Details
                             </button>
-                          )}
+                            {u.role !== "ceo" && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserStatus(u)}
+                                className={`cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-medium border transition ${
+                                  u.accountStatus === "suspended"
+                                    ? "border-[#B8D0C3] bg-[#EAF2EE] text-[#0F3D2E]"
+                                    : "border-[#E8C5BF] bg-[#FBECEA] text-[#8E352B]"
+                                }`}
+                              >
+                                {u.accountStatus === "suspended"
+                                  ? "Reactivate"
+                                  : "Suspend"}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1103,27 +1242,32 @@ export function CeoControlCentre({
               </table>
             </div>
 
-            {usersTotal > 20 && (
-              <div className="flex items-center justify-between text-[13px] font-body text-[#5D584F]">
-                <span>Showing page {userPage} ({usersTotal} matching users)</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={userPage <= 1}
-                    onClick={() => setUserPage((p) => Math.max(1, p - 1))}
-                    className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1 disabled:opacity-40"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={userPage * 20 >= usersTotal}
-                    onClick={() => setUserPage((p) => p + 1)}
-                    className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1 disabled:opacity-40"
-                  >
-                    Next
-                  </button>
-                </div>
+            {usersTotal > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-body text-[#5D584F]">
+                <span>
+                  Page {userPage} of {Math.max(1, Math.ceil(usersTotal / 20))} ({usersTotal} matching{" "}
+                  {usersTotal === 1 ? "user" : "users"})
+                </span>
+                {usersTotal > 20 && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={userPage <= 1}
+                      onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                      className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1 disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={userPage * 20 >= usersTotal}
+                      onClick={() => setUserPage((p) => p + 1)}
+                      className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1 disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -2844,6 +2988,168 @@ export function CeoControlCentre({
           </section>
         )}
       </main>
+
+      {/* User Details Modal */}
+      {selectedUserDetail && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="max-w-xl w-full rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EFECE4] pb-4">
+              <div className="min-w-0">
+                <p className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                  Registered User Profile
+                </p>
+                <h2 className="font-display text-[22px] font-medium text-[#27211C] truncate mt-0.5">
+                  {selectedUserDetail.name}
+                </h2>
+                <p className="font-body text-[13px] text-[#5D584F] truncate">
+                  {selectedUserDetail.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUserDetail(null)}
+                className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-[#FAF8F2] px-3 py-1.5 font-body text-[12px] text-[#27211C]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] font-body">
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  User ID
+                </p>
+                <p className="font-mono text-[12px] text-[#27211C] break-all mt-1">
+                  {selectedUserDetail.id}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Account Status &amp; Activity
+                </p>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <StatusBadge
+                    tone={
+                      selectedUserDetail.accountStatus === "suspended"
+                        ? "rose"
+                        : "emerald"
+                    }
+                  >
+                    {selectedUserDetail.accountStatus}
+                  </StatusBadge>
+                  <StatusBadge
+                    tone={
+                      selectedUserDetail.activityStatus === "active_recent"
+                        ? "emerald"
+                        : "neutral"
+                    }
+                  >
+                    {selectedUserDetail.activityStatus === "active_recent"
+                      ? "Active (30d)"
+                      : selectedUserDetail.activityStatus}
+                  </StatusBadge>
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Subscription &amp; Role
+                </p>
+                <p className="text-[#27211C] capitalize font-medium mt-1">
+                  {selectedUserDetail.plan} · {selectedUserDetail.role}
+                </p>
+                <p className="text-[11.5px] text-[#6B655D] mt-0.5">
+                  Email {selectedUserDetail.emailVerified ? "Verified" : "Unverified"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Available Credits (Basic / Advanced)
+                </p>
+                <p className="text-[#27211C] font-medium mt-1">
+                  {selectedUserDetail.basicCredits >= 999999
+                    ? "Unlimited CEO Access"
+                    : `${selectedUserDetail.basicCredits} Basic / ${selectedUserDetail.advancedCredits} Advanced`}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Registration Date &amp; Time
+                </p>
+                <p className="text-[#27211C] mt-1">
+                  {formatDateTime(
+                    selectedUserDetail.registeredAt || selectedUserDetail.createdAt
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Last Successful Login
+                </p>
+                <p className="text-[#27211C] mt-1">
+                  {selectedUserDetail.lastLoginAt
+                    ? formatDateTime(selectedUserDetail.lastLoginAt)
+                    : "Never logged in"}
+                </p>
+                <p className="text-[11.5px] text-[#6B655D] mt-0.5">
+                  Total recorded logins: {selectedUserDetail.loginCount ?? 0}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  AI Analysis History
+                </p>
+                <p className="text-[#27211C] mt-1">
+                  {selectedUserDetail.totalAnalyses} completed{" "}
+                  {selectedUserDetail.totalAnalyses === 1 ? "analysis" : "analyses"}
+                </p>
+                <p className="text-[11.5px] text-[#6B655D] mt-0.5">
+                  Last analysis:{" "}
+                  {selectedUserDetail.lastAnalysisAt
+                    ? formatDateTime(selectedUserDetail.lastAnalysisAt)
+                    : "None yet"}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
+                <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                  Report Delivery Preference
+                </p>
+                <p className="text-[#27211C] capitalize mt-1">
+                  {selectedUserDetail.preferredReportDelivery || "email"}
+                </p>
+                <p className="text-[11.5px] text-[#6B655D] mt-0.5">
+                  WhatsApp: {selectedUserDetail.whatsappNumber || "Not added"}
+                </p>
+              </div>
+            </div>
+
+            {selectedUserDetail.role !== "ceo" && (
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#EFECE4]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedUserDetail;
+                    setSelectedUserDetail(null);
+                    handleToggleUserStatus(target);
+                  }}
+                  className={`cursor-pointer rounded-full px-4 py-2 font-body text-[13px] font-medium border transition ${
+                    selectedUserDetail.accountStatus === "suspended"
+                      ? "border-[#B8D0C3] bg-[#EAF2EE] text-[#0F3D2E]"
+                      : "border-[#E8C5BF] bg-[#FBECEA] text-[#8E352B]"
+                  }`}
+                >
+                  {selectedUserDetail.accountStatus === "suspended"
+                    ? "Reactivate Account"
+                    : "Suspend Account"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Modal */}
       {confirmDialog && (

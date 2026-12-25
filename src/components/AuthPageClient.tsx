@@ -147,7 +147,16 @@ export function AuthPageClient({
         }
 
         if (data.session) {
-          window.location.assign(safeNextPath);
+          await fetch("/api/auth/track-login", {
+            method: "POST",
+            credentials: "same-origin",
+          }).catch(() => undefined);
+          await fetch("/api/auth/track-login", {
+        method: "POST",
+        credentials: "same-origin",
+      }).catch(() => undefined);
+
+      window.location.assign(safeNextPath);
           return;
         }
 
@@ -172,6 +181,11 @@ export function AuthPageClient({
         setSubmitting(false);
         return;
       }
+
+      await fetch("/api/auth/track-login", {
+        method: "POST",
+        credentials: "same-origin",
+      }).catch(() => undefined);
 
       window.location.assign(safeNextPath);
     } catch {

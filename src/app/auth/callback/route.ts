@@ -22,6 +22,9 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      await Promise.resolve(supabase.rpc("record_successful_login")).catch(
+        () => undefined
+      );
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }
@@ -32,6 +35,9 @@ export async function GET(request: Request) {
       token_hash: tokenHash,
     });
     if (!error) {
+      await Promise.resolve(supabase.rpc("record_successful_login")).catch(
+        () => undefined
+      );
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }

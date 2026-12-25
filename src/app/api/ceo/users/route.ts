@@ -19,10 +19,11 @@ export async function GET(request: Request) {
   const q = url.searchParams.get("q") ?? undefined;
   const plan = url.searchParams.get("plan") ?? undefined;
   const status = url.searchParams.get("status") ?? undefined;
+  const regDate = url.searchParams.get("regDate") ?? undefined;
   const page = Number(url.searchParams.get("page") ?? "1") || 1;
   const pageSize = Number(url.searchParams.get("pageSize") ?? "25") || 25;
 
-  const result = await listCeoUsers({ q, plan, status, page, pageSize });
+  const result = await listCeoUsers({ q, plan, status, regDate, page, pageSize });
   return NextResponse.json(result, { status: 200 });
 }
 

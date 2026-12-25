@@ -57,6 +57,8 @@ export interface StoredUser {
   role?: AccountRole;
   accountStatus?: AccountStatus;
   lastSignInAt?: string | null;
+  lastActivityAt?: string | null;
+  loginCount?: number;
   basicCredits: number;
   advancedCredits: number;
   freeAllowanceVersion?: number;
@@ -679,6 +681,11 @@ export async function createFreePlanUser(input: {
       emailVerified: false,
       passwordHash: input.passwordHash,
       plan: "free",
+      role: "customer",
+      accountStatus: "active",
+      lastSignInAt: now,
+      lastActivityAt: now,
+      loginCount: 1,
       basicCredits: FREE_BASIC_ALLOWANCE,
       advancedCredits: FREE_ADVANCED_ALLOWANCE,
       freeAllowanceVersion: FREE_ALLOWANCE_VERSION,
@@ -872,6 +879,9 @@ export async function ensureSupabaseUserRecord(input: {
           : (input.authoritativeAccount?.plan ?? "free"),
       role: resolvedRole,
       accountStatus: resolvedStatus,
+      lastSignInAt: null,
+      lastActivityAt: now,
+      loginCount: 0,
       basicCredits: unlimited
         ? 999999
         : (input.authoritativeAccount?.basicCredits ?? FREE_BASIC_ALLOWANCE),
@@ -1683,9 +1693,35 @@ export async function listLocalUsersWithStats() {
         totalAnalyses: userAnalyses.length,
         lastAnalysisAt: lastAnalysis,
         lastSignInAt: u.lastSignInAt ?? null,
+        lastActivityAt: u.lastActivityAt ?? u.lastSignInAt ?? null,
+        loginCount: u.loginCount ?? (u.lastSignInAt ? 1 : 0),
       };
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function recordLocalUserLogin(userId: string): Promise<{
+  lastLoginAt: string;
+  loginCount: number;
+  accountStatus: AccountStatus;
+} | null> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) return null;
+
+    const now = new Date().toISOString();
+    user.lastSignInAt = now;
+    user.lastActivityAt = now;
+    user.loginCount = (user.loginCount ?? 0) + 1;
+    await writeStore(store);
+
+    return {
+      lastLoginAt: now,
+      loginCount: user.loginCount,
+      accountStatus: user.accountStatus === "suspended" ? "suspended" : "active",
+    };
+  });
 }
 
 export async function updateLocalUserStatus(input: {
