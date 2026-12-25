@@ -218,6 +218,8 @@ export function CeoControlCentre({
   const [usersTotal, setUsersTotal] = useState(0);
   const [userStats, setUserStats] = useState<CeoUserManagementStats | null>(null);
   const [userSource, setUserSource] = useState<"supabase" | "local_store" | null>(null);
+  const [userSyncWarning, setUserSyncWarning] = useState<string | null>(null);
+  const [userRecoveredNotice, setUserRecoveredNotice] = useState<string | null>(null);
   const [selectedUserDetail, setSelectedUserDetail] = useState<CeoManagedUserRow | null>(null);
   const [copiedCeoMemberId, setCopiedCeoMemberId] = useState<string | null>(null);
 
@@ -354,7 +356,7 @@ export function CeoControlCentre({
         } else if (section === "users") {
           const params = new URLSearchParams({
             page: String(userPage),
-            pageSize: "20",
+            pageSize: "25",
             ...(userSearch ? { q: userSearch } : {}),
             ...(userPlanFilter !== "all" ? { plan: userPlanFilter } : {}),
             ...(userStatusFilter !== "all" ? { status: userStatusFilter } : {}),
@@ -370,6 +372,12 @@ export function CeoControlCentre({
           setUsersTotal(data.total ?? 0);
           setUserStats(data.stats ?? null);
           setUserSource(data.source ?? null);
+          setUserSyncWarning(data.syncWarning ?? null);
+          setUserRecoveredNotice(
+            typeof data.recoveredCount === "number" && data.recoveredCount > 0
+              ? `Synchronized ${data.recoveredCount} Supabase Auth user record(s) into persistent database storage.`
+              : null
+          );
           setSelectedUserDetail((prev) =>
             prev ? fetchedUsers.find((u) => u.id === prev.id) ?? prev : null
           );
@@ -1052,7 +1060,7 @@ export function CeoControlCentre({
             <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
-                  Live Registration &amp; Login Tracking
+                  Permanent Registered Users · Newest First
                 </p>
                 <div className="flex items-center gap-2">
                   {userSource && (
@@ -1069,10 +1077,28 @@ export function CeoControlCentre({
                     onClick={() => void fetchSectionData("users")}
                     className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-[#FAF8F2] px-2.5 py-1 font-body text-[12px] text-[#27211C] hover:border-[#C5A477]"
                   >
-                    Refresh
+                    Sync &amp; Refresh
                   </button>
                 </div>
               </div>
+
+              {userSyncWarning && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#DFC08D] bg-[#FBF6EA] px-3.5 py-2.5 font-body text-[12.5px] text-[#6D4C1E]"
+                >
+                  {userSyncWarning}
+                </div>
+              )}
+
+              {userRecoveredNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-3.5 py-2.5 font-body text-[12.5px] text-[#0F3D2E]"
+                >
+                  {userRecoveredNotice}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-3">
                 <input
@@ -1137,6 +1163,7 @@ export function CeoControlCentre({
                   <tr className="border-b border-[#E4DFD4] bg-[#FAF8F2] text-[#7A6448] font-label text-[10px] uppercase tracking-[0.12em]">
                     <th className="py-3 px-4">Member ID</th>
                     <th className="py-3 px-4">Name</th>
+                    <th className="py-3 px-4">Gender</th>
                     <th className="py-3 px-4">Email</th>
                     <th className="py-3 px-4">Registration Date</th>
                     <th className="py-3 px-4">Last Login</th>
@@ -1148,7 +1175,7 @@ export function CeoControlCentre({
                 <tbody className="divide-y divide-[#EFECE4]">
                   {users.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-[#6B655D]">
+                      <td colSpan={9} className="py-8 text-center text-[#6B655D]">
                         No users match the current filter criteria.
                       </td>
                     </tr>
@@ -1199,9 +1226,9 @@ export function CeoControlCentre({
                               <StatusBadge tone="gold">CEO</StatusBadge>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#6B655D] capitalize mt-0.5">
-                            Gender: {u.gender ? u.gender : "Not set"}
-                          </p>
+                        </td>
+                        <td className="py-3 px-4 capitalize text-[#433E37]">
+                          {u.gender ? u.gender : "Not set"}
                         </td>
                         <td className="py-3 px-4 text-[#433E37]">{u.email}</td>
                         <td className="py-3 px-4 text-[12px] text-[#5D584F]">
@@ -1284,10 +1311,10 @@ export function CeoControlCentre({
             {usersTotal > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-body text-[#5D584F]">
                 <span>
-                  Page {userPage} of {Math.max(1, Math.ceil(usersTotal / 20))} ({usersTotal} matching{" "}
+                  Page {userPage} of {Math.max(1, Math.ceil(usersTotal / 25))} ({usersTotal} matching{" "}
                   {usersTotal === 1 ? "user" : "users"})
                 </span>
-                {usersTotal > 20 && (
+                {usersTotal > 25 && (
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -1299,7 +1326,7 @@ export function CeoControlCentre({
                     </button>
                     <button
                       type="button"
-                      disabled={userPage * 20 >= usersTotal}
+                      disabled={userPage * 25 >= usersTotal}
                       onClick={() => setUserPage((p) => p + 1)}
                       className="cursor-pointer rounded-lg border border-[#D8D0BE] bg-white px-3 py-1 disabled:opacity-40"
                     >

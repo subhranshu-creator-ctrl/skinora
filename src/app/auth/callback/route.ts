@@ -2,6 +2,21 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/server";
+import { syncAuthUserToSupabaseTables } from "@/lib/users/supabaseSync";
+
+async function syncCallbackLogin(supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>) {
+  await Promise.resolve(supabase.rpc("record_successful_login")).catch(
+    () => undefined
+  );
+  const { data: userRes } = await supabase.auth
+    .getUser()
+    .catch(() => ({ data: { user: null } }));
+  if (userRes?.user) {
+    await syncAuthUserToSupabaseTables(userRes.user, {
+      recordLoginNow: true,
+    }).catch(() => undefined);
+  }
+}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -22,9 +37,7 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      await Promise.resolve(supabase.rpc("record_successful_login")).catch(
-        () => undefined
-      );
+      await syncCallbackLogin(supabase);
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }
@@ -35,9 +48,7 @@ export async function GET(request: Request) {
       token_hash: tokenHash,
     });
     if (!error) {
-      await Promise.resolve(supabase.rpc("record_successful_login")).catch(
-        () => undefined
-      );
+      await syncCallbackLogin(supabase);
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }

@@ -12,6 +12,8 @@ import {
   ensureMemberIdForAuthenticatedUser,
 } from "@/lib/memberId/service";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
+import { syncAuthUserToSupabaseTables } from "@/lib/users/supabaseSync";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -46,12 +48,28 @@ export async function POST(request: Request) {
   // Path 1: Authenticated session already established (email confirmation disabled or local mode)
   const sessionUser = await getSessionUser();
   if (sessionUser) {
+    let syncedMemberId: string | null = null;
+    if (getSupabaseConfig().configured) {
+      try {
+        const supabase = await createClient();
+        const { data: authRes } = (await supabase?.auth.getUser()) ?? {};
+        if (authRes?.user) {
+          const synced = await syncAuthUserToSupabaseTables(authRes.user, {
+            recordLoginNow: false,
+          });
+          syncedMemberId = synced.memberId;
+        }
+      } catch {
+        // Non-fatal fallback to ensureMemberIdForAuthenticatedUser below
+      }
+    }
+
     const ensured = await ensureMemberIdForAuthenticatedUser({
       userId: sessionUser.id,
       email: sessionUser.email,
       fullName: sessionUser.name,
     });
-    const memberId = sessionUser.memberId ?? ensured.memberId;
+    const memberId = sessionUser.memberId ?? syncedMemberId ?? ensured.memberId;
 
     const emailDelivery = memberId
       ? await sendMemberRegistrationEmail({
@@ -100,17 +118,23 @@ export async function POST(request: Request) {
                 ? createdUser.user_metadata.full_name.trim()
                 : createdUser.email.split("@")[0] || "Member";
 
+            const synced = await syncAuthUserToSupabaseTables(createdUser, {
+              serviceClient,
+              recordLoginNow: false,
+            });
+
             const ensured = await ensureMemberIdForAuthenticatedUser({
               userId: createdUser.id,
               email: createdUser.email,
               fullName,
             });
+            const resolvedMemberId = synced.memberId ?? ensured.memberId;
 
-            const emailDelivery = ensured.memberId
+            const emailDelivery = resolvedMemberId
               ? await sendMemberRegistrationEmail({
                   toEmail: createdUser.email,
                   fullName,
-                  memberId: ensured.memberId,
+                  memberId: resolvedMemberId,
                 })
               : {
                   sent: false,
@@ -124,7 +148,7 @@ export async function POST(request: Request) {
               {
                 confirmed: true,
                 hasSession: false,
-                memberId: ensured.memberId,
+                memberId: resolvedMemberId,
                 name: fullName,
                 email: createdUser.email,
                 emailDelivery,

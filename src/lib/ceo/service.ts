@@ -44,6 +44,7 @@ import {
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAndRecoverAllSupabaseUsers } from "@/lib/users/supabaseSync";
 
 export type CeoGuardResult =
   | { ok: true; user: PublicUser }
@@ -222,153 +223,256 @@ export async function listCeoUsers(filters?: {
 }) {
   let rows: CeoManagedUserRow[] = [];
   let source: "supabase" | "local_store" = "local_store";
+  let recoveredCount = 0;
+  let syncWarning: string | null = null;
   const now = new Date();
   const nowMs = now.getTime();
+  const supabaseConfigured = getSupabaseConfig().configured;
 
-  if (getSupabaseConfig().configured) {
+  if (supabaseConfigured) {
+    // 1) Authoritative Supabase Auth + Database merge (recovers any unsynced registrations permanently)
     try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc("ceo_list_users");
-        if (!error && Array.isArray(data)) {
-          source = "supabase";
-          rows = (data as Record<string, unknown>[]).map((r) => {
-            const accountStatus: "active" | "suspended" =
-              r.account_status === "suspended" ? "suspended" : "active";
-            const registeredAt = String(
-              r.registered_at ?? r.created_at ?? now.toISOString()
-            );
-            const lastSignInAt = r.last_sign_in_at
-              ? String(r.last_sign_in_at)
-              : null;
-            const lastLoginAt = r.last_login_at
-              ? String(r.last_login_at)
-              : lastSignInAt;
-            const lastActivityAt = r.last_activity_at
-              ? String(r.last_activity_at)
-              : lastLoginAt;
-            return {
-              id: String(r.id),
-              memberId: r.member_id ? String(r.member_id).toUpperCase() : null,
-              name: String(r.name ?? "Member"),
-              email: String(r.email ?? ""),
-              gender: normalizeUserGender(r.gender),
-              emailVerified: Boolean(r.email_verified),
-              plan: (r.plan as SubscriptionPlanId) || "free",
-              role:
-                r.role === "ceo" || r.role === "founder"
-                  ? r.role
-                  : "customer",
-              accountStatus,
-              activityStatus: computeActivityStatus({
-                accountStatus,
-                lastActivityAt,
-                lastLoginAt,
-                lastSignInAt,
-                nowMs,
-              }),
-              basicCredits: Number(r.basic_credits ?? 0),
-              advancedCredits: Number(r.advanced_credits ?? 0),
-              totalAnalyses: Number(r.total_analyses ?? 0),
-              lastAnalysisAt: r.last_analysis_at ? String(r.last_analysis_at) : null,
-              lastSignInAt,
-              lastLoginAt,
-              lastActivityAt,
-              loginCount: Number(r.login_count ?? (lastLoginAt ? 1 : 0)),
-              registeredAt,
-              createdAt: String(r.created_at ?? registeredAt),
-              whatsappNumber: r.whatsapp_number ? String(r.whatsapp_number) : null,
-              preferredReportDelivery:
-                r.preferred_report_delivery === "whatsapp" ? "whatsapp" : "email",
-            };
-          });
-        } else {
-          if (error && !isMissingCeoSchemaError(error)) {
-            console.warn("[ceo] ceo_list_users RPC error:", error.message);
-          }
+      const adminSync = await fetchAndRecoverAllSupabaseUsers();
+      if (adminSync.ok) {
+        source = "supabase";
+        recoveredCount = adminSync.recoveredCount;
+        rows = adminSync.users.map((u) => ({
+          id: u.id,
+          memberId: u.memberId,
+          name: u.name,
+          email: u.email,
+          gender: u.gender,
+          emailVerified: u.emailVerified,
+          plan: u.plan,
+          role: u.role,
+          accountStatus: u.accountStatus,
+          activityStatus: computeActivityStatus({
+            accountStatus: u.accountStatus,
+            lastActivityAt: u.lastActivityAt,
+            lastLoginAt: u.lastLoginAt,
+            lastSignInAt: u.lastSignInAt,
+            nowMs,
+          }),
+          basicCredits: u.basicCredits,
+          advancedCredits: u.advancedCredits,
+          totalAnalyses: u.totalAnalyses,
+          lastAnalysisAt: u.lastAnalysisAt,
+          lastSignInAt: u.lastSignInAt,
+          lastLoginAt: u.lastLoginAt,
+          lastActivityAt: u.lastActivityAt,
+          loginCount: u.loginCount,
+          registeredAt: u.registeredAt,
+          createdAt: u.createdAt,
+          whatsappNumber: u.whatsappNumber,
+          preferredReportDelivery: u.preferredReportDelivery,
+        }));
+      }
+    } catch (err) {
+      console.warn(
+        "[ceo] Service-role auth user sync unavailable:",
+        err instanceof Error ? err.message : "unknown"
+      );
+    }
 
-          // Fallback to direct RLS-protected tables if CEO RPC migration is pending
-          const [profilesRes, creditsRes] = await Promise.all([
-            supabase
-              .from("user_profiles")
-              .select(
-                "user_id, member_id, full_name, email, gender, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
-              )
-              .order("created_at", { ascending: false }),
-            supabase
-              .from("user_credit_accounts")
-              .select("user_id, email, name, plan, account_status, basic_credits, advanced_credits, created_at"),
-          ]);
-
-          if (!profilesRes.error && Array.isArray(profilesRes.data)) {
+    // 2) Self-healing SECURITY DEFINER RPC (`ceo_list_users`) + resilient RLS table fallbacks
+    if (source !== "supabase") {
+      try {
+        const supabase = await createClient();
+        if (supabase) {
+          const { data, error } = await supabase.rpc("ceo_list_users");
+          if (!error && Array.isArray(data)) {
             source = "supabase";
-            const creditMap = new Map<string, Record<string, unknown>>();
-            for (const c of (creditsRes.data ?? []) as Record<string, unknown>[]) {
-              creditMap.set(String(c.user_id), c);
-            }
-            rows = (profilesRes.data as Record<string, unknown>[]).map((p) => {
-              const uid = String(p.user_id);
-              const credit = creditMap.get(uid);
-              const email = String(p.email ?? credit?.email ?? "");
-              const isCeoAccount = email.toLowerCase() === CEO_EMAIL;
+            rows = (data as Record<string, unknown>[]).map((r) => {
               const accountStatus: "active" | "suspended" =
-                p.account_status === "suspended" ||
-                credit?.account_status === "suspended"
-                  ? "suspended"
-                  : "active";
+                r.account_status === "suspended" ? "suspended" : "active";
               const registeredAt = String(
-                p.registered_at ?? p.created_at ?? credit?.created_at ?? now.toISOString()
+                r.registered_at ?? r.created_at ?? now.toISOString()
               );
-              const lastLoginAt = p.last_login_at ? String(p.last_login_at) : null;
-              const lastActivityAt = p.last_activity_at
-                ? String(p.last_activity_at)
+              const lastSignInAt = r.last_sign_in_at
+                ? String(r.last_sign_in_at)
+                : null;
+              const lastLoginAt = r.last_login_at
+                ? String(r.last_login_at)
+                : lastSignInAt;
+              const lastActivityAt = r.last_activity_at
+                ? String(r.last_activity_at)
                 : lastLoginAt;
               return {
-                id: uid,
-                memberId: p.member_id ? String(p.member_id).toUpperCase() : null,
-                name: String(p.full_name ?? credit?.name ?? "Member"),
-                email,
-                gender: normalizeUserGender(p.gender),
-                emailVerified: Boolean(p.email_verified),
-                plan:
-                  ((p.subscription_plan ?? credit?.plan) as SubscriptionPlanId) ||
-                  "free",
-                role: isCeoAccount ? "ceo" : "customer",
+                id: String(r.id),
+                memberId: r.member_id ? String(r.member_id).toUpperCase() : null,
+                name: String(r.name ?? "Member"),
+                email: String(r.email ?? ""),
+                gender: normalizeUserGender(r.gender),
+                emailVerified: Boolean(r.email_verified),
+                plan: (r.plan as SubscriptionPlanId) || "free",
+                role:
+                  r.role === "ceo" || r.role === "founder"
+                    ? r.role
+                    : "customer",
                 accountStatus,
                 activityStatus: computeActivityStatus({
                   accountStatus,
                   lastActivityAt,
                   lastLoginAt,
-                  lastSignInAt: lastLoginAt,
+                  lastSignInAt,
                   nowMs,
                 }),
-                basicCredits: Number(credit?.basic_credits ?? 0),
-                advancedCredits: Number(credit?.advanced_credits ?? 0),
-                totalAnalyses: 0,
-                lastAnalysisAt: null,
-                lastSignInAt: lastLoginAt,
+                basicCredits: Number(r.basic_credits ?? 0),
+                advancedCredits: Number(r.advanced_credits ?? 0),
+                totalAnalyses: Number(r.total_analyses ?? 0),
+                lastAnalysisAt: r.last_analysis_at ? String(r.last_analysis_at) : null,
+                lastSignInAt,
                 lastLoginAt,
                 lastActivityAt,
-                loginCount: Number(p.login_count ?? (lastLoginAt ? 1 : 0)),
+                loginCount: Number(r.login_count ?? (lastLoginAt ? 1 : 0)),
                 registeredAt,
-                createdAt: String(p.created_at ?? registeredAt),
-                whatsappNumber: p.whatsapp_number ? String(p.whatsapp_number) : null,
+                createdAt: String(r.created_at ?? registeredAt),
+                whatsappNumber: r.whatsapp_number ? String(r.whatsapp_number) : null,
                 preferredReportDelivery:
-                  p.preferred_report_delivery === "whatsapp" ? "whatsapp" : "email",
+                  r.preferred_report_delivery === "whatsapp" ? "whatsapp" : "email",
               };
             });
+          } else {
+            if (error && !isMissingCeoSchemaError(error)) {
+              console.warn("[ceo] ceo_list_users RPC error:", error.message);
+            }
+
+            // Progressive column fallback on RLS-protected tables so partial migrations never drop users to /tmp
+            const queryProfiles = async () => {
+              const rich = await supabase
+                .from("user_profiles")
+                .select(
+                  "user_id, member_id, full_name, email, gender, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
+                )
+                .order("created_at", { ascending: false });
+              if (!rich.error) return rich;
+              const base = await supabase
+                .from("user_profiles")
+                .select("user_id, full_name, email, whatsapp_number, preferred_report_delivery, created_at")
+                .order("created_at", { ascending: false });
+              return base;
+            };
+
+            const queryCredits = async () => {
+              const rich = await supabase
+                .from("user_credit_accounts")
+                .select("user_id, plan, role, account_status, basic_credits, advanced_credits, created_at");
+              if (!rich.error) return rich;
+              return await supabase
+                .from("user_credit_accounts")
+                .select("user_id, plan, basic_credits, advanced_credits, created_at");
+            };
+
+            const [profilesRes, creditsRes] = await Promise.all([
+              queryProfiles(),
+              queryCredits(),
+            ]);
+
+            const hasProfiles = !profilesRes.error && Array.isArray(profilesRes.data);
+            const hasCredits = !creditsRes.error && Array.isArray(creditsRes.data);
+
+            if (hasProfiles || hasCredits) {
+              source = "supabase";
+              const profileMap = new Map<string, Record<string, unknown>>();
+              const creditMap = new Map<string, Record<string, unknown>>();
+              const orderedIds: string[] = [];
+              const seenIds = new Set<string>();
+
+              if (hasProfiles) {
+                for (const p of profilesRes.data as unknown as Record<string, unknown>[]) {
+                  const uid = String(p.user_id);
+                  profileMap.set(uid, p);
+                  if (!seenIds.has(uid)) {
+                    seenIds.add(uid);
+                    orderedIds.push(uid);
+                  }
+                }
+              }
+              if (hasCredits) {
+                for (const c of creditsRes.data as unknown as Record<string, unknown>[]) {
+                  const uid = String(c.user_id);
+                  creditMap.set(uid, c);
+                  if (!seenIds.has(uid)) {
+                    seenIds.add(uid);
+                    orderedIds.push(uid);
+                  }
+                }
+              }
+
+              rows = orderedIds.map((uid) => {
+                const p = profileMap.get(uid);
+                const credit = creditMap.get(uid);
+                const email = String(p?.email ?? "");
+                const isCeoAccount = email.toLowerCase() === CEO_EMAIL;
+                const accountStatus: "active" | "suspended" =
+                  p?.account_status === "suspended" ||
+                  credit?.account_status === "suspended"
+                    ? "suspended"
+                    : "active";
+                const registeredAt = String(
+                  p?.registered_at ?? p?.created_at ?? credit?.created_at ?? now.toISOString()
+                );
+                const lastLoginAt = p?.last_login_at ? String(p.last_login_at) : null;
+                const lastActivityAt = p?.last_activity_at
+                  ? String(p.last_activity_at)
+                  : lastLoginAt;
+                const rawRole = String(credit?.role ?? (isCeoAccount ? "ceo" : "customer"));
+                return {
+                  id: uid,
+                  memberId: p?.member_id ? String(p.member_id).toUpperCase() : null,
+                  name: String(p?.full_name ?? (email ? email.split("@")[0] : "Member")),
+                  email,
+                  gender: normalizeUserGender(p?.gender),
+                  emailVerified: Boolean(p?.email_verified),
+                  plan:
+                    ((credit?.plan ?? p?.subscription_plan) as SubscriptionPlanId) ||
+                    "free",
+                  role:
+                    rawRole === "ceo" || rawRole === "founder"
+                      ? rawRole
+                      : isCeoAccount
+                        ? "ceo"
+                        : "customer",
+                  accountStatus,
+                  activityStatus: computeActivityStatus({
+                    accountStatus,
+                    lastActivityAt,
+                    lastLoginAt,
+                    lastSignInAt: lastLoginAt,
+                    nowMs,
+                  }),
+                  basicCredits: Number(credit?.basic_credits ?? 2),
+                  advancedCredits: Number(credit?.advanced_credits ?? 2),
+                  totalAnalyses: 0,
+                  lastAnalysisAt: null,
+                  lastSignInAt: lastLoginAt,
+                  lastLoginAt,
+                  lastActivityAt,
+                  loginCount: Number(p?.login_count ?? (lastLoginAt ? 1 : 0)),
+                  registeredAt,
+                  createdAt: String(p?.created_at ?? registeredAt),
+                  whatsappNumber: p?.whatsapp_number ? String(p.whatsapp_number) : null,
+                  preferredReportDelivery:
+                    p?.preferred_report_delivery === "whatsapp" ? "whatsapp" : "email",
+                };
+              });
+            }
           }
         }
+      } catch (err) {
+        console.warn(
+          "[ceo] Supabase ceo_list_users fallback:",
+          err instanceof Error ? err.message : "unknown"
+        );
       }
-    } catch (err) {
-      console.warn(
-        "[ceo] Supabase ceo_list_users fallback:",
-        err instanceof Error ? err.message : "unknown"
-      );
     }
   }
 
   if (source === "local_store") {
+    if (supabaseConfigured) {
+      syncWarning =
+        "Supabase permanent user sync requires either applying the latest SQL migration (20261225_permanent_supabase_user_sync.sql) or configuring SUPABASE_SERVICE_ROLE_KEY in Vercel.";
+    }
     const local = await listLocalUsersWithStats();
     rows = local.map((u) => ({
       id: u.id,
@@ -402,6 +506,16 @@ export async function listCeoUsers(filters?: {
         u.preferredReportDelivery === "whatsapp" ? "whatsapp" : "email",
     }));
   }
+
+  // Always sort registered users strictly by registration date & time (newest first)
+  rows.sort((a, b) => {
+    const timeA = new Date(a.registeredAt || a.createdAt).getTime();
+    const timeB = new Date(b.registeredAt || b.createdAt).getTime();
+    if (!Number.isNaN(timeB) && !Number.isNaN(timeA) && timeB !== timeA) {
+      return timeB - timeA;
+    }
+    return (b.registeredAt || b.createdAt).localeCompare(a.registeredAt || a.createdAt);
+  });
 
   const stats = computeUserManagementStats(rows);
 
@@ -446,6 +560,8 @@ export async function listCeoUsers(filters?: {
   const start = (page - 1) * pageSize;
   return {
     source,
+    recoveredCount,
+    syncWarning,
     total,
     page,
     pageSize,

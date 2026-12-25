@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordLocalUserLogin, type PublicUser } from "@/lib/serverStore";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { syncAuthUserToSupabaseTables } from "@/lib/users/supabaseSync";
 
 export interface LoginTrackOutcome {
   ok: boolean;
@@ -31,6 +32,14 @@ export async function recordSuccessfulLoginForUser(
             accountStatus:
               row.accountStatus === "suspended" ? "suspended" : user.accountStatus,
           };
+        }
+
+        // Service-role fallback if record_successful_login() SQL migration hasn't been run yet
+        const { data: authRes } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+        if (authRes?.user) {
+          await syncAuthUserToSupabaseTables(authRes.user, {
+            recordLoginNow: true,
+          }).catch(() => undefined);
         }
       }
     } catch {
