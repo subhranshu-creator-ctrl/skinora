@@ -11,6 +11,7 @@ from app.core.security import (
     has_unlimited_access_email,
     hash_ip,
     is_ceo_email,
+    is_verified_nextjs_credit_authority,
     require_authenticated_identity,
     require_authenticated_user,
     validate_image_magic_bytes,
@@ -328,7 +329,11 @@ async def analyze_skin(
         phase1_report=phase1_report,
     )
     credit_info = deduct_user_credit_if_needed(
-        db, user, tier=tier, is_founder=is_founder
+        db,
+        user,
+        tier=tier,
+        is_founder=is_founder,
+        skip_deduction=is_verified_nextjs_credit_authority(request),
     )
     stored_phase1 = (
         skin_rec.module_outputs.get("phase1_report")
@@ -517,7 +522,11 @@ async def analyze_hair(
         hair_report=hair_report,
     )
     credit_info = deduct_user_credit_if_needed(
-        db, user, tier=tier, is_founder=is_founder
+        db,
+        user,
+        tier=tier,
+        is_founder=is_founder,
+        skip_deduction=is_verified_nextjs_credit_authority(request),
     )
 
     return HairAnalyzeResponse(

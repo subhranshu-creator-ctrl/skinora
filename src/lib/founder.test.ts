@@ -32,7 +32,11 @@ test("1. isFounderEmail requires verified email and case-insensitive match with 
 test("2. Founder vs regular user access, credit deduction, and role-tampering protection", async () => {
   const origCwd = process.cwd();
   const prevFounder = process.env.FOUNDER_EMAIL;
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   process.env.FOUNDER_EMAIL = "jenakanhucharan20@gmail.com";
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "skinbeauty-founder-test-"));
   process.chdir(tempDir);
@@ -181,5 +185,7 @@ test("2. Founder vs regular user access, credit deduction, and role-tampering pr
     await fs.rm(tempDir, { recursive: true, force: true });
     if (prevFounder === undefined) delete process.env.FOUNDER_EMAIL;
     else process.env.FOUNDER_EMAIL = prevFounder;
+    if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    if (prevKey !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
   }
 });

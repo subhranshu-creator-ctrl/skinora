@@ -1,6 +1,10 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getVerifiedAccessToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import {
+  getVerifiedAccessToken,
+  SESSION_COOKIE_NAME,
+  signInternalProxyValue,
+} from "@/lib/auth";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export function getFastApiBaseUrl(): string {
@@ -10,7 +14,9 @@ export function getFastApiBaseUrl(): string {
   );
 }
 
-export async function getForwardedAuthHeaders(): Promise<Record<string, string>> {
+export async function getForwardedAuthHeaders(options?: {
+  creditAuthority?: "nextjs-supabase";
+}): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   const accessToken = await getVerifiedAccessToken();
   if (accessToken) {
@@ -27,6 +33,12 @@ export async function getForwardedAuthHeaders(): Promise<Record<string, string>>
   if (legacyToken) {
     headers["x-skinbeauty-session"] = legacyToken;
     headers.cookie = `${SESSION_COOKIE_NAME}=${legacyToken}`;
+  }
+
+  if (options?.creditAuthority === "nextjs-supabase") {
+    const authority = "nextjs-supabase";
+    headers["x-skinbeauty-credit-authority"] = authority;
+    headers["x-skinbeauty-credit-sig"] = signInternalProxyValue(authority);
   }
   return headers;
 }

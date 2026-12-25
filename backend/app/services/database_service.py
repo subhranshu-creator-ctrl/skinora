@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -104,6 +105,47 @@ def migrate_free_plan_credits(db: Session) -> int:
     return updated
 
 
+def _fetch_supabase_profile(
+    external_user_id: str,
+    *,
+    full_name: str = "",
+    is_founder: bool = False,
+    is_ceo: bool = False,
+) -> dict[str, Any] | None:
+    """
+    Fetches the authoritative user profile & credit balance from Supabase
+    (`public.ensure_user_profile`) when SUPABASE_SERVICE_ROLE_KEY is configured.
+    Never throws on transient network issues unless called strictly in Supabase mode.
+    """
+    service_key = settings.resolved_supabase_service_role_key()
+    supa_url = settings.resolved_supabase_url()
+    if not service_key or not supa_url:
+        return None
+    try:
+        res = httpx.post(
+            f"{supa_url}/rest/v1/rpc/ensure_user_profile",
+            headers={
+                "apikey": service_key,
+                "Authorization": f"Bearer {service_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "p_user_id": external_user_id,
+                "p_full_name": full_name or None,
+                "p_is_founder": bool(is_founder),
+                "p_is_ceo": bool(is_ceo),
+            },
+            timeout=5.0,
+        )
+        if res.status_code == 200:
+            data = res.json()
+            if isinstance(data, dict) and data.get("id"):
+                return data
+    except Exception:
+        return None
+    return None
+
+
 def sync_user_from_nextjs_store(
     db: Session,
     external_user_id: str,
@@ -114,9 +156,8 @@ def sync_user_from_nextjs_store(
 ) -> UserRecord:
     """
     Ensures the authenticated SKINBEAUTY user exists once in the PostgreSQL/SQLite `users` table.
-    Uses verified Supabase claims/identity + `.data/skinbeauty-store.json` without creating
-    duplicates, preserving paid plans/credits, and granting Founder/CEO privileges only to
-    verified matching emails.
+    When Supabase service-role credentials are configured, mirrors Supabase `public.user_profiles`
+    as the single authoritative source of truth instead of `.data/skinbeauty-store.json`.
     """
     claim_email = ""
     claim_name = ""
@@ -141,19 +182,24 @@ def sync_user_from_nextjs_store(
         select(UserRecord).where(UserRecord.external_user_id == external_user_id)
     )
     store_data: dict[str, Any] = {}
-    store_path = Path(settings.next_store_file)
     lookup_email = (email_override or claim_email or "").strip().lower()
-    if store_path.exists():
-        try:
-            raw = json.loads(store_path.read_text(encoding="utf-8"))
-            for item in raw.get("users", []):
-                if item.get("id") == external_user_id or (
-                    lookup_email and str(item.get("email", "")).strip().lower() == lookup_email
-                ):
-                    store_data = item
-                    break
-        except Exception:
-            pass
+    use_json_fallback = (
+        settings.app_env != "production"
+        and not settings.resolved_supabase_service_role_key()
+    )
+    if use_json_fallback:
+        store_path = Path(settings.next_store_file)
+        if store_path.exists():
+            try:
+                raw = json.loads(store_path.read_text(encoding="utf-8"))
+                for item in raw.get("users", []):
+                    if item.get("id") == external_user_id or (
+                        lookup_email and str(item.get("email", "")).strip().lower() == lookup_email
+                    ):
+                        store_data = item
+                        break
+            except Exception:
+                pass
 
     email = (
         (email_override.strip().lower() if email_override else "")
@@ -183,6 +229,25 @@ def sync_user_from_nextjs_store(
     )
     ceo = verified_identity and is_ceo_email(email)
     unlimited = founder or ceo
+
+    supa_profile = (
+        _fetch_supabase_profile(
+            external_user_id,
+            full_name=full_name,
+            is_founder=founder,
+            is_ceo=ceo,
+        )
+        if settings.resolved_supabase_service_role_key()
+        else None
+    )
+    if supa_profile is not None:
+        store_data = {
+            "plan": supa_profile.get("plan") or "free",
+            "basicCredits": int(supa_profile.get("basic_credits", FREE_BASIC_ALLOWANCE)),
+            "advancedCredits": int(supa_profile.get("advanced_credits", FREE_ADVANCED_ALLOWANCE)),
+            "freeAllowanceVersion": int(supa_profile.get("free_allowance_version", FREE_ALLOWANCE_VERSION)),
+            "concerns": supa_profile.get("concerns") or {},
+        }
 
     if user is None:
         if email:
@@ -330,10 +395,12 @@ def deduct_user_credit_if_needed(
     *,
     tier: str,
     is_founder: bool,
+    skip_deduction: bool = False,
 ) -> dict[str, Any]:
     """
     Deducts 1 tier credit for normal accounts after successful analysis.
-    Never deducts credits for verified Founder or CEO accounts.
+    Never deducts credits for verified Founder/CEO accounts or when Next.js
+    handles the authoritative atomic deduction in Supabase.
     """
     if is_founder:
         is_ceo = is_ceo_email(user.email)
@@ -345,6 +412,17 @@ def deduct_user_credit_if_needed(
             "basic_credits": "unlimited",
             "advanced_credits": "unlimited",
             "plan": "premium" if is_ceo else "founder",
+        }
+
+    if skip_deduction:
+        return {
+            "founder_access": False,
+            "ceo_access": False,
+            "unlimited": False,
+            "credits_deducted": 0,
+            "basic_credits": int(user.basic_credits),
+            "advanced_credits": int(user.advanced_credits),
+            "plan": user.plan,
         }
 
     if tier == "advanced":

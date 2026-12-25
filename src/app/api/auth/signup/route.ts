@@ -5,7 +5,12 @@ import {
   hashPassword,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
-import { createFreePlanUser } from "@/lib/serverStore";
+import {
+  createFreePlanUser,
+  ensureSupabaseUserRecord,
+} from "@/lib/serverStore";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,6 +44,66 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Password must be at least 8 characters long." },
         { status: 400 }
+      );
+    }
+
+    if (getSupabaseConfig().configured) {
+      const supabase = await createClient();
+      if (!supabase) {
+        return NextResponse.json(
+          { error: "Supabase authentication client is unavailable." },
+          { status: 503 }
+        );
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: name },
+        },
+      });
+
+      if (error) {
+        const msg = error.message.toLowerCase();
+        const isExists =
+          msg.includes("already registered") || msg.includes("already exists");
+        return NextResponse.json(
+          { error: error.message },
+          { status: isExists ? 409 : 400 }
+        );
+      }
+
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
+        return NextResponse.json(
+          { error: "An account with this email already exists. Please sign in." },
+          { status: 409 }
+        );
+      }
+
+      if (data.user && data.session) {
+        const user = await ensureSupabaseUserRecord({
+          id: data.user.id,
+          email: data.user.email ?? email,
+          name,
+          emailVerified: Boolean(
+            data.user.email_confirmed_at || data.user.confirmed_at
+          ),
+        });
+        return NextResponse.json({ user }, { status: 201 });
+      }
+
+      return NextResponse.json(
+        {
+          user: null,
+          verificationRequired: true,
+          email,
+        },
+        { status: 201 }
       );
     }
 

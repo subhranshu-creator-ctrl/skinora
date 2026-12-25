@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     ceo_email: str = ""
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
 
     def resolved_founder_email(self) -> str | None:
         raw = (self.founder_email or os.environ.get("FOUNDER_EMAIL") or "").strip().lower()
@@ -77,6 +78,13 @@ class Settings(BaseSettings):
             or os.environ.get("SUPABASE_ANON_KEY")
             or os.environ.get("SUPABASE_PUBLISHABLE_KEY")
             or os.environ.get("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+            or ""
+        ).strip()
+
+    def resolved_supabase_service_role_key(self) -> str:
+        return (
+            self.supabase_service_role_key
+            or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
             or ""
         ).strip()
 

@@ -1353,3 +1353,56 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
 
     client.delete(f"/api/analysis/{body['analysis_id']}", headers=headers)
     client.delete(f"/api/analysis/{no_ret_id}", headers=other_headers)
+
+
+def test_16_nextjs_credit_authority_prevents_double_deduction_and_rejects_spoof():
+    import base64
+    import hashlib
+    import hmac
+    from app.core.security import _resolve_auth_secret
+
+    face_path = PROJECT_ROOT / "public" / "images" / "ai-face-analysis-preview.jpg"
+    face_bytes = face_path.read_bytes()
+
+    token = _make_session_cookie("proxy-authority-user")
+    secret = _resolve_auth_secret()
+    authority = "nextjs-supabase"
+    valid_sig = (
+        base64.urlsafe_b64encode(
+            hmac.new(secret.encode("utf-8"), authority.encode("utf-8"), hashlib.sha256).digest()
+        )
+        .decode("ascii")
+        .rstrip("=")
+    )
+
+    # 1. Verified Next.js proxy CV-enrichment header skips local FastAPI deduction (Supabase handles deduction)
+    r_proxied = client.post(
+        "/api/skin/analyze",
+        headers={
+            "x-skinbeauty-session": token,
+            "x-skinbeauty-credit-authority": authority,
+            "x-skinbeauty-credit-sig": valid_sig,
+        },
+        files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "basic", "retain_image": "false", "image_consent": "true"},
+    )
+    assert r_proxied.status_code == 200
+    assert r_proxied.json()["credits_deducted"] == 0
+    assert r_proxied.json()["credits_remaining"]["basic_credits"] == 2
+    client.delete(f"/api/analysis/{r_proxied.json()['analysis_id']}", headers={"x-skinbeauty-session": token})
+
+    # 2. Spoofed credit-authority header with invalid signature MUST still deduct
+    r_spoof = client.post(
+        "/api/skin/analyze",
+        headers={
+            "x-skinbeauty-session": token,
+            "x-skinbeauty-credit-authority": authority,
+            "x-skinbeauty-credit-sig": "invalid-forged-signature",
+        },
+        files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+        data={"tier": "basic", "retain_image": "false", "image_consent": "true"},
+    )
+    assert r_spoof.status_code == 200
+    assert r_spoof.json()["credits_deducted"] == 1
+    assert r_spoof.json()["credits_remaining"]["basic_credits"] == 1
+    client.delete(f"/api/analysis/{r_spoof.json()['analysis_id']}", headers={"x-skinbeauty-session": token})

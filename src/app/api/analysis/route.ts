@@ -621,13 +621,13 @@ export async function POST(request: Request) {
       );
     }
 
-    if (errMsg === "SUPABASE_SCHEMA_MISSING") {
-      console.error("[api/analysis] Supabase schema migration pending.");
+    if (errMsg === "SUPABASE_SCHEMA_MISSING" || errMsg === "SUPABASE_CREDITS_UNAVAILABLE" || (error instanceof Error && (error.name === "SupabaseSchemaError" || error.name === "SupabaseCreditsError"))) {
+      console.error("[api/analysis] Supabase credit backend error:", errMsg);
       return NextResponse.json(
         {
           error:
-            "Account credit storage is being upgraded. No analysis credit was deducted.",
-          code: "SUPABASE_SCHEMA_MISSING",
+            "Account credit storage is temporarily unavailable. No analysis credit was deducted.",
+          code: errMsg === "SUPABASE_SCHEMA_MISSING" ? "SUPABASE_SCHEMA_MISSING" : "SUPABASE_CREDITS_UNAVAILABLE",
           quota: {
             basicCredits: sessionUser.basicCredits,
             advancedCredits: sessionUser.advancedCredits,

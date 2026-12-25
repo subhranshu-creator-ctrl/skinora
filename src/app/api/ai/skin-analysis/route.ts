@@ -12,7 +12,10 @@ import {
   readJsonBodyWithLimit,
   validateUploadedImage,
 } from "@/lib/ai/security";
-import { consumeCreditAndRecordAnalysis } from "@/lib/serverStore";
+import {
+  consumeCreditAndRecordAnalysis,
+  findIdempotentAnalysisForUser,
+} from "@/lib/serverStore";
 
 interface SkinAnalysisRequestBody {
   image?: unknown;
@@ -70,7 +73,29 @@ export async function POST(request: Request) {
     typeof bodyResult.data.idempotencyKey === "string"
       ? bodyResult.data.idempotencyKey.trim()
       : "";
-  const idempotencyKey = (headerIdem || bodyIdem || crypto.randomUUID()).slice(0, 128);
+  const explicitIdemKey = (headerIdem || bodyIdem).slice(0, 128);
+  const idempotencyKey = explicitIdemKey || crypto.randomUUID();
+
+  if (explicitIdemKey) {
+    const existingReplay = await findIdempotentAnalysisForUser(
+      sessionUser.id,
+      explicitIdemKey
+    );
+    if (existingReplay) {
+      return NextResponse.json(
+        {
+          analysis: existingReplay,
+          analysisId: existingReplay.id,
+          idempotentReplay: true,
+          quota: {
+            basicCredits: sessionUser.basicCredits,
+            advancedCredits: sessionUser.advancedCredits,
+          },
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+  }
 
   try {
     const profile = sanitizeProfileInput(bodyResult.data.profile);

@@ -47,6 +47,13 @@ function getSessionSecret(): string {
   return generated;
 }
 
+export function signInternalProxyValue(value: string): string {
+  return crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(value)
+    .digest("base64url");
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");

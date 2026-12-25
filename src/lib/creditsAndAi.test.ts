@@ -470,3 +470,67 @@ test("15. Skin & Hair analysis history ordering, permanent report retrieval, tra
     if (prevKey !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
   }
 });
+
+test("16. Fail-closed Supabase enforcement: never falls back to ephemeral .data JSON when Supabase is configured", async () => {
+  const origCwd = process.cwd();
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const prevService = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_only";
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "skinbeauty-failclosed-"));
+  process.chdir(tempDir);
+
+  try {
+    // Outside a Next.js request context without service-role key, getCreditsClient() returns null.
+    // With Supabase configured, serverStore MUST fail closed instead of reading/writing .data/skinbeauty-store.json.
+    await assert.rejects(
+      () =>
+        ensureSupabaseUserRecord({
+          id: "supa-failclosed-1",
+          email: "failclosed@example.com",
+          name: "Fail Closed",
+          emailVerified: true,
+        }),
+      /Supabase/i
+    );
+
+    await assert.rejects(
+      () =>
+        consumeCreditAndRecordAnalysis({
+          idempotencyKey: "supa-failclosed-tx",
+          userId: "supa-failclosed-1",
+          tier: "basic",
+          focus: "facial-skin",
+          summary: "Should fail closed",
+          markers: [],
+          recommendations: [],
+          recommendedProductsNote: "",
+        }),
+      /Supabase/i
+    );
+
+    await assert.rejects(
+      () => listAnalysesForUser("supa-failclosed-1"),
+      /Supabase/i
+    );
+
+    // Ensure no ephemeral .data/skinbeauty-store.json file was created
+    await assert.rejects(
+      () => fs.stat(path.join(tempDir, ".data", "skinbeauty-store.json")),
+      /ENOENT/
+    );
+  } finally {
+    process.chdir(origCwd);
+    await fs.rm(tempDir, { recursive: true, force: true });
+    if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
+    if (prevService === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevService;
+  }
+});

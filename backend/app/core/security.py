@@ -159,6 +159,26 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode((data + padding).encode("ascii"))
 
 
+def is_verified_nextjs_credit_authority(request: Request) -> bool:
+    """
+    Verifies whether the request was proxied by the Next.js server after Supabase
+    credit enforcement (`x-skinbeauty-credit-authority: nextjs-supabase`), preventing
+    double credit deduction between FastAPI CV enrichment and Next.js `/api/analysis`.
+    """
+    authority = request.headers.get("x-skinbeauty-credit-authority", "").strip()
+    sig = request.headers.get("x-skinbeauty-credit-sig", "").strip()
+    if authority != "nextjs-supabase" or not sig:
+        return False
+    secret = _resolve_auth_secret()
+    if not secret:
+        return False
+    expected_digest = hmac.new(
+        secret.encode("utf-8"), authority.encode("utf-8"), hashlib.sha256
+    ).digest()
+    expected_b64 = base64.urlsafe_b64encode(expected_digest).decode("ascii").rstrip("=")
+    return hmac.compare_digest(sig, expected_b64)
+
+
 def verify_session_token(token: str | None) -> str | None:
     """Verifies legacy Next.js HMAC-SHA256 `skinbeauty_session` cookie token (dev fallback)."""
     if not token or "." not in token:

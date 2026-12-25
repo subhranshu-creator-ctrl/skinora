@@ -60,6 +60,15 @@ export class SupabaseSchemaError extends Error {
   }
 }
 
+export class SupabaseCreditsError extends Error {
+  readonly code = "SUPABASE_CREDITS_UNAVAILABLE";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "SupabaseCreditsError";
+  }
+}
+
 function getServiceRoleClient(): SupabaseClient | null {
   const url = normalizeSupabaseUrl(
     process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ""
@@ -91,11 +100,15 @@ async function getCreditsClient(): Promise<{
     return { client: admin, isServiceRole: true };
   }
 
-  const sessionClient = await createSupabaseServerClient();
-  if (!sessionClient) {
+  try {
+    const sessionClient = await createSupabaseServerClient();
+    if (!sessionClient) {
+      return null;
+    }
+    return { client: sessionClient, isServiceRole: false };
+  } catch {
     return null;
   }
-  return { client: sessionClient, isServiceRole: false };
 }
 
 function isMissingSchemaError(error: unknown): boolean {
@@ -113,19 +126,29 @@ function isMissingSchemaError(error: unknown): boolean {
   );
 }
 
-function handleSchemaMissing(context: string): null {
+function handleSchemaMissing(context: string): never {
   if (!warnedMissingSchema) {
     warnedMissingSchema = true;
     console.error(
       `[supabase/creditsStore] Missing Supabase credit schema during ${context}. Apply supabase/migrations/20261219_credits_atomic_and_ai_persistence.sql in Supabase.`
     );
   }
-  if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
-    throw new SupabaseSchemaError(
-      "Account credit database schema has not been migrated yet."
+  throw new SupabaseSchemaError(
+    "Account credit database schema has not been migrated yet."
+  );
+}
+
+async function requireCreditsClient(): Promise<{
+  client: SupabaseClient;
+  isServiceRole: boolean;
+}> {
+  const conn = await getCreditsClient();
+  if (!conn) {
+    throw new SupabaseCreditsError(
+      "Unable to initialize authenticated Supabase credit client."
     );
   }
-  return null;
+  return conn;
 }
 
 function mapConcerns(row: SupabaseProfileRow): UserConcerns | null {
@@ -228,8 +251,8 @@ export async function ensureSupabaseProfileInDb(input: {
   name: string;
   emailVerified?: boolean;
 }): Promise<PublicUser | null> {
-  const conn = await getCreditsClient();
-  if (!conn) return null;
+  if (!getSupabaseConfig().configured) return null;
+  const conn = await requireCreditsClient();
 
   const verified = Boolean(input.emailVerified);
   const founder = isFounderEmail(input.email, verified);
@@ -244,14 +267,18 @@ export async function ensureSupabaseProfileInDb(input: {
 
   if (error) {
     if (isMissingSchemaError(error)) {
-      return handleSchemaMissing("ensure_user_profile");
+      handleSchemaMissing("ensure_user_profile");
     }
     console.error("[supabase/creditsStore] ensure_user_profile failed:", error.code || error.message);
-    return null;
+    throw new SupabaseCreditsError(
+      "Unable to load account credit balance from Supabase."
+    );
   }
 
   if (!data || typeof data !== "object") {
-    return null;
+    throw new SupabaseCreditsError(
+      "Supabase returned an empty user profile response."
+    );
   }
 
   return mapSupabaseProfileToPublicUser(data as SupabaseProfileRow, verified);
@@ -260,8 +287,8 @@ export async function ensureSupabaseProfileInDb(input: {
 export async function listSupabaseAnalysesForUser(
   userId: string
 ): Promise<StoredAnalysis[] | null> {
-  const conn = await getCreditsClient();
-  if (!conn) return null;
+  if (!getSupabaseConfig().configured) return null;
+  const conn = await requireCreditsClient();
 
   const { data, error } = await conn.client
     .from("user_analyses")
@@ -271,10 +298,12 @@ export async function listSupabaseAnalysesForUser(
 
   if (error) {
     if (isMissingSchemaError(error)) {
-      return handleSchemaMissing("list_user_analyses");
+      handleSchemaMissing("list_user_analyses");
     }
     console.error("[supabase/creditsStore] Failed to list analyses:", error.code || error.message);
-    return null;
+    throw new SupabaseCreditsError(
+      "Unable to load analysis history from Supabase."
+    );
   }
 
   return Array.isArray(data)
@@ -286,8 +315,8 @@ export async function findSupabaseAnalysisForUser(
   userId: string,
   analysisId: string
 ): Promise<StoredAnalysis | null | undefined> {
-  const conn = await getCreditsClient();
-  if (!conn) return undefined;
+  if (!getSupabaseConfig().configured) return undefined;
+  const conn = await requireCreditsClient();
 
   const { data, error } = await conn.client
     .from("user_analyses")
@@ -299,10 +328,11 @@ export async function findSupabaseAnalysisForUser(
   if (error) {
     if (isMissingSchemaError(error)) {
       handleSchemaMissing("find_user_analysis");
-      return undefined;
     }
     console.error("[supabase/creditsStore] Failed to find analysis:", error.code || error.message);
-    return undefined;
+    throw new SupabaseCreditsError(
+      "Unable to load analysis record from Supabase."
+    );
   }
 
   return data ? mapSupabaseAnalysisRow(data as SupabaseAnalysisRow) : null;
@@ -312,8 +342,8 @@ export async function deleteSupabaseAnalysisForUser(
   userId: string,
   analysisId: string
 ): Promise<{ found: boolean; imageStorageKey: string | null } | null> {
-  const conn = await getCreditsClient();
-  if (!conn) return null;
+  if (!getSupabaseConfig().configured) return null;
+  const conn = await requireCreditsClient();
 
   const { data, error } = await conn.client
     .from("user_analyses")
@@ -325,10 +355,12 @@ export async function deleteSupabaseAnalysisForUser(
 
   if (error) {
     if (isMissingSchemaError(error)) {
-      return handleSchemaMissing("delete_user_analysis");
+      handleSchemaMissing("delete_user_analysis");
     }
     console.error("[supabase/creditsStore] Failed to delete analysis:", error.code || error.message);
-    return null;
+    throw new SupabaseCreditsError(
+      "Unable to delete analysis record from Supabase."
+    );
   }
 
   if (!data) {
@@ -346,8 +378,8 @@ export async function saveSupabaseUserConcerns(
   concerns: UserConcerns,
   emailVerified = false
 ): Promise<PublicUser | null | undefined> {
-  const conn = await getCreditsClient();
-  if (!conn) return undefined;
+  if (!getSupabaseConfig().configured) return undefined;
+  const conn = await requireCreditsClient();
 
   const { data, error } = await conn.client.rpc("save_user_concerns", {
     p_concerns: concerns,
@@ -357,10 +389,11 @@ export async function saveSupabaseUserConcerns(
   if (error) {
     if (isMissingSchemaError(error)) {
       handleSchemaMissing("save_user_concerns");
-      return undefined;
     }
     console.error("[supabase/creditsStore] save_user_concerns failed:", error.code || error.message);
-    return undefined;
+    throw new SupabaseCreditsError(
+      "Unable to update profile concerns in Supabase."
+    );
   }
 
   if (!data) return null;
@@ -400,8 +433,8 @@ export async function consumeSupabaseCreditAndRecordAnalysis(input: {
     }
   | null
 > {
-  const conn = await getCreditsClient();
-  if (!conn) return null;
+  if (!getSupabaseConfig().configured) return null;
+  const conn = await requireCreditsClient();
 
   const idem = (input.idempotencyKey || input.analysisId || crypto.randomUUID()).trim();
   const { data, error } = await conn.client.rpc("consume_credit_and_record_analysis", {
@@ -426,7 +459,7 @@ export async function consumeSupabaseCreditAndRecordAnalysis(input: {
 
   if (error) {
     if (isMissingSchemaError(error)) {
-      return handleSchemaMissing("consume_credit_and_record_analysis");
+      handleSchemaMissing("consume_credit_and_record_analysis");
     }
     console.error(
       "[supabase/creditsStore] consume_credit_and_record_analysis failed:",
@@ -470,8 +503,8 @@ export async function findSupabaseIdempotentAnalysisForUser(
   userId: string,
   idempotencyKey: string
 ): Promise<StoredAnalysis | null | undefined> {
-  const conn = await getCreditsClient();
-  if (!conn) return undefined;
+  if (!getSupabaseConfig().configured) return undefined;
+  const conn = await requireCreditsClient();
 
   const { data: txRow, error: txError } = await conn.client
     .from("credit_transactions")
@@ -483,9 +516,10 @@ export async function findSupabaseIdempotentAnalysisForUser(
   if (txError) {
     if (isMissingSchemaError(txError)) {
       handleSchemaMissing("find_idempotent_tx");
-      return undefined;
     }
-    return undefined;
+    throw new SupabaseCreditsError(
+      "Unable to verify analysis transaction idempotency."
+    );
   }
 
   const analysisId = (txRow as { analysis_id?: string | null } | null)?.analysis_id;

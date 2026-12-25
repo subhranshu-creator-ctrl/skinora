@@ -254,10 +254,7 @@ export async function listAnalysesForUser(
   userId: string
 ): Promise<StoredAnalysis[]> {
   if (getSupabaseConfig().configured) {
-    const dbAnalyses = await listSupabaseAnalysesForUser(userId);
-    if (dbAnalyses !== null) {
-      return dbAnalyses;
-    }
+    return (await listSupabaseAnalysesForUser(userId)) ?? [];
   }
 
   const store = await readStore();
@@ -271,10 +268,7 @@ export async function findAnalysisForUser(
   analysisId: string
 ): Promise<StoredAnalysis | null> {
   if (getSupabaseConfig().configured) {
-    const dbAnalysis = await findSupabaseAnalysisForUser(userId, analysisId);
-    if (dbAnalysis !== undefined) {
-      return dbAnalysis;
-    }
+    return (await findSupabaseAnalysisForUser(userId, analysisId)) ?? null;
   }
 
   const store = await readStore();
@@ -292,13 +286,10 @@ export async function findIdempotentAnalysisForUser(
   if (!normalizedKey) return null;
 
   if (getSupabaseConfig().configured) {
-    const dbFound = await findSupabaseIdempotentAnalysisForUser(
-      userId,
-      normalizedKey
+    return (
+      (await findSupabaseIdempotentAnalysisForUser(userId, normalizedKey)) ??
+      null
     );
-    if (dbFound !== undefined) {
-      return dbFound;
-    }
   }
 
   const store = await readStore();
@@ -317,10 +308,7 @@ export async function findAnalysisByIdForVerification(
   analysisId: string
 ): Promise<StoredAnalysis | null> {
   if (getSupabaseConfig().configured) {
-    const adminFound = await findSupabaseAnalysisByIdAdmin(analysisId);
-    if (adminFound) {
-      return adminFound;
-    }
+    return await findSupabaseAnalysisByIdAdmin(analysisId);
   }
 
   const store = await readStore();
@@ -336,13 +324,9 @@ export async function deleteAnalysisForUser(
 
   if (getSupabaseConfig().configured) {
     const dbDeleted = await deleteSupabaseAnalysisForUser(userId, analysisId);
-    if (dbDeleted !== null) {
-      removed = dbDeleted.found;
-      storageKeyToRemove = dbDeleted.imageStorageKey;
-    }
-  }
-
-  if (!removed) {
+    removed = Boolean(dbDeleted?.found);
+    storageKeyToRemove = dbDeleted?.imageStorageKey ?? null;
+  } else {
     removed = await withStoreLock(async () => {
       const store = await readStore();
       const index = store.analyses.findIndex(
@@ -414,9 +398,10 @@ export async function ensureSupabaseUserRecord(input: {
 }): Promise<PublicUser> {
   if (getSupabaseConfig().configured) {
     const dbProfile = await ensureSupabaseProfileInDb(input);
-    if (dbProfile) {
-      return dbProfile;
+    if (!dbProfile) {
+      throw new Error("SUPABASE_PROFILE_UNAVAILABLE");
     }
+    return dbProfile;
   }
 
   return withStoreLock(async () => {
@@ -512,14 +497,7 @@ export async function saveUserConcerns(
   emailVerified = false
 ): Promise<PublicUser | null> {
   if (getSupabaseConfig().configured) {
-    const dbUpdated = await saveSupabaseUserConcerns(
-      userId,
-      concerns,
-      emailVerified
-    );
-    if (dbUpdated !== undefined) {
-      return dbUpdated;
-    }
+    return (await saveSupabaseUserConcerns(userId, concerns, emailVerified)) ?? null;
   }
 
   return withStoreLock(async () => {
@@ -623,9 +601,10 @@ export async function consumeCreditAndRecordAnalysis(input: {
       imageMimeType: input.imageMimeType,
       imageRetained: input.imageRetained,
     });
-    if (dbResult !== null) {
-      return dbResult;
+    if (!dbResult) {
+      throw new Error("CREDIT_TRANSACTION_FAILED");
     }
+    return dbResult;
   }
 
   return withStoreLock(async () => {

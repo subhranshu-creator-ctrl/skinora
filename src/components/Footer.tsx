@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FooterReviews } from "@/components/FooterReviews";
 import { AlbaLogoMark, InstagramIcon } from "@/components/Icons";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
@@ -137,6 +138,9 @@ export function Footer({ onOpenDialog }: FooterProps) {
             </div>
           </div>
         </div>
+
+        {/* COMMUNITY REVIEWS */}
+        <FooterReviews />
 
         {/* BOTTOM: Copyright & Secondary Links */}
         <div className="pt-8 border-t border-on-dark-surface/15 flex flex-col sm:flex-row items-center justify-between gap-4">
