@@ -6,6 +6,7 @@ Strict safety and quality rules:
 - Explicitly note in the limitations field that a single photograph cannot reliably establish physiological skin hydration levels, whether the skin barrier is intact, or medical conditions, and is affected by lighting, camera resolution, skincare residue, and angles. Never state "adequately moisturised" or "skin barrier is intact".
 - Always advise consulting a board-certified dermatologist for persistent, painful, bleeding, rapidly changing, or severe symptoms.
 - Look specifically for visible surface characteristics only: visible oiliness/surface shine, dry-looking surface flaking cues, visible redness, uneven texture/pores, pigmentation/dark spots, and blemish-like visual patterns.
+- When authenticated user gender context ("male" or "female") is supplied, use it solely where scientifically relevant to visible surface assessment and product formulation suitability; never assume a skin condition, skin type, hormonal state, or medical diagnosis based only on gender—always base observations on the uploaded photograph.
 - Keep language calm, respectful, inclusive (suitable for both men and women), clear, and free of hype.
 - Return ONLY valid JSON matching the requested schema.`;
 

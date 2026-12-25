@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ModelTrainingStatus = Literal[
     "not_implemented",
@@ -22,6 +22,75 @@ ModelDeploymentStatus = Literal[
 
 HairCaptureMode = Literal["general_hair", "scalp_closeup", "hairline"]
 AnalysisTier = Literal["basic", "advanced"]
+GenderType = Literal["male", "female"]
+
+
+class UserRegistrationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=320)
+    gender: GenderType
+    skin_type: str | None = Field(default=None, max_length=64)
+    primary_goal: str | None = Field(default=None, max_length=200)
+
+    @field_validator("full_name", "email", mode="before")
+    @classmethod
+    def _strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("gender", mode="before")
+    @classmethod
+    def _normalize_gender(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, value: str) -> str:
+        lower = value.lower()
+        if "@" not in lower or "." not in lower.split("@", 1)[-1]:
+            raise ValueError("Enter a valid email address.")
+        return lower
+
+
+class UserProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=100)
+    gender: GenderType
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _strip_optional_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        return value
+
+    @field_validator("gender", mode="before")
+    @classmethod
+    def _normalize_update_gender(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+
+class UserProfileResponse(BaseModel):
+    id: str
+    external_user_id: str
+    email: str
+    full_name: str
+    gender: GenderType | None = None
+    requires_gender_completion: bool = False
+    plan: str
+    basic_credits: int
+    advanced_credits: int
+    skin_type: str | None = None
+    hair_type: str | None = None
+    primary_goal: str | None = None
+    created_at: str
 
 
 class ImageQualityReport(BaseModel):
@@ -175,6 +244,7 @@ class SkinProgressComparison(BaseModel):
 
 
 class SkinProfileContext(BaseModel):
+    gender: GenderType | None = None
     age_range: str | None = None
     skin_type: str | None = None
     hair_type: str | None = None

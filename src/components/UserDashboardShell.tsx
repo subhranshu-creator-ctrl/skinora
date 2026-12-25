@@ -17,6 +17,11 @@ import type {
   DashboardPayload,
 } from "@/lib/dashboardData";
 import type { DashboardSectionId } from "@/lib/dashboardSections";
+import {
+  formatGenderLabel,
+  normalizeUserGender,
+  type UserGender,
+} from "@/lib/memberId/gender";
 import type { StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -315,6 +320,14 @@ export function UserDashboardShell({
   const [editPreferredDelivery, setEditPreferredDelivery] = useState<
     "email" | "whatsapp"
   >(initialData.user.preferredReportDelivery ?? "email");
+  const [editGender, setEditGender] = useState<UserGender | "">(
+    normalizeUserGender(initialData.user.gender) ?? ""
+  );
+  const [quickGenderChoice, setQuickGenderChoice] = useState<UserGender | "">(
+    normalizeUserGender(initialData.user.gender) ?? ""
+  );
+  const [savingQuickGender, setSavingQuickGender] = useState(false);
+  const [quickGenderError, setQuickGenderError] = useState("");
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [identityError, setIdentityError] = useState("");
   const [identityNotice, setIdentityNotice] = useState("");
@@ -584,6 +597,45 @@ export function UserDashboardShell({
     }
   };
 
+  const handleQuickGenderSave = async () => {
+    if (savingQuickGender) return;
+    if (!quickGenderChoice) {
+      setQuickGenderError("Please select Male or Female before saving.");
+      return;
+    }
+    setSavingQuickGender(true);
+    setQuickGenderError("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gender: quickGenderChoice,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: DashboardPayload["user"];
+      };
+      if (!res.ok || !data.user) {
+        setQuickGenderError(
+          data.error || "Unable to save gender selection right now."
+        );
+        return;
+      }
+      setDashboard((prev) => ({ ...prev, user: data.user! }));
+      const syncedGender = normalizeUserGender(data.user.gender) ?? "";
+      setEditGender(syncedGender);
+      setQuickGenderChoice(syncedGender);
+      router.refresh();
+    } catch {
+      setQuickGenderError("Network error while saving your gender selection.");
+    } finally {
+      setSavingQuickGender(false);
+    }
+  };
+
   const handleSaveIdentityProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (savingIdentity) return;
@@ -598,6 +650,7 @@ export function UserDashboardShell({
         body: JSON.stringify({
           fullName: editFullName.trim(),
           email: editEmail.trim(),
+          ...(editGender ? { gender: editGender } : {}),
           whatsappNumber: editWhatsappInput.trim() || null,
           countryCodeHint: editCountryCode,
           preferredReportDelivery: editPreferredDelivery,
@@ -618,6 +671,9 @@ export function UserDashboardShell({
         setDashboard((prev) => ({ ...prev, user: data.user! }));
         setEditFullName(data.user.name);
         setEditEmail(data.user.email);
+        const syncedGender = normalizeUserGender(data.user.gender) ?? "";
+        setEditGender(syncedGender);
+        setQuickGenderChoice(syncedGender);
       }
       setIdentityNotice(
         data.emailChanged
@@ -992,6 +1048,71 @@ export function UserDashboardShell({
           {/* 1. DASHBOARD OVERVIEW */}
           {activeSection === "overview" && (
             <div className="flex flex-col gap-6">
+              {!normalizeUserGender(user.gender) && (
+                <section
+                  data-testid="dashboard-gender-completion-card"
+                  aria-labelledby="complete-gender-heading"
+                  className="rounded-2xl border border-[#C5A477] bg-gradient-to-br from-[#FBF8EF] via-[#FFFFFF] to-[#F6EFE0] p-5 sm:p-6 shadow-[0_14px_34px_-18px_rgba(145,121,88,0.28)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="flex flex-col gap-1.5 max-w-[60ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                      Action Required · Profile Completion
+                    </span>
+                    <h2
+                      id="complete-gender-heading"
+                      className="font-display text-[22px] sm:text-[24px] leading-tight text-[#27211C]"
+                    >
+                      Select your gender to complete your Skinbeauty4u profile
+                    </h2>
+                    <p className="font-body text-[13.5px] text-[#5D584F] leading-relaxed">
+                      Older accounts do not have a saved gender. Choose Male or Female below to display the matching illustrated avatar on your Digital Member ID card and enable tailored non-diagnostic AI skin analysis.
+                    </p>
+                    {quickGenderError && (
+                      <p
+                        role="alert"
+                        className="font-body text-[12.5px] text-[#8E2A2A]"
+                      >
+                        {quickGenderError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    {(["male", "female"] as const).map((option) => {
+                      const active = quickGenderChoice === option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          data-testid={`quick-gender-${option}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setQuickGenderChoice(option);
+                            if (quickGenderError) setQuickGenderError("");
+                          }}
+                          className={`cursor-pointer rounded-full border px-4 py-2 font-body text-[13px] font-medium transition-colors ${
+                            active
+                              ? "border-[#292721] bg-[#292721] text-[#FFFFFF]"
+                              : "border-[#C5A477] bg-[#FFFFFF] text-[#27211C] hover:bg-[#FAF6EA]"
+                          }`}
+                        >
+                          {option === "male" ? "Male" : "Female"}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="quick-gender-save"
+                      disabled={savingQuickGender || !quickGenderChoice}
+                      onClick={() => void handleQuickGenderSave()}
+                      className="cursor-pointer rounded-full bg-[#0F3D2E] px-5 py-2 font-body text-[13px] font-medium text-[#FFFFFF] hover:bg-[#195340] disabled:opacity-50"
+                    >
+                      {savingQuickGender ? "Saving..." : "Save Gender"}
+                    </button>
+                  </div>
+                </section>
+              )}
+
               {/* Review Invitation Card — triggered after completing a skin analysis */}
               {reviewState.status === "pending" && (
                 <section
@@ -2527,6 +2648,15 @@ export function UserDashboardShell({
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Gender</dt>
+                    <dd
+                      data-testid="profile-verified-gender"
+                      className="font-medium text-[#27211C]"
+                    >
+                      {formatGenderLabel(user.gender)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
                     <dt className="text-[#6B655D]">Member Since</dt>
                     <dd className="font-medium text-[#27211C]">
                       {formatShortDate(user.createdAt)}
@@ -2599,6 +2729,47 @@ export function UserDashboardShell({
                         className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
                       />
                     </label>
+
+                    <div
+                      data-testid="edit-profile-gender-group"
+                      className="flex flex-col gap-1.5 md:col-span-2"
+                    >
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Gender (Required for AI Analysis &amp; Member ID Avatar)
+                      </span>
+                      <div className="grid grid-cols-2 gap-3 max-w-md">
+                        {(
+                          [
+                            { value: "male", label: "Male" },
+                            { value: "female", label: "Female" },
+                          ] as const
+                        ).map((option) => {
+                          const selected = editGender === option.value;
+                          return (
+                            <label
+                              key={option.value}
+                              className={`cursor-pointer flex items-center justify-between rounded-xl border px-3.5 py-2.5 font-body text-[13.5px] transition-colors ${
+                                selected
+                                  ? "border-[#292721] bg-[#292721]/5 font-medium text-[#27211C]"
+                                  : "border-[#D7D1C5] bg-[#FAF8F2] text-[#5D584F] hover:border-[#C5A477]"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="editProfileGender"
+                                  value={option.value}
+                                  checked={selected}
+                                  onChange={() => setEditGender(option.value)}
+                                  className="h-4 w-4 accent-[#292721]"
+                                />
+                                <span>{option.label}</span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
 
                     <div className="flex flex-col gap-1.5">
                       <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">

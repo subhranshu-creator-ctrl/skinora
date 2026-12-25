@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import { getSessionUser } from "@/lib/auth";
+import { normalizeUserGender } from "@/lib/memberId/gender";
 import {
   buildStructuredReportPayload,
   computeImageQualitySummary,
@@ -109,6 +110,21 @@ export async function POST(request: Request) {
         requestId,
       },
       { status: 403 }
+    );
+  }
+
+  const trustedGender = normalizeUserGender(sessionUser.gender);
+  if (!trustedGender) {
+    return NextResponse.json(
+      {
+        error:
+          "Please select your gender (Male or Female) in your profile before running AI skin analysis.",
+        code: "PROFILE_GENDER_REQUIRED",
+        category: "validation",
+        retryable: false,
+        requestId,
+      },
+      { status: 400 }
     );
   }
 
@@ -426,6 +442,7 @@ export async function POST(request: Request) {
           tier,
           focus,
           categories,
+          gender: trustedGender,
           concerns: runtimeConcerns,
           qualitySummary,
         });

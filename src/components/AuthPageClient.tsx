@@ -9,6 +9,7 @@ import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import { PasswordInput } from "@/components/PasswordInput";
 import type { AlbaDialogState } from "@/data/alba";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -67,6 +68,7 @@ export function AuthPageClient({
 
   const [name, setName] = useState("");
   const [identifier, setIdentifier] = useState("");
+  const [gender, setGender] = useState<UserGender | "">("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState(initialError);
@@ -108,8 +110,13 @@ export function AuthPageClient({
 
     if (isSignUp) {
       const normalizedEmail = trimmedIdentifier.toLowerCase();
+      const validGender = normalizeUserGender(gender);
       if (!normalizedEmail || !EMAIL_PATTERN.test(normalizedEmail)) {
         setError("Please enter a valid email address.");
+        return;
+      }
+      if (!validGender) {
+        setError("Please select your gender (Male or Female).");
         return;
       }
       if (password.length < 8) {
@@ -133,6 +140,7 @@ export function AuthPageClient({
             body: JSON.stringify({
               name: trimmedName,
               email: normalizedEmail,
+              gender: validGender,
               password,
             }),
           });
@@ -169,6 +177,7 @@ export function AuthPageClient({
           options: {
             data: {
               full_name: trimmedName,
+              gender: validGender,
             },
             emailRedirectTo: redirectTo,
           },
@@ -471,6 +480,49 @@ export function AuthPageClient({
                     className="w-full rounded-lg border border-outline-variant bg-surface px-4 py-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                   />
                 </div>
+              )}
+
+              {isSignUp && (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="font-label text-mono-xs uppercase tracking-[0.12em] text-on-surface-variant mb-1">
+                    Gender *
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Gender">
+                    {(
+                      [
+                        { value: "male", label: "Male" },
+                        { value: "female", label: "Female" },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = gender === opt.value;
+                      return (
+                        <label
+                          key={opt.value}
+                          className={`cursor-pointer flex items-center justify-center gap-2 rounded-xl border px-4 py-3 font-body text-[14px] font-medium transition-all ${
+                            selected
+                              ? "border-[#8D6E42] bg-[#FBF6EA] text-[#27211C] shadow-[0_6px_16px_-10px_rgba(141,110,66,0.45)]"
+                              : "border-outline-variant bg-surface text-on-surface-variant hover:border-[#C5A477]"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="gender"
+                            value={opt.value}
+                            checked={selected}
+                            onChange={() => {
+                              setGender(opt.value);
+                              if (error.toLowerCase().includes("gender")) {
+                                setError("");
+                              }
+                            }}
+                            className="accent-[#8D6E42] cursor-pointer"
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
               )}
 
               <div className="flex flex-col gap-2">

@@ -1199,6 +1199,9 @@ export function CeoControlCentre({
                               <StatusBadge tone="gold">CEO</StatusBadge>
                             )}
                           </div>
+                          <p className="text-[11px] text-[#6B655D] capitalize mt-0.5">
+                            Gender: {u.gender ? u.gender : "Not set"}
+                          </p>
                         </td>
                         <td className="py-3 px-4 text-[#433E37]">{u.email}</td>
                         <td className="py-3 px-4 text-[12px] text-[#5D584F]">
@@ -3160,10 +3163,11 @@ export function CeoControlCentre({
               </div>
               <div className="rounded-xl bg-[#FAF8F2] border border-[#EFECE4] p-3">
                 <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-                  Subscription &amp; Role
+                  Subscription, Role &amp; Gender
                 </p>
                 <p className="text-[#27211C] capitalize font-medium mt-1">
-                  {selectedUserDetail.plan} · {selectedUserDetail.role}
+                  {selectedUserDetail.plan} · {selectedUserDetail.role} ·{" "}
+                  {selectedUserDetail.gender ? selectedUserDetail.gender : "Gender not set"}
                 </p>
                 <p className="text-[11.5px] text-[#6B655D] mt-0.5">
                   Email {selectedUserDetail.emailVerified ? "Verified" : "Unverified"}

@@ -165,7 +165,7 @@ export function DigitalMemberIdCard({
   );
   const [exportError, setExportError] = useState("");
 
-  const activePhoto = customPhotoUrl || avatarUrl;
+  const activePhoto = customPhotoUrl || avatarUrl || card.avatarSrc;
 
   const handleCopyId = async () => {
     if (!user.memberId) return;
@@ -324,14 +324,15 @@ export function DigitalMemberIdCard({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={activePhoto}
-                          alt={card.realName}
+                          alt={customPhotoUrl || avatarUrl ? card.realName : card.avatarAlt}
+                          data-testid="member-card-avatar-img"
                           className="h-full w-full object-cover object-center"
                         />
                       ) : (
                         <>
                           <MemberSilhouettePlaceholder />
-                          <span className="pointer-events-none absolute inset-x-0 bottom-4 text-center font-body text-[10px] tracking-[0.14em] uppercase text-[#7A6448]">
-                            Member Photo
+                          <span className="pointer-events-none absolute inset-x-0 bottom-3 px-2 text-center font-body text-[9px] leading-tight tracking-[0.08em] uppercase text-[#7A6448]">
+                            Complete Profile Gender
                           </span>
                         </>
                       )}
@@ -408,6 +409,15 @@ export function DigitalMemberIdCard({
                 {!hideEmailOnExport && (
                   <p className="font-body text-[11.5px] text-[#7A6448] truncate pt-0.5">
                     Registered Email: <span className="text-[#3A332C]">{card.email}</span>
+                  </p>
+                )}
+
+                {!card.gender && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-[#E4D1AA] bg-[#FBF4E6] px-2.5 py-1 font-body text-[11.5px] text-[#7A5B2B]"
+                  >
+                    Gender not recorded yet — select Male or Female in My Profile to unlock your gender-based member avatar.
                   </p>
                 )}
               </div>

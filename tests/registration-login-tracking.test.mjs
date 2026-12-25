@@ -91,6 +91,7 @@ test("Registration creates profile automatically, tracks successful logins witho
       name: "Ananya Roy",
       email: "ananya.roy@example.com",
       password: "Password123!",
+      gender: "female",
     }),
   });
   const signupRes = await signupRoute.POST(signupReq);

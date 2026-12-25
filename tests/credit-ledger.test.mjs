@@ -362,11 +362,13 @@ test("HTTP POST /api/analysis and GET /api/credits: deducts 1 per scan, refunds 
     name: "HTTP Test User 1",
     email: `http.test.1.${Date.now()}@example.com`,
     passwordHash: "hash1",
+    gender: "female",
   });
   const user2 = await createFreePlanUser({
     name: "HTTP Test User 2",
     email: `http.test.2.${Date.now()}@example.com`,
     passwordHash: "hash2",
+    gender: "male",
   });
 
   const pngBytes = createValidTestPng(320, 320);

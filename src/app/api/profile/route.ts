@@ -8,6 +8,9 @@ import {
 import { getWhatsAppDeliveryStatus } from "@/lib/whatsapp/service";
 
 const FORBIDDEN_PRIVILEGE_KEYS = [
+  "userId",
+  "targetUserId",
+  "id",
   "memberId",
   "member_id",
   "role",
@@ -83,6 +86,7 @@ export async function PATCH(request: Request) {
   const fullName =
     typeof body.fullName === "string" ? body.fullName : user.name;
   const email = typeof body.email === "string" ? body.email : user.email;
+  const gender = "gender" in body ? body.gender : undefined;
   const whatsappNumber =
     typeof body.whatsappNumber === "string" ? body.whatsappNumber : null;
   const countryCodeHint =
@@ -97,6 +101,7 @@ export async function PATCH(request: Request) {
       user,
       fullName,
       email,
+      gender,
       whatsappNumber,
       countryCodeHint,
       preferredReportDelivery,

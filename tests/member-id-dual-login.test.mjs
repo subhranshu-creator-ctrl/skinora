@@ -96,6 +96,7 @@ test("Registration, welcome email honesty, dual login (email + Member ID), profi
         name: "Riya Verma",
         email: "riya.verma@example.com",
         password: "Password123!",
+        gender: "female",
       }),
     })
   );
@@ -119,6 +120,7 @@ test("Registration, welcome email honesty, dual login (email + Member ID), profi
         name: "Riya Verma Duplicate",
         email: "riya.verma@example.com",
         password: "Password123!",
+        gender: "female",
       }),
     })
   );

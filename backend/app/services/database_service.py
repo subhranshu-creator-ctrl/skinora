@@ -121,6 +121,7 @@ def sync_user_from_nextjs_store(
     """
     claim_email = ""
     claim_name = ""
+    claim_gender: str | None = None
     if isinstance(claims, dict):
         raw_email = claims.get("email")
         if isinstance(raw_email, str):
@@ -130,6 +131,9 @@ def sync_user_from_nextjs_store(
             raw_name = meta.get("full_name") or meta.get("name")
             if isinstance(raw_name, str):
                 claim_name = raw_name.strip()
+            raw_gender = meta.get("gender")
+            if isinstance(raw_gender, str) and raw_gender.strip().lower() in {"male", "female"}:
+                claim_gender = raw_gender.strip().lower()
 
     user = db.scalar(
         select(UserRecord).where(UserRecord.external_user_id == external_user_id)
@@ -155,6 +159,13 @@ def sync_user_from_nextjs_store(
         or f"{external_user_id}@local.skinbeauty"
     )
     full_name = claim_name or store_data.get("name") or "SKINBEAUTY Member"
+    raw_store_gender = store_data.get("gender")
+    store_gender = (
+        raw_store_gender.strip().lower()
+        if isinstance(raw_store_gender, str) and raw_store_gender.strip().lower() in {"male", "female"}
+        else None
+    )
+    resolved_gender = claim_gender or store_gender
     concerns = store_data.get("concerns") or {}
     verified_identity = bool(email_verified or (isinstance(claims, dict) and claims.get("email_verified") is not False and claims.get("email_confirmed_at") is not False))
     founder = verified_identity and is_founder_email(email)
@@ -212,6 +223,7 @@ def sync_user_from_nextjs_store(
             external_user_id=external_user_id,
             email=email,
             full_name=full_name,
+            gender=resolved_gender,
             plan=resolved_plan,
             basic_credits=default_basic,
             advanced_credits=default_adv,
@@ -238,6 +250,9 @@ def sync_user_from_nextjs_store(
                 dirty = True
         if full_name and user.full_name != full_name:
             user.full_name = full_name
+            dirty = True
+        if resolved_gender and getattr(user, "gender", None) is None:
+            user.gender = resolved_gender
             dirty = True
         if founder and (
             user.plan != "founder"
@@ -1175,3 +1190,97 @@ def verify_report_authenticity(
         "verification_code_prefix": expected[:11] + "...",
         "verification_statement": meta["verification_statement"],
     }
+
+
+def _sync_gender_to_supabase_if_configured(external_user_id: str, gender: str) -> None:
+    """Best-effort server-only sync of `gender` into Supabase `public.user_profiles`."""
+    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supa_url = settings.resolved_supabase_url()
+    if not service_key or not supa_url or not external_user_id:
+        return
+    try:
+        import httpx
+
+        httpx.patch(
+            f"{supa_url}/rest/v1/user_profiles?user_id=eq.{external_user_id}",
+            headers={
+                "apikey": service_key,
+                "Authorization": f"Bearer {service_key}",
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal",
+            },
+            json={"gender": gender},
+            timeout=6.0,
+        )
+    except Exception:
+        pass
+
+
+def register_user_with_gender(
+    db: Session,
+    *,
+    external_user_id: str | None = None,
+    full_name: str,
+    email: str,
+    gender: str,
+    skin_type: str | None = None,
+    primary_goal: str | None = None,
+) -> UserRecord:
+    clean_email = email.strip().lower()
+    clean_gender = gender.strip().lower()
+    if clean_gender not in {"male", "female"}:
+        raise ValueError("INVALID_GENDER")
+
+    existing = db.scalar(select(UserRecord).where(UserRecord.email == clean_email))
+    if existing is not None:
+        if external_user_id and existing.external_user_id != external_user_id:
+            raise PermissionError("EMAIL_ALREADY_REGISTERED")
+        existing.full_name = full_name.strip()
+        existing.gender = clean_gender
+        if skin_type is not None:
+            existing.skin_type = skin_type
+        if primary_goal is not None:
+            existing.primary_goal = primary_goal
+        db.commit()
+        db.refresh(existing)
+        _sync_gender_to_supabase_if_configured(existing.external_user_id, clean_gender)
+        return existing
+
+    ext_id = external_user_id or str(uuid.uuid4())
+    user = UserRecord(
+        external_user_id=ext_id,
+        email=clean_email,
+        full_name=full_name.strip(),
+        gender=clean_gender,
+        plan="free",
+        basic_credits=FREE_BASIC_ALLOWANCE,
+        advanced_credits=FREE_ADVANCED_ALLOWANCE,
+        free_allowance_version=FREE_ALLOWANCE_VERSION,
+        skin_type=skin_type,
+        primary_goal=primary_goal,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    _sync_gender_to_supabase_if_configured(user.external_user_id, clean_gender)
+    return user
+
+
+def update_authenticated_user_gender(
+    db: Session,
+    user: UserRecord,
+    *,
+    gender: str,
+    full_name: str | None = None,
+) -> UserRecord:
+    clean_gender = gender.strip().lower()
+    if clean_gender not in {"male", "female"}:
+        raise ValueError("INVALID_GENDER")
+
+    user.gender = clean_gender
+    if full_name and len(full_name.strip()) >= 2:
+        user.full_name = full_name.strip()
+    db.commit()
+    db.refresh(user)
+    _sync_gender_to_supabase_if_configured(user.external_user_id, clean_gender)
+    return user

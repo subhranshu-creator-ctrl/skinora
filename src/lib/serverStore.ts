@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { SUBSCRIPTION_PLANS, type AnalysisFocusId, type AnalysisTierId } from "@/data/alba";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import {
   generateSecureMemberId,
   isValidMemberId,
@@ -57,6 +58,7 @@ export interface StoredUser {
   memberId?: string | null;
   name: string;
   email: string;
+  gender?: UserGender | null;
   emailVerified?: boolean;
   passwordHash: string;
   plan: SubscriptionPlanId;
@@ -81,6 +83,7 @@ export interface PublicUser {
   memberId?: string | null;
   name: string;
   email: string;
+  gender?: UserGender | null;
   plan: SubscriptionPlanId;
   role: AccountRole;
   accountStatus: AccountStatus;
@@ -532,6 +535,7 @@ export function toPublicUser(user: StoredUser): PublicUser {
     memberId: user.memberId ?? null,
     name: user.name,
     email: user.email,
+    gender: normalizeUserGender(user.gender),
     plan: safePlan,
     role,
     accountStatus,
@@ -718,6 +722,7 @@ export async function deleteAnalysisForUser(
 export async function createFreePlanUser(input: {
   name: string;
   email: string;
+  gender?: UserGender | null;
   passwordHash: string;
   concerns?: UserConcerns | null;
 }): Promise<PublicUser> {
@@ -735,6 +740,7 @@ export async function createFreePlanUser(input: {
       memberId: allocateStoreMemberId(store),
       name: input.name.trim(),
       email: normalizedEmail,
+      gender: normalizeUserGender(input.gender),
       emailVerified: false,
       passwordHash: input.passwordHash,
       plan: "free",
@@ -792,6 +798,7 @@ export async function ensureSupabaseUserRecord(input: {
   id: string;
   email: string;
   name: string;
+  gender?: UserGender | null;
   emailVerified?: boolean;
   authoritativeAccount?: {
     plan: SubscriptionPlanId;
@@ -811,6 +818,11 @@ export async function ensureSupabaseUserRecord(input: {
     if (byId) {
       let dirty = applyFreeAllowanceUpgrade(byId);
       if (ensureUserMemberId(store, byId)) {
+        dirty = true;
+      }
+      const incomingGender = normalizeUserGender(input.gender);
+      if (incomingGender && !byId.gender) {
+        byId.gender = incomingGender;
         dirty = true;
       }
       if (normalizedEmail && byId.email !== normalizedEmail) {
@@ -932,6 +944,7 @@ export async function ensureSupabaseUserRecord(input: {
       memberId: allocateStoreMemberId(store),
       name: displayName,
       email: normalizedEmail,
+      gender: normalizeUserGender(input.gender),
       emailVerified: verified,
       passwordHash: "supabase-managed",
       plan: founder
@@ -2582,6 +2595,7 @@ export async function updateLocalUserProfile(input: {
   userId: string;
   fullName: string;
   email: string;
+  gender?: UserGender | null;
   whatsappNumber: string | null;
   preferredReportDelivery: "email" | "whatsapp";
   whatsappVerified?: boolean;
@@ -2615,6 +2629,12 @@ export async function updateLocalUserProfile(input: {
     }
 
     user.name = cleanName;
+    if (input.gender !== undefined) {
+      const normalizedGender = normalizeUserGender(input.gender);
+      if (normalizedGender) {
+        user.gender = normalizedGender;
+      }
+    }
     const prevWa = user.whatsappNumber ?? null;
     user.whatsappNumber = input.whatsappNumber;
     if (typeof input.whatsappVerified === "boolean") {

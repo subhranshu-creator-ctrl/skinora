@@ -33,6 +33,7 @@ class UserRecord(Base):
     external_user_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(200))
+    gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
     plan: Mapped[str] = mapped_column(String(32), default="free")
     basic_credits: Mapped[int] = mapped_column(Integer, default=2)
     advanced_credits: Mapped[int] = mapped_column(Integer, default=2)

@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from "@/lib/auth";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import {
   findUserById,
   updateLocalUserPassword,
@@ -61,6 +62,7 @@ export async function updateAuthenticatedUserProfile(params: {
   user: PublicUser;
   fullName: string;
   email: string;
+  gender?: unknown;
   whatsappNumber?: string | null;
   countryCodeHint?: string | null;
   preferredReportDelivery?: string | null;
@@ -107,6 +109,18 @@ export async function updateAuthenticatedUserProfile(params: {
     );
   }
   const preferredReportDelivery: "email" | "whatsapp" = prefRaw;
+  let validatedGender: UserGender | undefined;
+  if (params.gender !== undefined) {
+    const normalized = normalizeUserGender(params.gender);
+    if (!normalized) {
+      throw new ProfileValidationError(
+        "Please select a valid gender (Male or Female).",
+        400,
+        "INVALID_GENDER"
+      );
+    }
+    validatedGender = normalized;
+  }
   const emailChanged = cleanEmail !== params.user.email.trim().toLowerCase();
 
   if (getSupabaseConfig().configured) {
@@ -119,22 +133,42 @@ export async function updateAuthenticatedUserProfile(params: {
       );
     }
 
-    const { data, error } = await supabase.rpc("update_own_user_profile", {
+    let { data, error } = await supabase.rpc("update_own_user_profile", {
       p_full_name: cleanName,
       p_email: cleanEmail,
       p_whatsapp_number: waResult.normalized,
       p_preferred_delivery: preferredReportDelivery,
+      ...(validatedGender ? { p_gender: validatedGender } : {}),
     });
+
+    if (error && isMissingProfileSchemaError(error) && validatedGender) {
+      const legacyRetry = await supabase.rpc("update_own_user_profile", {
+        p_full_name: cleanName,
+        p_email: cleanEmail,
+        p_whatsapp_number: waResult.normalized,
+        p_preferred_delivery: preferredReportDelivery,
+      });
+      data = legacyRetry.data;
+      error = legacyRetry.error;
+      if (!error) {
+        await supabase.auth
+          .updateUser({ data: { gender: validatedGender } })
+          .catch(() => undefined);
+      }
+    }
 
     if (!error && data && typeof data === "object") {
       if (emailChanged) {
         await supabase.auth.refreshSession().catch(() => undefined);
       }
       const p = data as Record<string, unknown>;
+      const resolvedGender =
+        normalizeUserGender(p.gender) ?? validatedGender ?? params.user.gender ?? null;
       await updateLocalUserProfile({
         userId: params.user.id,
         fullName: cleanName,
         email: cleanEmail,
+        gender: resolvedGender,
         whatsappNumber: waResult.normalized,
         whatsappVerified: Boolean(p.whatsappVerified),
         preferredReportDelivery,
@@ -148,6 +182,7 @@ export async function updateAuthenticatedUserProfile(params: {
             typeof p.memberId === "string" && p.memberId.trim()
               ? p.memberId.trim().toUpperCase()
               : params.user.memberId ?? null,
+          gender: resolvedGender,
           name: cleanName,
           email: cleanEmail,
           whatsappNumber: waResult.normalized,
@@ -159,6 +194,13 @@ export async function updateAuthenticatedUserProfile(params: {
 
     if (error && !isMissingProfileSchemaError(error)) {
       const msg = error.message || "";
+      if (msg.includes("INVALID_GENDER")) {
+        throw new ProfileValidationError(
+          "Please select a valid gender (Male or Female).",
+          400,
+          "INVALID_GENDER"
+        );
+      }
       if (msg.includes("EMAIL_ALREADY_IN_USE")) {
         throw new ProfileValidationError(
           "An account with this email address already exists.",
@@ -200,6 +242,7 @@ export async function updateAuthenticatedUserProfile(params: {
       data: {
         name: cleanName,
         full_name: cleanName,
+        ...(validatedGender ? { gender: validatedGender } : {}),
         whatsapp_number: waResult.normalized,
         preferred_report_delivery: preferredReportDelivery,
       },
@@ -212,10 +255,12 @@ export async function updateAuthenticatedUserProfile(params: {
       );
     }
 
+    const resolvedGender = validatedGender ?? params.user.gender ?? null;
     await updateLocalUserProfile({
       userId: params.user.id,
       fullName: cleanName,
       email: cleanEmail,
+      gender: resolvedGender,
       whatsappNumber: waResult.normalized,
       preferredReportDelivery,
     }).catch(() => undefined);
@@ -224,6 +269,7 @@ export async function updateAuthenticatedUserProfile(params: {
       emailChanged: false,
       user: {
         ...params.user,
+        gender: resolvedGender,
         name: cleanName,
         whatsappNumber: waResult.normalized,
         whatsappVerified: false,
@@ -238,6 +284,7 @@ export async function updateAuthenticatedUserProfile(params: {
       userId: params.user.id,
       fullName: cleanName,
       email: cleanEmail,
+      gender: validatedGender,
       whatsappNumber: waResult.normalized,
       preferredReportDelivery,
     });

@@ -41,6 +41,11 @@ def init_db() -> None:
                         "ALTER TABLE users ADD COLUMN free_allowance_version INTEGER NOT NULL DEFAULT 1"
                     )
                 )
+        if "gender" not in user_cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE users ADD COLUMN gender VARCHAR(16) NULL")
+                )
     with SessionLocal() as db:
         seed_model_versions(db)
         migrate_free_plan_credits(db)

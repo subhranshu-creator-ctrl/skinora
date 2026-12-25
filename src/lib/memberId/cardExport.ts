@@ -1,3 +1,4 @@
+import { formatGenderLabel, normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { maskEmailForPrivacy } from "@/lib/memberId/generator";
 import type { PublicUser } from "@/lib/serverStore";
 
@@ -6,9 +7,36 @@ export interface MemberCardDisplayData {
   memberId: string;
   email: string;
   maskedEmail: string;
+  gender: UserGender | null;
+  genderLabel: string;
+  avatarSrc: string | null;
+  avatarAlt: string;
   membershipLabel: string;
   memberSince: string;
   statusLabel: "Active" | "Suspended";
+}
+
+export function resolveMemberAvatarAsset(gender: UserGender | null | undefined): {
+  avatarSrc: string | null;
+  avatarAlt: string;
+} {
+  const normalized = normalizeUserGender(gender);
+  if (normalized === "male") {
+    return {
+      avatarSrc: "/images/avatars/male-avatar.png",
+      avatarAlt: "Skinbeauty4u male member illustrated avatar",
+    };
+  }
+  if (normalized === "female") {
+    return {
+      avatarSrc: "/images/avatars/female-avatar.png",
+      avatarAlt: "Skinbeauty4u female member illustrated avatar",
+    };
+  }
+  return {
+    avatarSrc: null,
+    avatarAlt: "Profile gender selection required for member avatar",
+  };
 }
 
 export function formatMembershipLabel(
@@ -44,6 +72,7 @@ export function resolveMemberCardDisplayData(
     | "name"
     | "memberId"
     | "email"
+    | "gender"
     | "plan"
     | "isFounder"
     | "isCeo"
@@ -58,12 +87,18 @@ export function resolveMemberCardDisplayData(
     !rawName ||
     rawName.toLowerCase() === cleanEmail ||
     rawName.toUpperCase() === memberId;
+  const resolvedGender = normalizeUserGender(user.gender);
+  const avatar = resolveMemberAvatarAsset(resolvedGender);
 
   return {
     realName: looksLikeEmailOrId ? "Skinbeauty4u Member" : rawName,
     memberId,
     email: cleanEmail || "Not provided",
     maskedEmail: cleanEmail ? maskEmailForPrivacy(cleanEmail) : "Hidden",
+    gender: resolvedGender,
+    genderLabel: formatGenderLabel(resolvedGender),
+    avatarSrc: avatar.avatarSrc,
+    avatarAlt: avatar.avatarAlt,
     membershipLabel: formatMembershipLabel(user),
     memberSince: formatMemberSinceDate(user.createdAt),
     statusLabel: user.accountStatus === "suspended" ? "Suspended" : "Active",

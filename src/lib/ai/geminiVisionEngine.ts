@@ -1,4 +1,6 @@
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import { SKIN_ANALYSIS_SYSTEM_INSTRUCTION, HAIR_ANALYSIS_SYSTEM_INSTRUCTION } from "@/lib/ai/prompts";
+import type { UserGender } from "@/lib/memberId/gender";
 import type { UserConcerns } from "@/lib/serverStore";
 import {
   ADVANCED_VISION_PROMPT_INSTRUCTIONS,
@@ -210,6 +212,7 @@ export async function runGeminiVisionAnalysis(
     tier: AnalysisTierId;
     focus: AnalysisFocusId;
     categories: string[];
+    gender: UserGender | null;
     concerns: UserConcerns | null;
     qualitySummary: ReturnType<typeof computeImageQualitySummary>;
   },
@@ -237,11 +240,20 @@ export async function runGeminiVisionAnalysis(
       ? Math.min(envTimeout, 50_000)
       : DEFAULT_GEMINI_TIMEOUT_MS);
 
+  const genderContext = params.gender
+    ? `Authenticated user gender: ${params.gender} (use solely where biologically or cosmetically relevant to visible skin observations, facial hair/shaving considerations, sebum characteristics, or routine texture preferences; never diagnose hormonal/medical conditions or assume skin type from gender alone).`
+    : "Authenticated user gender: not specified.";
+
   const concernContext = params.concerns
     ? `User profile: primaryGoal="${params.concerns.primaryGoal}", skinType="${params.concerns.skinType}", hairType="${params.concerns.hairType}", sensitivity="${params.concerns.sensitivity || "not specified"}", notes="${params.concerns.notes}".`
     : "No prior questionnaire details provided. Do not assume unprovided personal details.";
   const categoryList =
     params.categories.length > 0 ? params.categories.join(", ") : "Skin condition";
+
+  const systemInstructionText =
+    params.focus === "hair-and-scalp"
+      ? HAIR_ANALYSIS_SYSTEM_INSTRUCTION
+      : SKIN_ANALYSIS_SYSTEM_INSTRUCTION;
 
   const basePrompt = [
     "You are Skinbeauty4u's cosmetic personal-care AI visual consultant for men and women of all skin tones and hair types.",
@@ -253,6 +265,7 @@ export async function runGeminiVisionAnalysis(
     `Focus Area: ${params.focus}`,
     `Requested Categories: ${categoryList}`,
     `Image Quality Assessment Telemetry: Score ${params.qualitySummary.image_quality_score}/100, Resolution ${params.qualitySummary.width}x${params.qualitySummary.height}, Sharpness ${params.qualitySummary.blur_status}, Lighting ${params.qualitySummary.lighting_status}.`,
+    genderContext,
     concernContext,
     ADVANCED_VISION_PROMPT_INSTRUCTIONS,
   ].join("\n\n");
@@ -279,6 +292,9 @@ export async function runGeminiVisionAnalysis(
               "x-goog-api-key": apiKey,
             },
             body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemInstructionText }],
+              },
               contents: [
                 {
                   role: "user",

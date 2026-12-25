@@ -42,6 +42,7 @@ import {
   type WebsiteSettingsConfig,
 } from "@/lib/serverStore";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { createClient } from "@/lib/supabase/server";
 
 export type CeoGuardResult =
@@ -131,6 +132,7 @@ export interface CeoManagedUserRow {
   memberId: string | null;
   name: string;
   email: string;
+  gender: UserGender | null;
   emailVerified: boolean;
   plan: SubscriptionPlanId;
   role: "customer" | "founder" | "ceo";
@@ -250,6 +252,7 @@ export async function listCeoUsers(filters?: {
               memberId: r.member_id ? String(r.member_id).toUpperCase() : null,
               name: String(r.name ?? "Member"),
               email: String(r.email ?? ""),
+              gender: normalizeUserGender(r.gender),
               emailVerified: Boolean(r.email_verified),
               plan: (r.plan as SubscriptionPlanId) || "free",
               role:
@@ -289,7 +292,7 @@ export async function listCeoUsers(filters?: {
             supabase
               .from("user_profiles")
               .select(
-                "user_id, member_id, full_name, email, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
+                "user_id, member_id, full_name, email, gender, whatsapp_number, preferred_report_delivery, account_status, subscription_plan, registered_at, last_login_at, last_activity_at, login_count, email_verified, created_at"
               )
               .order("created_at", { ascending: false }),
             supabase
@@ -325,6 +328,7 @@ export async function listCeoUsers(filters?: {
                 memberId: p.member_id ? String(p.member_id).toUpperCase() : null,
                 name: String(p.full_name ?? credit?.name ?? "Member"),
                 email,
+                gender: normalizeUserGender(p.gender),
                 emailVerified: Boolean(p.email_verified),
                 plan:
                   ((p.subscription_plan ?? credit?.plan) as SubscriptionPlanId) ||
@@ -371,6 +375,7 @@ export async function listCeoUsers(filters?: {
       memberId: u.memberId ?? null,
       name: u.name,
       email: u.email,
+      gender: normalizeUserGender(u.gender),
       emailVerified: u.emailVerified,
       plan: u.plan,
       role: u.role,

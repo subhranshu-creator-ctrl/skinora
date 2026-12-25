@@ -33,6 +33,9 @@ from app.schemas.api import (
     SkinAnalyzeResponse,
     SkinProfileContext,
     SkinProgressComparison,
+    UserProfileResponse,
+    UserProfileUpdateRequest,
+    UserRegistrationRequest,
 )
 from app.services.auth_service import resolve_authorized_context, resolve_authorized_user
 from app.services.database_service import (
@@ -45,9 +48,11 @@ from app.services.database_service import (
     list_user_history,
     load_owned_image_bytes,
     record_user_consent,
+    register_user_with_gender,
     save_hair_analysis_record,
     save_skin_analysis_record,
     store_private_image,
+    update_authenticated_user_gender,
     verify_report_authenticity,
 )
 from app.services.diagnostics import (
@@ -137,6 +142,89 @@ def get_auth_entitlements(
         "basic_credits": "unlimited" if is_privileged else int(user.basic_credits),
         "advanced_credits": "unlimited" if is_privileged else int(user.advanced_credits),
     }
+
+
+def _to_user_profile_response(user) -> UserProfileResponse:
+    saved_gender = user.gender if getattr(user, "gender", None) in {"male", "female"} else None
+    return UserProfileResponse(
+        id=user.id,
+        external_user_id=user.external_user_id,
+        email=user.email,
+        full_name=user.full_name,
+        gender=saved_gender,  # type: ignore[arg-type]
+        requires_gender_completion=(saved_gender is None),
+        plan=user.plan,
+        basic_credits=int(user.basic_credits),
+        advanced_credits=int(user.advanced_credits),
+        skin_type=user.skin_type,
+        hair_type=user.hair_type,
+        primary_goal=user.primary_goal,
+        created_at=user.created_at.isoformat(),
+    )
+
+
+@router.post("/auth/register", response_model=UserProfileResponse, status_code=status.HTTP_201_CREATED)
+def register_profile(
+    payload: UserRegistrationRequest,
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    try:
+        user = register_user_with_gender(
+            db,
+            full_name=payload.full_name,
+            email=payload.email,
+            gender=payload.gender,
+            skin_type=payload.skin_type,
+            primary_goal=payload.primary_goal,
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email is already registered.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Gender must be either 'male' or 'female'.",
+        ) from exc
+    return _to_user_profile_response(user)
+
+
+@router.get("/profile", response_model=UserProfileResponse)
+def get_authenticated_profile(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    user, _ = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    return _to_user_profile_response(user)
+
+
+@router.patch("/profile", response_model=UserProfileResponse)
+def update_authenticated_profile(
+    payload: UserProfileUpdateRequest,
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    user, _ = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    try:
+        updated = update_authenticated_user_gender(
+            db,
+            user,
+            gender=payload.gender,
+            full_name=payload.full_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Gender must be either 'male' or 'female'.",
+        ) from exc
+    return _to_user_profile_response(updated)
 
 
 @router.post("/consents")
@@ -262,7 +350,12 @@ async def analyze_skin(
         or (parsed_profile_raw.get("skin_type") if isinstance(parsed_profile_raw.get("skin_type"), str) else None)
         or user.skin_type
     )
+    # Retrieve gender ONLY from the authenticated backend UserRecord — never trust request body/JSON overrides
+    trusted_gender = (
+        user.gender if getattr(user, "gender", None) in {"male", "female"} else None
+    )
     profile_ctx = SkinProfileContext(
+        gender=trusted_gender,  # type: ignore[arg-type]
         age_range=parsed_profile_raw.get("age_range") if isinstance(parsed_profile_raw.get("age_range"), str) else None,
         skin_type=effective_skin_type,
         sensitivity=parsed_profile_raw.get("sensitivity") if isinstance(parsed_profile_raw.get("sensitivity"), str) else None,

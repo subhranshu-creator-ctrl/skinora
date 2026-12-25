@@ -104,6 +104,13 @@ def _format_profile_context(profile: SkinProfileContext | None) -> str:
     if profile is None:
         return "User-provided profile: None supplied. Do not assume unprovided personal details."
     parts: list[str] = []
+    if profile.gender in {"male", "female"}:
+        parts.append(
+            f"Saved user gender context: {profile.gender} "
+            "(contextual background only — use solely where biologically or cosmetically relevant to "
+            "visible surface characteristics, facial hair/shaving friction, or care routine suitability; "
+            "NEVER diagnose hormonal/medical conditions or assume skin type solely from gender)."
+        )
     if profile.age_range:
         parts.append(f"Age range: {profile.age_range}")
     if profile.skin_type:
@@ -443,6 +450,7 @@ def analyze_skin_with_gemini_vision(
         "   Skin: skin_tone_unevenness, surface_shine, visible_pigmentation_dark_spots, visible_blemishes, visible_texture, pore_appearance, redness_indicators, under_eye_appearance, dry_or_oily_zones.\n"
         "   Visible Hair from same photo (only if visible, else status='not_assessable'): facial_hair, visible_hair_color_texture, frontal_hairline_appearance, apparent_frontal_hair_coverage.\n"
         "7. Inspect facial regions independently: forehead, nose, left_cheek, right_cheek, chin, jawline (plus left_under_eye, right_under_eye). Only report concerns clearly supported by the image.\n"
+        "8. If saved user gender is provided, use it only where scientifically relevant to visible surface assessment and product formulation guidance; never assume a skin condition, skin type, hormonal state, or medical diagnosis based solely on gender.\n"
         f"Analysis Depth Tier: {tier}\n"
         f"Measured Image Quality Summary: {quality_summary}\n"
         f"{_format_profile_context(profile)}\n"

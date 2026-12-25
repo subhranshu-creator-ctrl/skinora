@@ -32,6 +32,7 @@ import {
   runBrowserQualityCheck,
   type BrowserQualityCheck,
 } from "@/lib/browserVision";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import type { PublicUser, StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -392,6 +393,14 @@ export function AiAnalysisDashboard({
   const [hairGoals, setHairGoals] = useState("");
   const [concernStatus, setConcernStatus] = useState("");
   const [savingConcerns, setSavingConcerns] = useState(false);
+
+  const [inlineGenderChoice, setInlineGenderChoice] = useState<
+    UserGender | ""
+  >(normalizeUserGender(initialUser.gender) ?? "");
+  const [savingInlineGender, setSavingInlineGender] = useState(false);
+  const [inlineGenderError, setInlineGenderError] = useState("");
+  const effectiveUserGender =
+    normalizeUserGender(user.gender) ?? normalizeUserGender(initialUser.gender);
 
   // Per-analysis automatic customer review submission state
   const [analysisReviewRating, setAnalysisReviewRating] = useState(5);
@@ -988,6 +997,41 @@ export function AiAnalysisDashboard({
     }
   };
 
+  const handleSaveInlineGender = async () => {
+    if (savingInlineGender) return;
+    if (!inlineGenderChoice) {
+      setInlineGenderError("Please select Male or Female to continue.");
+      return;
+    }
+    setSavingInlineGender(true);
+    setInlineGenderError("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gender: inlineGenderChoice }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: PublicUser;
+      };
+      if (!res.ok || !data.user) {
+        setInlineGenderError(
+          data.error ?? "Unable to save your gender right now."
+        );
+        return;
+      }
+      setUser(data.user);
+      setAnalysisError("");
+      onAnalysisCompleted?.(data.user);
+    } catch {
+      setInlineGenderError("Network error while updating your gender.");
+    } finally {
+      setSavingInlineGender(false);
+    }
+  };
+
   const handleAnalyseSkin = async () => {
     if (inFlightSubmitRef.current || status === "scanning") {
       return;
@@ -995,6 +1039,12 @@ export function AiAnalysisDashboard({
     setAnalysisError("");
     setRetryableError(false);
 
+    if (!effectiveUserGender) {
+      setAnalysisError(
+        "Please select your gender (Male or Female) below before running AI Skin Analysis."
+      );
+      return;
+    }
     if (!selectedFile) {
       setAnalysisError("Please upload or take a photo before running analysis.");
       return;
@@ -2212,6 +2262,67 @@ export function AiAnalysisDashboard({
 
                   {/* D. CONSENT & ANALYSIS ACTION */}
                   <div className="relative z-20 pt-2 flex flex-col gap-3">
+                    {!effectiveUserGender && (
+                      <div
+                        data-testid="analysis-gender-gate"
+                        className="rounded-xl border border-[#C5A477] bg-[#FBF8EF] p-4 flex flex-col gap-2.5"
+                      >
+                        <div className="flex flex-col gap-1">
+                          <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                            Profile Completion Required
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C]">
+                            Please select your gender (Male or Female) to unlock AI Skin Analysis and contextualise observations cleanly.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(["male", "female"] as const).map((option) => {
+                            const active = inlineGenderChoice === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                data-testid={`analysis-gender-${option}`}
+                                aria-pressed={active}
+                                onClick={() => {
+                                  setInlineGenderChoice(option);
+                                  if (inlineGenderError) {
+                                    setInlineGenderError("");
+                                  }
+                                }}
+                                className={`cursor-pointer rounded-full border px-4 py-1.5 font-body text-[12.5px] font-medium transition-colors ${
+                                  active
+                                    ? "border-[#292721] bg-[#292721] text-[#FFFFFF]"
+                                    : "border-[#C5A477] bg-[#FFFFFF] text-[#27211C] hover:bg-[#FAF5E6]"
+                                }`}
+                              >
+                                {option === "male" ? "Male" : "Female"}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            data-testid="analysis-gender-save"
+                            disabled={savingInlineGender || !inlineGenderChoice}
+                            onClick={() => void handleSaveInlineGender()}
+                            className="cursor-pointer rounded-full bg-[#0F3D2E] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#FFFFFF] hover:bg-[#195340] disabled:opacity-50"
+                          >
+                            {savingInlineGender
+                              ? "Saving..."
+                              : "Save Gender & Continue"}
+                          </button>
+                        </div>
+                        {inlineGenderError && (
+                          <p
+                            role="alert"
+                            className="font-body text-[12px] text-[#8E2A2A]"
+                          >
+                            {inlineGenderError}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     <div className="rounded-xl border border-[#C5A477]/45 bg-surface/75 px-3.5 py-2.5 flex flex-col gap-2">
                       <label className="flex items-start gap-2.5 cursor-pointer font-body text-[12.5px] text-on-surface">
                         <input
@@ -2242,6 +2353,7 @@ export function AiAnalysisDashboard({
                       disabled={
                         status === "scanning" ||
                         !selectedFile ||
+                        !effectiveUserGender ||
                         (!hasUnlimited && selectedTierCredits <= 0)
                       }
                       onClick={() => void handleAnalyseSkin()}

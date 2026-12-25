@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
 import { ensureAuthoritativeCreditAccount } from "@/lib/credits/service";
+import { normalizeUserGender } from "@/lib/memberId/gender";
 import { isValidMemberId, normalizeMemberId } from "@/lib/memberId/generator";
 import { ensureMemberIdForAuthenticatedUser } from "@/lib/memberId/service";
 import {
@@ -183,8 +184,10 @@ export async function getSessionUser(): Promise<PublicUser | null> {
         ? "whatsapp"
         : "email";
 
+    const metaGender = normalizeUserGender(user.user_metadata?.gender);
     let hydratedUser: PublicUser = {
       ...authoritativeUser,
+      gender: metaGender ?? authoritativeUser.gender ?? null,
       whatsappNumber: metaWa ?? authoritativeUser.whatsappNumber ?? null,
       whatsappVerified: Boolean(authoritativeUser.whatsappVerified),
       preferredReportDelivery:
@@ -203,6 +206,8 @@ export async function getSessionUser(): Promise<PublicUser | null> {
             typeof p.memberId === "string" && isValidMemberId(p.memberId)
               ? normalizeMemberId(p.memberId)
               : hydratedUser.memberId ?? null,
+          gender:
+            normalizeUserGender(p.gender) ?? hydratedUser.gender ?? null,
           name:
             typeof p.fullName === "string" && p.fullName.trim()
               ? p.fullName.trim()
