@@ -7,6 +7,10 @@ import {
   sanitizeText,
 } from "@/lib/ai/security";
 import type { CareProfileInput } from "@/lib/ai/types";
+import {
+  SupabaseCreditsError,
+  SupabaseSchemaError,
+} from "@/lib/supabase/creditsStore";
 
 export function enforceRateLimit(
   request: Request,
@@ -49,6 +53,23 @@ export function sanitizeProfileInput(raw: unknown): CareProfileInput {
 }
 
 export function errorJsonResponse(err: unknown): NextResponse {
+  if (
+    err instanceof SupabaseSchemaError ||
+    err instanceof SupabaseCreditsError
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Account credit service is temporarily unavailable. No analysis credit was deducted.",
+        code: err.code,
+      },
+      {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      }
+    );
+  }
+
   if (err instanceof AiServiceError) {
     return NextResponse.json(
       { error: err.message, code: err.code },

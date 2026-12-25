@@ -357,6 +357,8 @@ export function AiAnalysisDashboard({
   const [dialog, setDialog] = useState<AlbaDialogState>(null);
 
   const [user, setUser] = useState<PublicUser>(initialUser);
+  const [creditsSyncing, setCreditsSyncing] = useState(true);
+  const [creditServiceError, setCreditServiceError] = useState("");
   const [analyses, setAnalyses] = useState<StoredAnalysis[]>(initialAnalyses);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(
     initialFocus === "hair" ? "hair" : "skin"
@@ -376,36 +378,54 @@ export function AiAnalysisDashboard({
   useEffect(() => {
     let active = true;
     fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            authenticated?: boolean;
-            user?: PublicUser | null;
-            analyses?: StoredAnalysis[];
-          } | null
-        ) => {
-          if (!active || !data?.authenticated || !data.user) return;
-          setUser(data.user);
-          if (Array.isArray(data.analyses)) {
-            setAnalyses(data.analyses);
-            setActiveResult((prev) => {
-              if (prev) {
-                return data.analyses!.find((a) => a.id === prev.id) ?? prev;
-              }
-              const targetHair = initialFocus === "hair";
-              return (
-                data.analyses!.find((entry) =>
-                  targetHair
-                    ? entry.focus === "hair-and-scalp" || entry.focus === "skin-and-hair"
-                    : entry.focus !== "hair-and-scalp"
-                ) ?? null
-              );
-            });
-          }
+      .then(async (res) => {
+        if (!res.ok) {
+          const errPayload = (await res.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(
+            errPayload?.error ||
+              "Account credit service is temporarily unavailable."
+          );
         }
-      )
-      .catch(() => {});
+        return (await res.json()) as {
+          authenticated?: boolean;
+          user?: PublicUser | null;
+          analyses?: StoredAnalysis[];
+        };
+      })
+      .then((data) => {
+        if (!active) return;
+        setCreditServiceError("");
+        setCreditsSyncing(false);
+        if (!data?.authenticated || !data.user) return;
+        setUser(data.user);
+        if (Array.isArray(data.analyses)) {
+          setAnalyses(data.analyses);
+          setActiveResult((prev) => {
+            if (prev) {
+              return data.analyses!.find((a) => a.id === prev.id) ?? prev;
+            }
+            const targetHair = initialFocus === "hair";
+            return (
+              data.analyses!.find((entry) =>
+                targetHair
+                  ? entry.focus === "hair-and-scalp" || entry.focus === "skin-and-hair"
+                  : entry.focus !== "hair-and-scalp"
+              ) ?? null
+            );
+          });
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCreditsSyncing(false);
+        setCreditServiceError(
+          err instanceof Error
+            ? err.message
+            : "Unable to verify live credit balance right now."
+        );
+      });
     return () => {
       active = false;
     };
@@ -1259,11 +1279,15 @@ export function AiAnalysisDashboard({
       }
 
       if (data.quota) {
-        setUser((prev) => ({
-          ...prev,
-          basicCredits: data.quota!.basicCredits,
-          advancedCredits: data.quota!.advancedCredits,
-        }));
+        const syncedUser: PublicUser = {
+          ...user,
+          basicCredits: data.quota.basicCredits,
+          advancedCredits: data.quota.advancedCredits,
+        };
+        setUser(syncedUser);
+        if (!res.ok) {
+          onAnalysisCompleted?.(syncedUser);
+        }
       }
 
       if (!res.ok || !data.analysis) {
@@ -1551,13 +1575,15 @@ export function AiAnalysisDashboard({
                       )}
                     </div>
                     <span className="font-label text-mono-xs text-on-surface-variant">
-                      {isFounder
-                        ? "Unlimited Basic & Premium Skin + Hair Analysis"
-                        : isCeo
-                          ? "Unlimited Premium Skin & Hair Analysis"
-                          : user.plan === "free"
-                            ? `Free Plan · Basic ${user.basicCredits}/2 · Advanced ${user.advancedCredits}/2`
-                            : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
+                      {creditsSyncing
+                        ? "Syncing live credits..."
+                        : isFounder
+                          ? "Unlimited Basic & Premium Skin + Hair Analysis"
+                          : isCeo
+                            ? "Unlimited Premium Skin & Hair Analysis"
+                            : user.plan === "free"
+                              ? `Free Plan · Basic ${user.basicCredits}/2 · Advanced ${user.advancedCredits}/2`
+                              : `${planLabel} · ${user.basicCredits} Basic · ${user.advancedCredits} Advanced left`}
                     </span>
                   </div>
                   <button
@@ -1892,8 +1918,21 @@ export function AiAnalysisDashboard({
               </Interactive3DCard>
             )}
 
-            {/* Quota Exhausted Upgrade Banner (Never shown for Founder or CEO Unlimited Access) */}
-            {!hasUnlimited && (selectedTierCredits <= 0 || allQuotaExhausted) && (
+            {/* Credit Service Error Banner (Shown cleanly if authoritative balance could not be verified) */}
+            {creditServiceError && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-[#8E2A2A]/40 bg-[#FDF3F2] text-[#7D2B2B] px-5 py-4 font-body text-body-md"
+              >
+                {creditServiceError}
+              </div>
+            )}
+
+            {/* Quota Exhausted Upgrade Banner (Never shown for Founder, CEO Unlimited Access, or while syncing/errored) */}
+            {!hasUnlimited &&
+              !creditServiceError &&
+              !creditsSyncing &&
+              (selectedTierCredits <= 0 || allQuotaExhausted) && (
               <div
                 role="status"
                 className="rounded-2xl border border-[#C5A477] bg-[#D8C2A0]/65 text-[#292721] p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"

@@ -389,10 +389,19 @@ export async function POST(request: Request) {
             retryable: true,
           });
         }
+        if (reservation.outcome === "user_not_found") {
+          throw new GeminiAnalysisError({
+            code: "USER_NOT_FOUND",
+            message:
+              "Unable to verify your account credit profile in the database. Please sign out and sign in again. No analysis credit was deducted.",
+            httpStatus: 401,
+            category: "unknown",
+            retryable: false,
+          });
+        }
         throw new GeminiAnalysisError({
           code: "QUOTA_EXHAUSTED",
-          message:
-            "Your available analysis credits are exhausted. Please upgrade to continue.",
+          message: `Your ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} credits are exhausted (${reservation.basicCredits} Basic, ${reservation.advancedCredits} Advanced remaining). Please upgrade to continue.`,
           httpStatus: 403,
           category: "quota_exhausted",
           retryable: false,
@@ -555,10 +564,10 @@ export async function POST(request: Request) {
           advancedCredits: finalized.user.advancedCredits,
         };
 
-        if (retainImage) {
+        if (retainImage && !finalized.idempotentReplay) {
           await storePrivateAnalysisImage({
             userId: sessionUser.id,
-            analysisId,
+            analysisId: finalized.analysis.id,
             mimeType: inspected.mimeType,
             bytes: inspected.bytes,
           });
@@ -569,7 +578,7 @@ export async function POST(request: Request) {
           user: finalized.user,
           quota: latestQuota,
           transaction: finalized.transaction,
-          idempotentReplay: false,
+          idempotentReplay: Boolean(finalized.idempotentReplay),
           modelUsed: visionResult.modelUsed,
           requestId,
         };
@@ -664,6 +673,24 @@ export async function POST(request: Request) {
       error instanceof SupabaseSchemaError ||
       error instanceof SupabaseCreditsError
     ) {
+      recordDiagnosticEvent({
+        requestId,
+        timestamp: new Date().toISOString(),
+        route: "/api/analysis",
+        stage: stageRef.current,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        httpStatus: 503,
+        errorCode: error.code,
+        errorCategory: "database_error",
+        safeMessage: "Credit backend unavailable during analysis request.",
+        model: modelUsed,
+        geminiHttpStatus,
+        retryCount,
+        imageMeta,
+        dbStatus: "error",
+        creditTxStatus: "not_deducted_on_error",
+      });
       return NextResponse.json(
         {
           error:

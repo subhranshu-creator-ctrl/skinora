@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { AnalysisTierId } from "@/data/alba";
+import { GeminiAnalysisError } from "@/lib/ai/geminiVisionEngine";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {
   ensureSupabaseUserRecord,
@@ -7,15 +8,20 @@ import {
   listLocalCreditTransactionsForUser,
   releaseLocalAnalysisCredit,
   reserveLocalAnalysisCredit,
-  saveLocalAnalysisRecordMirror,
-  sanitizeAnalysisForClient,
   type CreditTransactionRecord,
   type PublicUser,
   type StoredAnalysis,
   type SubscriptionPlanId,
 } from "@/lib/serverStore";
+import {
+  consumeSupabaseCreditAndRecordAnalysis,
+  deleteSupabaseAnalysisForUser as deleteSupabaseAnalysisInDb,
+  ensureSupabaseProfileInDb,
+  findSupabaseIdempotentAnalysisForUser,
+  listSupabaseAnalysesForUser as listSupabaseAnalysesInDb,
+  querySupabaseCreditLedgerRows,
+} from "@/lib/supabase/creditsStore";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
 
 export type CreditBackendSource = "supabase" | "local_store";
 
@@ -54,45 +60,8 @@ export type ReserveCreditOutcome =
       advancedCredits: number;
     };
 
-function isMissingCreditSchemaError(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  const code = error.code || "";
-  const msg = (error.message || "").toLowerCase();
-  return (
-    code === "PGRST202" ||
-    code === "PGRST205" ||
-    code === "42883" ||
-    code === "42P01" ||
-    msg.includes("could not find the function") ||
-    msg.includes("could not find the table") ||
-    msg.includes("does not exist")
-  );
-}
-
 function sha256Hex(raw: string): string {
   return crypto.createHash("sha256").update(raw, "utf8").digest("hex");
-}
-
-function mapSupabaseTxRow(row: Record<string, unknown>): CreditTransactionRecord {
-  return {
-    id: String(row.id),
-    userId: String(row.user_id),
-    analysisId: row.analysis_id ? String(row.analysis_id) : null,
-    idempotencyKey: row.idempotency_key ? String(row.idempotency_key) : null,
-    creditTier: row.credit_tier === "advanced" ? "advanced" : "basic",
-    transactionType: (row.transaction_type as CreditTransactionRecord["transactionType"]) || "charge",
-    creditAmount: Number(row.credit_amount ?? 0),
-    previousBalance: Number(row.previous_balance ?? 0),
-    newBalance: Number(row.new_balance ?? 0),
-    status: (row.status as CreditTransactionRecord["status"]) || "completed",
-    reason: String(row.reason ?? ""),
-    metadata:
-      row.metadata && typeof row.metadata === "object"
-        ? (row.metadata as Record<string, unknown>)
-        : undefined,
-    createdAt: String(row.created_at ?? new Date().toISOString()),
-    updatedAt: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
-  };
 }
 
 export async function ensureAuthoritativeCreditAccount(params: {
@@ -103,63 +72,30 @@ export async function ensureAuthoritativeCreditAccount(params: {
 }): Promise<{ user: PublicUser; account: AuthoritativeCreditAccount }> {
   const { configured } = getSupabaseConfig();
   if (configured) {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc("ensure_user_credit_account");
-        if (!error && data && typeof data === "object") {
-          const row = data as Record<string, unknown>;
-          const plan = (row.plan as SubscriptionPlanId) || "free";
-          const basicCredits = Number(row.basic_credits ?? 0);
-          const advancedCredits = Number(row.advanced_credits ?? 0);
-          const role =
-            row.role === "ceo" || row.role === "founder" || row.role === "customer"
-              ? row.role
-              : undefined;
-          const accountStatus =
-            row.account_status === "suspended" || row.account_status === "active"
-              ? row.account_status
-              : undefined;
-          const user = await ensureSupabaseUserRecord({
-            id: params.userId,
-            email: params.email,
-            name: params.name,
-            emailVerified: params.emailVerified,
-            authoritativeAccount: {
-              plan,
-              basicCredits,
-              advancedCredits,
-              role,
-              accountStatus,
-            },
-          });
-          return {
-            user,
-            account: {
-              source: "supabase",
-              plan: user.plan,
-              basicCredits: user.basicCredits,
-              advancedCredits: user.advancedCredits,
-              isFounder: user.isFounder,
-              isCeo: user.isCeo,
-              unlimitedAccess: user.unlimitedAccess,
-              tableReady: true,
-            },
-          };
-        }
-        if (error && !isMissingCreditSchemaError(error)) {
-          console.warn(
-            "[credits] ensure_user_credit_account RPC warning:",
-            error.message
-          );
-        }
-      }
-    } catch (err) {
-      console.warn(
-        "[credits] Supabase RPC lookup failed, falling back cleanly:",
-        err instanceof Error ? err.message : "unknown"
-      );
+    // Strictly read/initialize via public.user_profiles (`ensure_user_profile` RPC);
+    // never fall back to local JSON when Supabase is configured.
+    const user = await ensureSupabaseProfileInDb({
+      id: params.userId,
+      email: params.email,
+      name: params.name,
+      emailVerified: params.emailVerified,
+    });
+    if (!user) {
+      throw new Error("SUPABASE_PROFILE_UNAVAILABLE");
     }
+    return {
+      user,
+      account: {
+        source: "supabase",
+        plan: user.plan,
+        basicCredits: user.basicCredits,
+        advancedCredits: user.advancedCredits,
+        isFounder: user.isFounder,
+        isCeo: user.isCeo,
+        unlimitedAccess: user.unlimitedAccess,
+        tableReady: true,
+      },
+    };
   }
 
   const user = await ensureSupabaseUserRecord({
@@ -189,43 +125,14 @@ export async function findSupabaseAnalysisByIdempotencyKey(
 ): Promise<StoredAnalysis | null> {
   const cleanKey = idempotencyKey.trim();
   if (!cleanKey || !getSupabaseConfig().configured) return null;
-  try {
-    const supabase = await createClient();
-    if (!supabase) return null;
-    const { data, error } = await supabase
-      .from("analysis_records")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("idempotency_key", cleanKey)
-      .maybeSingle();
-    if (error || !data || !data.payload) return null;
-    return sanitizeAnalysisForClient(data.payload as StoredAnalysis);
-  } catch {
-    return null;
-  }
+  return (await findSupabaseIdempotentAnalysisForUser(userId, cleanKey)) ?? null;
 }
 
 export async function listSupabaseAnalysesForUser(
   userId: string
 ): Promise<StoredAnalysis[]> {
   if (!getSupabaseConfig().configured) return [];
-  try {
-    const supabase = await createClient();
-    if (!supabase) return [];
-    const { data, error } = await supabase
-      .from("analysis_records")
-      .select("payload")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (error || !Array.isArray(data)) return [];
-    return data
-      .map((row) => row.payload as StoredAnalysis)
-      .filter((item) => item && typeof item.id === "string")
-      .map(sanitizeAnalysisForClient);
-  } catch {
-    return [];
-  }
+  return (await listSupabaseAnalysesInDb(userId)) ?? [];
 }
 
 export async function deleteSupabaseAnalysisForUser(
@@ -233,17 +140,7 @@ export async function deleteSupabaseAnalysisForUser(
   analysisId: string
 ): Promise<void> {
   if (!getSupabaseConfig().configured) return;
-  try {
-    const supabase = await createClient();
-    if (!supabase) return;
-    await supabase
-      .from("analysis_records")
-      .delete()
-      .eq("user_id", userId)
-      .eq("id", analysisId);
-  } catch {
-    // Table optional before SQL migration is run
-  }
+  await deleteSupabaseAnalysisInDb(userId, analysisId);
 }
 
 export async function reserveAuthoritativeAnalysisCredit(params: {
@@ -262,90 +159,90 @@ export async function reserveAuthoritativeAnalysisCredit(params: {
       : null;
 
   if (getSupabaseConfig().configured) {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc("reserve_analysis_credit", {
-          p_tier: params.tier,
-          p_analysis_id: params.analysisId,
-          p_idempotency_key: cleanIdem,
-          p_cost: cost,
-          p_token_hash: tokenHash,
-          p_reason:
-            params.reason ||
-            `Reserved ${cost} ${params.tier} credit for AI analysis`,
-        });
-
-        if (!error && data && typeof data === "object") {
-          const res = data as Record<string, unknown>;
-          const outcome = String(res.outcome || "");
-          const basicCredits = Number(res.basic_credits ?? params.user.basicCredits);
-          const advancedCredits = Number(
-            res.advanced_credits ?? params.user.advancedCredits
-          );
-
-          if (res.ok === true) {
-            let existingAnalysis: StoredAnalysis | null = null;
-            if (outcome === "idempotent_completed" && cleanIdem) {
-              existingAnalysis = await findSupabaseAnalysisByIdempotencyKey(
-                params.user.id,
-                cleanIdem
-              );
-            }
-            return {
-              ok: true,
-              backendSource: "supabase",
-              outcome:
-                outcome === "idempotent_completed"
-                  ? "idempotent_completed"
-                  : outcome === "reserved_unlimited"
-                    ? "reserved_unlimited"
-                    : "reserved",
-              transactionId: String(res.transaction_id),
-              reservationToken,
-              cost: params.user.unlimitedAccess ? 0 : cost,
-              previousBalance: Number(res.previous_balance ?? basicCredits),
-              newBalance: Number(res.new_balance ?? basicCredits),
-              basicCredits,
-              advancedCredits,
-              existingAnalysis,
-              existingUser: {
-                ...params.user,
-                basicCredits,
-                advancedCredits,
-              },
-            };
-          }
-
-          return {
-            ok: false,
-            backendSource: "supabase",
-            outcome:
-              outcome === "in_progress_duplicate"
-                ? "in_progress_duplicate"
-                : "insufficient_credits",
-            errorCode:
-              outcome === "in_progress_duplicate"
-                ? "REQUEST_IN_PROGRESS"
-                : "QUOTA_EXHAUSTED",
-            basicCredits,
-            advancedCredits,
-          };
-        }
-
-        if (error && !isMissingCreditSchemaError(error)) {
-          throw new Error(`CREDIT_RESERVE_FAILED: ${error.message}`);
-        }
+    if (cleanIdem) {
+      const existingAnalysis = await findSupabaseIdempotentAnalysisForUser(
+        params.user.id,
+        cleanIdem
+      );
+      if (existingAnalysis) {
+        const freshProfile =
+          (await ensureSupabaseProfileInDb({
+            id: params.user.id,
+            email: params.user.email,
+            name: params.user.name,
+            emailVerified: true,
+          })) ?? params.user;
+        const bal =
+          params.tier === "advanced"
+            ? freshProfile.advancedCredits
+            : freshProfile.basicCredits;
+        return {
+          ok: true,
+          backendSource: "supabase",
+          outcome: "idempotent_completed",
+          transactionId: existingAnalysis.transactionId ?? params.analysisId,
+          reservationToken,
+          cost: freshProfile.unlimitedAccess ? 0 : cost,
+          previousBalance: bal,
+          newBalance: bal,
+          basicCredits: freshProfile.basicCredits,
+          advancedCredits: freshProfile.advancedCredits,
+          existingAnalysis,
+          existingUser: freshProfile,
+        };
       }
-    } catch (err) {
-      if (err instanceof Error && err.message.startsWith("CREDIT_RESERVE_FAILED:")) {
-        throw err;
-      }
-      // Fall back cleanly if RPC is unavailable
     }
+
+    const profile = await ensureSupabaseProfileInDb({
+      id: params.user.id,
+      email: params.user.email,
+      name: params.user.name,
+      emailVerified: true,
+    });
+    if (!profile) {
+      return {
+        ok: false,
+        backendSource: "supabase",
+        outcome: "user_not_found",
+        errorCode: "USER_NOT_FOUND",
+        basicCredits: 0,
+        advancedCredits: 0,
+      };
+    }
+
+    const available = profile.unlimitedAccess
+      ? 999999
+      : params.tier === "advanced"
+        ? profile.advancedCredits
+        : profile.basicCredits;
+
+    if (!profile.unlimitedAccess && available < cost) {
+      return {
+        ok: false,
+        backendSource: "supabase",
+        outcome: "insufficient_credits",
+        errorCode: "QUOTA_EXHAUSTED",
+        basicCredits: profile.basicCredits,
+        advancedCredits: profile.advancedCredits,
+      };
+    }
+
+    return {
+      ok: true,
+      backendSource: "supabase",
+      outcome: profile.unlimitedAccess ? "reserved_unlimited" : "reserved",
+      transactionId: crypto.randomUUID(),
+      reservationToken,
+      cost: profile.unlimitedAccess ? 0 : cost,
+      previousBalance: available,
+      newBalance: available,
+      basicCredits: profile.basicCredits,
+      advancedCredits: profile.advancedCredits,
+      existingUser: profile,
+    };
   }
 
-  // Local transactional store fallback (offline / unit tests / un-migrated Supabase)
+  // Local transactional store (offline / unit tests when Supabase is not configured)
   const localRes = await reserveLocalAnalysisCredit({
     userId: params.user.id,
     tier: params.tier,
@@ -398,6 +295,7 @@ export async function finalizeAuthoritativeAnalysisCreditAndRecord(params: {
 }): Promise<{
   user: PublicUser;
   analysis: StoredAnalysis;
+  idempotentReplay?: boolean;
   transaction: {
     id: string;
     analysisId: string | null;
@@ -410,76 +308,83 @@ export async function finalizeAuthoritativeAnalysisCreditAndRecord(params: {
   };
 }> {
   if (params.backendSource === "supabase") {
-    const supabase = await createClient();
-    if (!supabase) {
-      throw new Error("SUPABASE_CLIENT_UNAVAILABLE");
-    }
-
-    const cleanForDb = sanitizeAnalysisForClient(params.analysis);
-    const { error: insertErr } = await supabase.from("analysis_records").upsert(
-      {
-        id: cleanForDb.id,
-        user_id: cleanForDb.userId,
-        idempotency_key: cleanForDb.idempotencyKey ?? null,
-        tier: cleanForDb.tier,
-        focus: cleanForDb.focus,
-        payload: cleanForDb,
-        created_at: cleanForDb.createdAt,
-      },
-      { onConflict: "id" }
-    );
-    if (insertErr && !isMissingCreditSchemaError(insertErr)) {
-      throw new Error(`ANALYSIS_PERSIST_FAILED: ${insertErr.message}`);
-    }
-
-    const { data, error: finErr } = await supabase.rpc(
-      "finalize_analysis_credit",
-      {
-        p_transaction_id: params.transactionId,
-        p_analysis_id: params.analysis.id,
-        p_token: params.reservationToken,
-        p_reason:
-          params.reason ||
-          `AI ${params.analysis.tier} analysis completed successfully`,
-      }
-    );
-    if (finErr || !data || typeof data !== "object") {
-      throw new Error(
-        `CREDIT_FINALIZE_FAILED: ${finErr?.message || "Missing RPC response"}`
-      );
-    }
-
-    const res = data as Record<string, unknown>;
-    const basicCredits = Number(res.basic_credits ?? params.user.basicCredits);
-    const advancedCredits = Number(
-      res.advanced_credits ?? params.user.advancedCredits
-    );
     const cost = params.user.unlimitedAccess
       ? 0
       : getConfiguredAnalysisCreditCost(params.analysis.tier);
+    const consumed = await consumeSupabaseCreditAndRecordAnalysis({
+      idempotencyKey: params.analysis.idempotencyKey ?? params.analysis.id,
+      analysisId: params.analysis.id,
+      userId: params.user.id,
+      emailVerified: true,
+      isPrivileged: params.user.unlimitedAccess,
+      tier: params.analysis.tier,
+      focus: params.analysis.focus,
+      categories: params.analysis.categories,
+      summary: params.analysis.summary,
+      detectedConcerns: params.analysis.detectedConcerns,
+      markers: params.analysis.markers,
+      recommendations: params.analysis.recommendations,
+      suggestedRoutine: params.analysis.suggestedRoutine,
+      recommendedProductsNote: params.analysis.recommendedProductsNote,
+      advancedReport: params.analysis.advancedReport,
+      imageStorageKey: params.analysis.imageStorageKey,
+      imageMimeType: params.analysis.imageMimeType,
+      imageRetained: params.analysis.imageRetained,
+    });
 
-    const updatedUser =
-      (await saveLocalAnalysisRecordMirror(params.analysis, {
-        plan: params.user.plan,
-        basicCredits,
-        advancedCredits,
-      })) ?? {
-        ...params.user,
-        basicCredits,
-        advancedCredits,
-      };
+    if (!consumed) {
+      throw new Error("CREDIT_FINALIZE_FAILED: Missing RPC response");
+    }
+
+    if (!consumed.ok) {
+      if (consumed.code === "QUOTA_EXHAUSTED") {
+        throw new GeminiAnalysisError({
+          code: "QUOTA_EXHAUSTED",
+          message:
+            "Your available analysis credits are exhausted. Please upgrade to continue.",
+          httpStatus: 403,
+          category: "quota_exhausted",
+          retryable: false,
+        });
+      }
+      throw new Error(`CREDIT_FINALIZE_FAILED: ${consumed.code}`);
+    }
+
+    const updatedUser: PublicUser = {
+      ...consumed.user,
+      gender: consumed.user.gender ?? params.user.gender ?? null,
+      memberId: consumed.user.memberId ?? params.user.memberId ?? null,
+      whatsappNumber:
+        consumed.user.whatsappNumber ?? params.user.whatsappNumber ?? null,
+      preferredReportDelivery:
+        consumed.user.preferredReportDelivery ??
+        params.user.preferredReportDelivery ??
+        "email",
+    };
+
+    const newBal = updatedUser.unlimitedAccess
+      ? 999999
+      : params.analysis.tier === "advanced"
+        ? updatedUser.advancedCredits
+        : updatedUser.basicCredits;
+    const prevBal = updatedUser.unlimitedAccess
+      ? 999999
+      : consumed.idempotentReplay
+        ? newBal
+        : newBal + cost;
 
     return {
       user: updatedUser,
-      analysis: cleanForDb,
+      analysis: consumed.analysis,
+      idempotentReplay: consumed.idempotentReplay,
       transaction: {
-        id: String(res.transaction_id ?? params.transactionId),
-        analysisId: params.analysis.id,
+        id: consumed.analysis.transactionId ?? params.transactionId,
+        analysisId: consumed.analysis.id,
         transactionType: "charge",
         creditTier: params.analysis.tier,
-        creditAmount: -cost,
-        previousBalance: Number(res.previous_balance ?? basicCredits),
-        newBalance: Number(res.new_balance ?? basicCredits),
+        creditAmount: updatedUser.unlimitedAccess ? 0 : -cost,
+        previousBalance: prevBal,
+        newBalance: newBal,
         status: "completed",
       },
     };
@@ -495,6 +400,7 @@ export async function finalizeAuthoritativeAnalysisCreditAndRecord(params: {
   return {
     user: localFin.user,
     analysis: localFin.analysis,
+    idempotentReplay: Boolean(localFin.idempotentReplay),
     transaction: {
       id: localFin.transaction.id,
       analysisId: localFin.transaction.analysisId,
@@ -521,47 +427,18 @@ export async function releaseAuthoritativeAnalysisCredit(params: {
   released: boolean;
 }> {
   if (params.backendSource === "supabase") {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc("release_analysis_credit", {
-          p_transaction_id: params.transactionId,
-          p_analysis_id: params.analysisId,
-          p_token: params.reservationToken,
-          p_reason:
-            params.reason ||
-            "AI analysis could not complete — reserved credit released",
-        });
-        if (!error && data && typeof data === "object") {
-          const res = data as Record<string, unknown>;
-          const basicCredits = Number(res.basic_credits ?? params.user.basicCredits);
-          const advancedCredits = Number(
-            res.advanced_credits ?? params.user.advancedCredits
-          );
-          await ensureSupabaseUserRecord({
-            id: params.user.id,
-            email: params.user.email,
-            name: params.user.name,
-            emailVerified: true,
-            authoritativeAccount: {
-              plan: params.user.plan,
-              basicCredits,
-              advancedCredits,
-            },
-          });
-          return { basicCredits, advancedCredits, released: true };
-        }
-      }
-    } catch (err) {
-      console.error(
-        "[credits] Failed to release Supabase reservation:",
-        err instanceof Error ? err.message : "unknown"
-      );
-    }
+    // Atomic deduction in Supabase only executes upon successful finalization;
+    // re-fetch the live untouched balance from public.user_profiles.
+    const fresh = await ensureSupabaseProfileInDb({
+      id: params.user.id,
+      email: params.user.email,
+      name: params.user.name,
+      emailVerified: true,
+    }).catch(() => null);
     return {
-      basicCredits: params.user.basicCredits,
-      advancedCredits: params.user.advancedCredits,
-      released: false,
+      basicCredits: fresh?.basicCredits ?? params.user.basicCredits,
+      advancedCredits: fresh?.advancedCredits ?? params.user.advancedCredits,
+      released: true,
     };
   }
 
@@ -593,40 +470,99 @@ export async function fetchCreditLedgerForUser(
   tableReady: boolean;
 }> {
   if (getSupabaseConfig().configured) {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data: txData, error: txErr } = await supabase
-          .from("credit_transactions")
-          .select(
-            "id, user_id, analysis_id, idempotency_key, credit_tier, transaction_type, credit_amount, previous_balance, new_balance, status, reason, metadata, created_at, updated_at"
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(100);
+    const ledger = await querySupabaseCreditLedgerRows(user.id);
+    const transactions: CreditTransactionRecord[] = [];
 
-        if (!txErr && Array.isArray(txData)) {
-          return {
-            account: {
-              plan: user.plan,
-              basicCredits: user.basicCredits,
-              advancedCredits: user.advancedCredits,
-              unlimitedAccess: user.unlimitedAccess,
-            },
-            creditCosts: {
-              basic: getConfiguredAnalysisCreditCost("basic"),
-              advanced: getConfiguredAnalysisCreditCost("advanced"),
-            },
-            transactions: txData.map((r) =>
-              mapSupabaseTxRow(r as Record<string, unknown>)
+    if (ledger) {
+      for (const tx of ledger.transactions) {
+        const tier: AnalysisTierId =
+          tx.tier === "advanced" ? "advanced" : "basic";
+        const newBal = tx.is_privileged
+          ? 999999
+          : tier === "advanced"
+            ? Number(tx.advanced_credits_after ?? 0)
+            : Number(tx.basic_credits_after ?? 0);
+        const delta = Number(tx.delta ?? 0);
+        transactions.push({
+          id: String(tx.id),
+          userId: String(tx.user_id),
+          analysisId: tx.analysis_id ? String(tx.analysis_id) : null,
+          idempotencyKey: tx.idempotency_key ? String(tx.idempotency_key) : null,
+          creditTier: tier,
+          transactionType: "charge",
+          creditAmount: delta,
+          previousBalance: tx.is_privileged ? 999999 : Math.max(0, newBal - delta),
+          newBalance: newBal,
+          status: "completed",
+          reason: tx.is_privileged
+            ? "Complimentary privileged access"
+            : `AI ${tier} analysis completed`,
+          createdAt: String(tx.created_at),
+          updatedAt: String(tx.created_at),
+        });
+      }
+
+      for (const g of ledger.grants) {
+        if (g.basic_credits_delta > 0) {
+          const after = Number(g.basic_credits_after ?? g.basic_credits_delta);
+          transactions.push({
+            id: `${g.id}-basic`,
+            userId: String(g.user_id),
+            analysisId: null,
+            idempotencyKey: `${g.idempotency_key}:basic`,
+            creditTier: "basic",
+            transactionType: "allocation",
+            creditAmount: Number(g.basic_credits_delta),
+            previousBalance: Math.max(0, after - Number(g.basic_credits_delta)),
+            newBalance: after,
+            status: "completed",
+            reason: g.notes || "Initial Free Plan Basic AI Analysis credits",
+            createdAt: String(g.created_at),
+            updatedAt: String(g.created_at),
+          });
+        }
+        if (g.advanced_credits_delta > 0) {
+          const after = Number(
+            g.advanced_credits_after ?? g.advanced_credits_delta
+          );
+          transactions.push({
+            id: `${g.id}-advanced`,
+            userId: String(g.user_id),
+            analysisId: null,
+            idempotencyKey: `${g.idempotency_key}:advanced`,
+            creditTier: "advanced",
+            transactionType: "allocation",
+            creditAmount: Number(g.advanced_credits_delta),
+            previousBalance: Math.max(
+              0,
+              after - Number(g.advanced_credits_delta)
             ),
-            tableReady: true,
-          };
+            newBalance: after,
+            status: "completed",
+            reason: g.notes || "Initial Free Plan Advanced AI Analysis credits",
+            createdAt: String(g.created_at),
+            updatedAt: String(g.created_at),
+          });
         }
       }
-    } catch {
-      // Fall back cleanly to local ledger
+
+      transactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
+
+    return {
+      account: {
+        plan: user.plan,
+        basicCredits: user.basicCredits,
+        advancedCredits: user.advancedCredits,
+        unlimitedAccess: user.unlimitedAccess,
+      },
+      creditCosts: {
+        basic: getConfiguredAnalysisCreditCost("basic"),
+        advanced: getConfiguredAnalysisCreditCost("advanced"),
+      },
+      transactions,
+      tableReady: Boolean(ledger),
+    };
   }
 
   const localTxs = await listLocalCreditTransactionsForUser(user.id);

@@ -412,7 +412,24 @@ export function UserDashboardShell({
         user?: DashboardPayload["user"] | null;
       };
       if (data.authenticated && data.user) {
-        setDashboard((prev) => ({ ...prev, user: data.user! }));
+        const latestUser = data.user;
+        setDashboard((prev) => ({
+          ...prev,
+          user: latestUser,
+          stats: {
+            ...prev.stats,
+            availableBasicCredits: latestUser.unlimitedAccess
+              ? null
+              : latestUser.basicCredits,
+            availableAdvancedCredits: latestUser.unlimitedAccess
+              ? null
+              : latestUser.advancedCredits,
+            totalAvailableCredits: latestUser.unlimitedAccess
+              ? null
+              : latestUser.basicCredits + latestUser.advancedCredits,
+            unlimitedAccess: latestUser.unlimitedAccess,
+          },
+        }));
       }
     } catch {
       // Preserve current verified user snapshot if offline
@@ -2010,7 +2027,7 @@ export function UserDashboardShell({
             activeSection === "hair-analysis") && (
             <div className="rounded-2xl border border-[#E4DFD4] bg-[#FAF8F2] p-4 sm:p-6">
               <AiAnalysisDashboard
-                key={activeSection === "hair-analysis" ? "hair" : "skin"}
+                key={`${user.id}:${activeSection === "hair-analysis" ? "hair" : "skin"}`}
                 initialUser={user}
                 initialAnalyses={storedAnalyses}
                 initialFocus={

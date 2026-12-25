@@ -575,3 +575,75 @@ export async function findSupabaseAnalysisByIdAdmin(
   }
   return mapSupabaseAnalysisRow(data as SupabaseAnalysisRow);
 }
+
+export interface SupabaseCreditTxRow {
+  id: string;
+  user_id: string;
+  analysis_id: string | null;
+  idempotency_key: string;
+  tier: string;
+  delta: number;
+  basic_credits_after: number;
+  advanced_credits_after: number;
+  is_privileged: boolean;
+  created_at: string;
+}
+
+export interface SupabaseCreditGrantRow {
+  id: string;
+  user_id: string;
+  idempotency_key: string;
+  grant_type: string;
+  basic_credits_delta: number;
+  advanced_credits_delta: number;
+  basic_credits_after: number;
+  advanced_credits_after: number;
+  notes: string;
+  created_at: string;
+}
+
+export async function querySupabaseCreditLedgerRows(userId: string): Promise<{
+  transactions: SupabaseCreditTxRow[];
+  grants: SupabaseCreditGrantRow[];
+} | null> {
+  if (!getSupabaseConfig().configured) return null;
+  const conn = await requireCreditsClient();
+
+  const [txRes, grantRes] = await Promise.all([
+    conn.client
+      .from("credit_transactions")
+      .select(
+        "id, user_id, analysis_id, idempotency_key, tier, delta, basic_credits_after, advanced_credits_after, is_privileged, created_at"
+      )
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    conn.client
+      .from("credit_grants")
+      .select(
+        "id, user_id, idempotency_key, grant_type, basic_credits_delta, advanced_credits_delta, basic_credits_after, advanced_credits_after, notes, created_at"
+      )
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+
+  if (txRes.error) {
+    if (isMissingSchemaError(txRes.error)) {
+      handleSchemaMissing("query_credit_transactions");
+    }
+    throw new SupabaseCreditsError(
+      "Unable to load credit transaction ledger from Supabase."
+    );
+  }
+
+  return {
+    transactions: Array.isArray(txRes.data)
+      ? (txRes.data as SupabaseCreditTxRow[])
+      : [],
+    grants:
+      !grantRes.error && Array.isArray(grantRes.data)
+        ? (grantRes.data as SupabaseCreditGrantRow[])
+        : [],
+  };
+}
