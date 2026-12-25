@@ -57,6 +57,9 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  verification: {
+    google: "VHluGc1_1FTiOJ56N2KGQSREH5o_GIPq36DwyrMAVLk",
+  },
   openGraph: {
     type: "website",
     url: SITE_URL,
