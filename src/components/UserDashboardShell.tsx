@@ -298,6 +298,7 @@ export function UserDashboardShell({
   const [reportDeliveryError, setReportDeliveryError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [copiedProfileMemberId, setCopiedProfileMemberId] = useState(false);
+  const [showMemberIdCard, setShowMemberIdCard] = useState(false);
 
   // Edit Profile (name, email, optional WhatsApp, delivery preference) state
   const [editFullName, setEditFullName] = useState(initialData.user.name);
@@ -398,17 +399,39 @@ export function UserDashboardShell({
     return dashboard.history.filter((item) => item.domain === historyFilter);
   }, [dashboard.history, historyFilter]);
 
+  const syncLatestUserProfile = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        user?: DashboardPayload["user"] | null;
+      };
+      if (data.authenticated && data.user) {
+        setDashboard((prev) => ({ ...prev, user: data.user! }));
+      }
+    } catch {
+      // Preserve current verified user snapshot if offline
+    }
+  }, []);
+
   const navigateToSection = useCallback((section: DashboardSectionId) => {
     setActiveSection(section);
     setMobileMenuOpen(false);
     setPdfActionError("");
     setPdfActionMessage("");
+    if (section === "profile") {
+      void syncLatestUserProfile();
+    }
     if (typeof window !== "undefined") {
       const nextUrl =
         section === "overview" ? "/dashboard" : `/dashboard?tab=${section}`;
       window.history.replaceState(null, "", nextUrl);
     }
-  }, []);
+  }, [syncLatestUserProfile]);
 
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
@@ -1340,9 +1363,6 @@ export function UserDashboardShell({
                   </button>
                 </div>
               </section>
-
-              {/* Digital Member ID Card */}
-              <DigitalMemberIdCard user={user} />
 
               {/* Real Statistics Row */}
               <section
@@ -2681,6 +2701,22 @@ export function UserDashboardShell({
                     </dd>
                   </div>
                 </dl>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!showMemberIdCard) {
+                      void syncLatestUserProfile();
+                    }
+                    setShowMemberIdCard(true);
+                    document
+                      .getElementById("profile-digital-id-card")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="cursor-pointer mt-1 w-full rounded-full border border-[#C5A477] bg-[#FBF6EA] px-4 py-2 font-body text-[12.5px] font-medium text-[#27211C] hover:bg-[#F3E8CE] transition-colors"
+                >
+                  View Digital ID Card
+                </button>
               </section>
 
               <div className="lg:col-span-8 flex flex-col gap-6">
@@ -3088,6 +3124,52 @@ export function UserDashboardShell({
                 </form>
                 </section>
               </div>
+
+              {/* Dedicated Digital Member ID Card Section inside My Profile */}
+              <section
+                id="profile-digital-id-card"
+                data-testid="profile-digital-id-section"
+                aria-labelledby="profile-digital-id-heading"
+                className="lg:col-span-12 rounded-2xl border border-[#DFD1B4] bg-gradient-to-br from-[#FBF8F0] via-[#FFFFFF] to-[#F7F1E2] p-5 sm:p-6 flex flex-col gap-5"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1 max-w-[60ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                      Official Membership Credential
+                    </span>
+                    <h3
+                      id="profile-digital-id-heading"
+                      className="font-display text-[24px] sm:text-[26px] text-[#27211C] leading-tight"
+                    >
+                      Digital Member ID Card
+                    </h3>
+                    <p className="font-body text-[13.5px] text-[#5D584F]">
+                      View or download your personalised Skinbeauty4u digital member card featuring your permanent Member ID ({user.memberId || "Pending Sync"}), gender-based avatar, current subscription plan, and active account status.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="view-digital-id-card-btn"
+                    aria-expanded={showMemberIdCard}
+                    onClick={() => {
+                      const nextOpen = !showMemberIdCard;
+                      setShowMemberIdCard(nextOpen);
+                      if (nextOpen) {
+                        void syncLatestUserProfile();
+                      }
+                    }}
+                    className="cursor-pointer shrink-0 rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/70 px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#3A312A] transition-colors"
+                  >
+                    {showMemberIdCard ? "Hide Digital ID Card" : "View Digital ID Card"}
+                  </button>
+                </div>
+
+                {showMemberIdCard && (
+                  <div className="pt-2 max-w-[780px] w-full mx-auto">
+                    <DigitalMemberIdCard user={user} />
+                  </div>
+                )}
+              </section>
             </div>
           )}
 

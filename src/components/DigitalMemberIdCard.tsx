@@ -379,7 +379,7 @@ export function DigitalMemberIdCard({
                   </p>
                 </div>
 
-                <dl className="grid grid-cols-2 gap-4 pt-1 max-w-[400px] mx-auto md:mx-0">
+                <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-1 max-w-[460px] mx-auto md:mx-0">
                   <div className="flex flex-col gap-0.5">
                     <dt className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
                       Member Since
@@ -404,11 +404,25 @@ export function DigitalMemberIdCard({
                       <span>{card.statusLabel}</span>
                     </dd>
                   </div>
+                  <div className="col-span-2 sm:col-span-1 flex flex-col gap-0.5">
+                    <dt className="font-body text-[10.5px] uppercase tracking-[0.14em] text-[#8C7452]">
+                      Gender
+                    </dt>
+                    <dd
+                      data-testid="member-card-gender"
+                      className="font-body text-[13.5px] sm:text-[14.5px] font-medium uppercase text-[#27211C]"
+                    >
+                      {card.genderLabel}
+                    </dd>
+                  </div>
                 </dl>
 
                 {!hideEmailOnExport && (
-                  <p className="font-body text-[11.5px] text-[#7A6448] truncate pt-0.5">
-                    Registered Email: <span className="text-[#3A332C]">{card.email}</span>
+                  <p className="font-body text-[11.5px] text-[#7A6448] break-all pt-0.5">
+                    Registered Email:{" "}
+                    <span data-testid="member-card-email" className="text-[#3A332C]">
+                      {card.email}
+                    </span>
                   </p>
                 )}
 

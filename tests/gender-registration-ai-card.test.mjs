@@ -98,6 +98,7 @@ const founderMod = await import("../src/lib/founder.ts");
 const signupRoute = await import("../src/app/api/auth/signup/route.ts");
 const loginRoute = await import("../src/app/api/auth/login/route.ts");
 const profileRoute = await import("../src/app/api/profile/route.ts");
+const meRoute = await import("../src/app/api/auth/me/route.ts");
 const analysisRoute = await import("../src/app/api/analysis/route.ts");
 const ceoUsersRoute = await import("../src/app/api/ceo/users/route.ts");
 
@@ -484,4 +485,99 @@ test("Database migration defines safe CHECK constraint and preserves existing us
   assert.match(sql, /get_own_user_profile/i);
   assert.match(sql, /update_own_user_profile/i);
   assert.match(sql, /ceo_list_users/i);
+});
+
+test("Digital Member ID Card appears ONLY in My Profile via View Digital ID Card, updates with edits/plans, and omits QR scanning", async () => {
+  const shellSrc = fs.readFileSync(
+    path.join(projectRoot, "src", "components", "UserDashboardShell.tsx"),
+    "utf8"
+  );
+  const overviewStart = shellSrc.indexOf("{/* 1. DASHBOARD OVERVIEW */}");
+  const profileStart = shellSrc.indexOf("{/* 7. MY PROFILE */}");
+  const settingsStart = shellSrc.indexOf("{/* 8. SETTINGS */}");
+  assert.ok(overviewStart > 0 && profileStart > overviewStart && settingsStart > profileStart);
+
+  const overviewSlice = shellSrc.slice(overviewStart, profileStart);
+  const profileSlice = shellSrc.slice(profileStart, settingsStart);
+
+  // Absent from main dashboard overview
+  assert.equal(overviewSlice.includes("<DigitalMemberIdCard"), false);
+  // Present strictly inside My Profile with explicit toggle button
+  assert.equal(profileSlice.includes('data-testid="profile-digital-id-section"'), true);
+  assert.equal(profileSlice.includes("View Digital ID Card"), true);
+  assert.equal(profileSlice.includes("<DigitalMemberIdCard user={user} />"), true);
+  assert.equal(profileSlice.includes("showMemberIdCard &&"), true);
+
+  // No QR scanning in DigitalMemberIdCard
+  const cardSrc = fs.readFileSync(
+    path.join(projectRoot, "src", "components", "DigitalMemberIdCard.tsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(cardSrc, /\bqr\b|QRCode|qrcode/i);
+
+  // Verify Male & Female accounts + plan update + name/gender edit update card data cleanly while keeping Member ID fixed
+  const arjun = await storeMod.findUserByEmail("arjun.mehta@example.com");
+  const meera = await storeMod.findUserByEmail("meera.nair@example.com");
+  assert.ok(arjun && meera);
+  const arjunOriginalId = arjun.memberId;
+
+  const maleCard = cardExportMod.resolveMemberCardDisplayData({
+    ...arjun,
+    isFounder: false,
+    isCeo: false,
+    role: "customer",
+    accountStatus: "active",
+    unlimitedAccess: false,
+  });
+  assert.equal(maleCard.avatarSrc, "/images/avatars/male-avatar.png");
+  assert.equal(maleCard.genderLabel, "Male");
+  assert.equal(maleCard.email, "arjun.mehta@example.com");
+  assert.equal(maleCard.membershipLabel, "Free Member");
+
+  const femaleCard = cardExportMod.resolveMemberCardDisplayData({
+    ...meera,
+    isFounder: false,
+    isCeo: false,
+    role: "customer",
+    accountStatus: "active",
+    unlimitedAccess: false,
+  });
+  assert.equal(femaleCard.avatarSrc, "/images/avatars/female-avatar.png");
+  assert.equal(femaleCard.genderLabel, "Female");
+
+  // Edit profile name + gender via API and upgrade plan in backend -> /api/auth/me reflects both while keeping Member ID immutable
+  globalThis.__sb4uGenderCookies[authMod.SESSION_COOKIE_NAME] =
+    authMod.createSessionToken(arjun.id);
+  const editRes = await profileRoute.PATCH(
+    new Request("http://localhost/api/profile", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Arjun Mehta Upgraded",
+        gender: "male",
+      }),
+    })
+  );
+  assert.equal(editRes.status, 200);
+  await storeMod.updateLocalSubscriptionRecord({
+    targetUserId: arjun.id,
+    planId: "premium",
+    status: "active",
+    reason: "Test subscription plan upgrade",
+    actorUserId: "ceo-gender-tester",
+    actorEmail: founderMod.CEO_EMAIL,
+  });
+
+  const meRes = await meRoute.GET();
+  assert.equal(meRes.status, 200);
+  const meBody = await meRes.json();
+  assert.equal(meBody.authenticated, true);
+  assert.equal(meBody.user.name, "Arjun Mehta Upgraded");
+  assert.equal(meBody.user.plan, "premium");
+  assert.equal(meBody.user.memberId, arjunOriginalId);
+
+  const upgradedCard = cardExportMod.resolveMemberCardDisplayData(meBody.user);
+  assert.equal(upgradedCard.realName, "Arjun Mehta Upgraded");
+  assert.equal(upgradedCard.membershipLabel, "Premium Member");
+  assert.equal(upgradedCard.memberId, arjunOriginalId);
 });
