@@ -17,6 +17,10 @@ logger = logging.getLogger("skinbeauty.gemini_vision")
 
 # Verified official Google Gemini API model identifiers supporting multimodal image + JSON schema output
 OFFICIAL_GEMINI_VISION_MODELS: tuple[str, ...] = (
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
     "gemini-2.5-flash",
     "gemini-2.5-pro",
     "gemini-2.0-flash",
@@ -251,9 +255,18 @@ def _hair_response_schema() -> dict[str, Any]:
     }
 
 
+def _strip_json_fences(raw_text: str) -> str:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.removeprefix("```json").removeprefix("```").strip()
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+    return cleaned
+
+
 def parse_and_validate_skin_response(raw_text: str) -> GeminiSkinVisionPayload | None:
     try:
-        parsed = json.loads(raw_text)
+        parsed = json.loads(_strip_json_fences(raw_text))
         return GeminiSkinVisionPayload.model_validate(parsed)
     except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
         return None
@@ -261,7 +274,7 @@ def parse_and_validate_skin_response(raw_text: str) -> GeminiSkinVisionPayload |
 
 def parse_and_validate_hair_response(raw_text: str) -> GeminiHairVisionPayload | None:
     try:
-        parsed = json.loads(raw_text)
+        parsed = json.loads(_strip_json_fences(raw_text))
         return GeminiHairVisionPayload.model_validate(parsed)
     except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
         return None
@@ -295,7 +308,7 @@ def _call_gemini_multimodal(
         ],
         "generationConfig": {
             "temperature": 0.15,
-            "maxOutputTokens": 2600,
+            "maxOutputTokens": 8192,
             "responseMimeType": "application/json",
             "responseSchema": response_schema,
         },

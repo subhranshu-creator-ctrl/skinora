@@ -13,9 +13,10 @@ export class AiServiceError extends Error {
 }
 
 const PREFERRED_MODELS = [
-  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
-  "gemini-3-flash",
+  "gemini-flash-latest",
   "gemini-2.5-flash",
   "gemini-2.0-flash",
 ];
@@ -71,24 +72,20 @@ export async function resolveSupportedModel(
       if (available.length >= 40) break;
     }
 
-    for (const preferred of PREFERRED_MODELS) {
-      if (available.includes(preferred)) {
-        cachedModel = { name: preferred, expiresAt: now + 10 * 60 * 1000 };
-        return [
-          preferred,
-          ...available.filter(
-            (m) => m !== preferred && m.includes("flash") && !m.includes("8b")
-          ),
-        ];
-      }
-    }
-
-    const anyFlash = available.find(
-      (m) => m.includes("gemini") && m.includes("flash")
+    const prioritized = PREFERRED_MODELS.filter((p) => available.includes(p));
+    const fallbackAvailable = available.filter(
+      (m) =>
+        m.includes("gemini") &&
+        m.includes("flash") &&
+        !m.includes("image") &&
+        !m.includes("tts") &&
+        !m.includes("8b") &&
+        !prioritized.includes(m)
     );
-    if (anyFlash) {
-      cachedModel = { name: anyFlash, expiresAt: now + 10 * 60 * 1000 };
-      return [anyFlash, ...PREFERRED_MODELS];
+    const ordered = Array.from(new Set([...prioritized, ...fallbackAvailable]));
+    if (ordered.length > 0) {
+      cachedModel = { name: ordered[0], expiresAt: now + 10 * 60 * 1000 };
+      return ordered;
     }
   } catch (err) {
     // If listing fails due to auth/quota, map immediately instead of masking
@@ -195,8 +192,21 @@ export async function generateWithVerifiedModel(
           : undefined;
       const msg = err instanceof Error ? err.message.toLowerCase() : "";
 
-      // Retry next candidate only when a model ID is not found/deprecated
-      if (status === 404 || msg.includes("not found") || msg.includes("is not supported")) {
+      // Retry next candidate when a model ID is deprecated or temporarily unavailable (404 / 5xx)
+      if (
+        status === 404 ||
+        status === 500 ||
+        status === 502 ||
+        status === 503 ||
+        status === 504 ||
+        msg.includes("not found") ||
+        msg.includes("is not supported") ||
+        msg.includes("unavailable") ||
+        msg.includes("high demand")
+      ) {
+        if (cachedModel?.name === model) {
+          cachedModel = null;
+        }
         continue;
       }
       throw mapGeminiError(err);

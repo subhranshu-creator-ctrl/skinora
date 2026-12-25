@@ -527,7 +527,7 @@ def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
     """
     Phase 9 Python rule-driven recommendation engine.
     Matches ingredients & SKINBEAUTY product catalogue items strictly from validated inputs
-    while serving structured AM/PM routines.
+    while serving structured Skin & Hair routines.
     """
     concerns_lower = " ".join(c.lower() for c in req.detected_concerns)
 

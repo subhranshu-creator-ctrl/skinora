@@ -148,7 +148,9 @@ function mapStoredAnalysisToItem(
   user: PublicUser
 ): DashboardAnalysisItem {
   const domain: "skin" | "hair" =
-    stored.focus === "hair-and-scalp" ? "hair" : "skin";
+    stored.analysisType === "hair" || stored.focus === "hair-and-scalp"
+      ? "hair"
+      : "skin";
   const { overallScore, confidencePct } = readNumericScore(
     stored.advancedReport ?? null,
     domain

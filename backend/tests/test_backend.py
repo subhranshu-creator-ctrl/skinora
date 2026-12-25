@@ -508,7 +508,7 @@ def test_9_founder_email_supabase_verification_and_credit_bypass(monkeypatch):
     assert n4_adv_blocked.json()["detail"]["code"] == "QUOTA_EXHAUSTED"
 
 
-def test_8b_supabase_jwt_authentication_and_rejection():
+def test_10_supabase_jwt_authentication_and_rejection():
     import jwt as pyjwt
     from cryptography.hazmat.primitives.asymmetric import rsa
 

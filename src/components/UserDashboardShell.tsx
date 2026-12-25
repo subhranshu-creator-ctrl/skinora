@@ -234,6 +234,7 @@ export function UserDashboardShell({
   const [historyFilter, setHistoryFilter] = useState<"all" | "skin" | "hair">(
     "all"
   );
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(10);
   const [selectedItem, setSelectedItem] = useState<DashboardAnalysisItem | null>(
     null
   );
@@ -389,7 +390,10 @@ export function UserDashboardShell({
   };
 
   const handleInspectItem = async (item: DashboardAnalysisItem) => {
-    if (item.recommendations.length > 0 || item.markers.length > 0 || item.source === "nextjs") {
+    if (
+      item.recommendations.length > 0 &&
+      (item.markers.length > 0 || item.source === "nextjs")
+    ) {
       setSelectedItem(item);
       return;
     }
@@ -402,7 +406,15 @@ export function UserDashboardShell({
         cache: "no-store",
       });
       if (!res.ok) {
-        setSelectedItem(item);
+        const errPayload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          detail?: string;
+        };
+        setGlobalError(
+          errPayload.error ||
+            errPayload.detail ||
+            "Unable to retrieve this saved analysis report right now."
+        );
         return;
       }
       const detail = (await res.json()) as {
@@ -429,7 +441,7 @@ export function UserDashboardShell({
         advancedReport: detail.result?.advancedReport ?? item.advancedReport,
       });
     } catch {
-      setSelectedItem(item);
+      setGlobalError("Network error while retrieving this saved report.");
     } finally {
       setDetailLoadingId(null);
     }
@@ -1081,7 +1093,10 @@ export function UserDashboardShell({
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => setHistoryFilter(tab.id)}
+                      onClick={() => {
+                        setHistoryFilter(tab.id);
+                        setHistoryVisibleCount(10);
+                      }}
                       className={`cursor-pointer rounded-full px-4 py-1.5 font-body text-[13px] transition-colors ${
                         historyFilter === tab.id
                           ? "bg-[#0F3D2E] text-[#FAF8F2]"
@@ -1120,18 +1135,24 @@ export function UserDashboardShell({
                   </div>
                 </div>
               ) : (
+                <div className="flex flex-col gap-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredHistory.map((item) => (
+                  {filteredHistory.slice(0, historyVisibleCount).map((item) => (
                     <article
                       key={item.id}
                       className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="flex flex-col gap-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
-                            {item.domain === "hair" ? "Hair AI" : "Skin AI"} ·{" "}
-                            {item.tier}
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                              {item.domain === "hair" ? "Hair AI" : "Skin AI"} ·{" "}
+                              {item.tier}
+                            </span>
+                            <span className="inline-flex items-center rounded-full bg-[#FAF8F2] border border-[#E4DFD4] px-2 py-0.5 font-label text-[10px] uppercase tracking-[0.08em] text-[#0F3D2E]">
+                              Completed
+                            </span>
+                          </div>
                           <span className="font-label text-[11px] text-[#6B655D]">
                             {formatDateTime(item.createdAt)}
                           </span>
@@ -1195,6 +1216,18 @@ export function UserDashboardShell({
                       </div>
                     </article>
                   ))}
+                </div>
+                {filteredHistory.length > historyVisibleCount && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryVisibleCount((c) => c + 10)}
+                      className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-5 py-2 font-body text-[13px] font-medium text-[#27211C] hover:border-[#0F3D2E]"
+                    >
+                      Load More ({filteredHistory.length - historyVisibleCount} remaining)
+                    </button>
+                  </div>
+                )}
                 </div>
               )}
             </div>
@@ -1881,6 +1914,19 @@ export function UserDashboardShell({
               {selectedItem.summary}
             </p>
 
+            {selectedItem.detectedConcerns.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {selectedItem.detectedConcerns.map((concern) => (
+                  <span
+                    key={concern}
+                    className="rounded-full border border-[#E4DFD4] bg-[#FFFFFF] px-3 py-1 font-body text-[12px] text-[#4D4840]"
+                  >
+                    {concern}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {selectedItem.markers.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {selectedItem.markers.map((m) => (
@@ -1914,6 +1960,28 @@ export function UserDashboardShell({
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {selectedItem.suggestedRoutine.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {selectedItem.suggestedRoutine.map((phase) => (
+                  <div
+                    key={phase.phase}
+                    className="rounded-xl border border-[#E4DFD4] bg-[#FFFFFF] p-4 flex flex-col gap-1.5"
+                  >
+                    <h4 className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                      {phase.phase}
+                    </h4>
+                    <ol className="flex flex-col gap-1 font-body text-[13px] text-[#4D4840]">
+                      {phase.steps.map((step, idx) => (
+                        <li key={`${phase.phase}-${idx}`}>
+                          {idx + 1}. {step}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </div>
             )}
 

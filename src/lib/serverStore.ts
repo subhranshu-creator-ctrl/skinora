@@ -7,6 +7,17 @@ import {
   isCeoEmail,
   isFounderEmail as isConfiguredFounderEmail,
 } from "@/lib/founder";
+import {
+  consumeSupabaseCreditAndRecordAnalysis,
+  deleteSupabaseAnalysisForUser,
+  ensureSupabaseProfileInDb,
+  findSupabaseAnalysisByIdAdmin,
+  findSupabaseAnalysisForUser,
+  findSupabaseIdempotentAnalysisForUser,
+  listSupabaseAnalysesForUser,
+  saveSupabaseUserConcerns,
+} from "@/lib/supabase/creditsStore";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export type SubscriptionPlanId =
   | "free"
@@ -63,6 +74,9 @@ export interface PublicUser {
 export interface StoredAnalysis {
   id: string;
   userId: string;
+  analysisType?: "skin" | "hair";
+  status?: "pending" | "completed" | "failed";
+  transactionId?: string | null;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
   categories?: string[];
@@ -77,16 +91,39 @@ export interface StoredAnalysis {
   imageMimeType?: string | null;
   imageRetained?: boolean;
   createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface StoredCreditTransaction {
+  id: string;
+  userId: string;
+  idempotencyKey: string;
+  analysisId: string;
+  tier: AnalysisTierId;
+  delta: number;
+  basicCreditsAfter: number;
+  advancedCreditsAfter: number;
+  isPrivileged: boolean;
+  createdAt: string;
 }
 
 interface StoreShape {
   users: StoredUser[];
   analyses: StoredAnalysis[];
+  transactions: StoredCreditTransaction[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const PRIVATE_IMAGE_DIR = path.join(DATA_DIR, "private_images");
-const STORE_PATH = path.join(DATA_DIR, "skinbeauty-store.json");
+function getDataDir(): string {
+  return path.join(process.cwd(), ".data");
+}
+
+function getPrivateImageDir(): string {
+  return path.join(getDataDir(), "private_images");
+}
+
+function getStorePath(): string {
+  return path.join(getDataDir(), "skinbeauty-store.json");
+}
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 
@@ -101,25 +138,28 @@ function withStoreLock<T>(operation: () => Promise<T>): Promise<T> {
 
 async function readStore(): Promise<StoreShape> {
   try {
-    const raw = await fs.readFile(STORE_PATH, "utf8");
+    const raw = await fs.readFile(getStorePath(), "utf8");
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
     return {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       analyses: Array.isArray(parsed.analyses) ? parsed.analyses : [],
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { users: [], analyses: [] };
+      return { users: [], analyses: [], transactions: [] };
     }
     throw error;
   }
 }
 
 async function writeStore(store: StoreShape): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
+  const dataDir = getDataDir();
+  const storePath = getStorePath();
+  await fs.mkdir(dataDir, { recursive: true });
+  const tempPath = `${storePath}.${crypto.randomUUID()}.tmp`;
   await fs.writeFile(tempPath, JSON.stringify(store, null, 2), "utf8");
-  await fs.rename(tempPath, STORE_PATH);
+  await fs.rename(tempPath, storePath);
 }
 
 export function isFounderEmail(
@@ -156,15 +196,22 @@ export function toPublicUser(user: StoredUser): PublicUser {
   };
 }
 
-function applyFreeAllowanceUpgrade(user: StoredUser): boolean {
-  if ((user.freeAllowanceVersion ?? 1) >= FREE_ALLOWANCE_VERSION) {
+function applyFreeAllowanceUpgrade(
+  user: StoredUser,
+  existingAnalysisCount = 0
+): boolean {
+  if ((user.freeAllowanceVersion ?? 0) >= FREE_ALLOWANCE_VERSION) {
     return false;
+  }
+
+  // Only upgrade explicit legacy v1 accounts with zero recorded v2 credits; never reset or top up active users.
+  if (user.freeAllowanceVersion !== 1 || existingAnalysisCount > 1) {
+    user.freeAllowanceVersion = FREE_ALLOWANCE_VERSION;
+    return true;
   }
 
   const isPrivileged = hasUnlimitedAccessEmail(user.email, Boolean(user.emailVerified));
   if (!isPrivileged && user.plan === "free") {
-    // Preserve prior usage history by adding +1 to each independent bucket (from 1->2 total),
-    // so a user who already consumed their previous 1 free credit receives 1 remaining (2 total allowance).
     user.basicCredits = Math.min(
       FREE_BASIC_ALLOWANCE,
       Math.max(0, user.basicCredits) + 1
@@ -206,6 +253,13 @@ export async function findUserById(id: string): Promise<StoredUser | null> {
 export async function listAnalysesForUser(
   userId: string
 ): Promise<StoredAnalysis[]> {
+  if (getSupabaseConfig().configured) {
+    const dbAnalyses = await listSupabaseAnalysesForUser(userId);
+    if (dbAnalyses !== null) {
+      return dbAnalyses;
+    }
+  }
+
   const store = await readStore();
   return store.analyses
     .filter((a) => a.userId === userId)
@@ -216,6 +270,13 @@ export async function findAnalysisForUser(
   userId: string,
   analysisId: string
 ): Promise<StoredAnalysis | null> {
+  if (getSupabaseConfig().configured) {
+    const dbAnalysis = await findSupabaseAnalysisForUser(userId, analysisId);
+    if (dbAnalysis !== undefined) {
+      return dbAnalysis;
+    }
+  }
+
   const store = await readStore();
   return (
     store.analyses.find((a) => a.userId === userId && a.id === analysisId) ??
@@ -223,26 +284,82 @@ export async function findAnalysisForUser(
   );
 }
 
+export async function findIdempotentAnalysisForUser(
+  userId: string,
+  idempotencyKey: string
+): Promise<StoredAnalysis | null> {
+  const normalizedKey = idempotencyKey.trim();
+  if (!normalizedKey) return null;
+
+  if (getSupabaseConfig().configured) {
+    const dbFound = await findSupabaseIdempotentAnalysisForUser(
+      userId,
+      normalizedKey
+    );
+    if (dbFound !== undefined) {
+      return dbFound;
+    }
+  }
+
+  const store = await readStore();
+  const tx = store.transactions.find(
+    (t) => t.userId === userId && t.idempotencyKey === normalizedKey
+  );
+  if (!tx) return null;
+  return (
+    store.analyses.find(
+      (a) => a.userId === userId && a.id === tx.analysisId
+    ) ?? null
+  );
+}
+
+export async function findAnalysisByIdForVerification(
+  analysisId: string
+): Promise<StoredAnalysis | null> {
+  if (getSupabaseConfig().configured) {
+    const adminFound = await findSupabaseAnalysisByIdAdmin(analysisId);
+    if (adminFound) {
+      return adminFound;
+    }
+  }
+
+  const store = await readStore();
+  return store.analyses.find((a) => a.id === analysisId) ?? null;
+}
+
 export async function deleteAnalysisForUser(
   userId: string,
   analysisId: string
 ): Promise<boolean> {
   let storageKeyToRemove: string | null = null;
-  const removed = await withStoreLock(async () => {
-    const store = await readStore();
-    const index = store.analyses.findIndex(
-      (a) => a.userId === userId && a.id === analysisId
-    );
-    if (index === -1) return false;
-    const [deleted] = store.analyses.splice(index, 1);
-    storageKeyToRemove = deleted?.imageStorageKey ?? null;
-    await writeStore(store);
-    return true;
-  });
+  let removed = false;
+
+  if (getSupabaseConfig().configured) {
+    const dbDeleted = await deleteSupabaseAnalysisForUser(userId, analysisId);
+    if (dbDeleted !== null) {
+      removed = dbDeleted.found;
+      storageKeyToRemove = dbDeleted.imageStorageKey;
+    }
+  }
+
+  if (!removed) {
+    removed = await withStoreLock(async () => {
+      const store = await readStore();
+      const index = store.analyses.findIndex(
+        (a) => a.userId === userId && a.id === analysisId
+      );
+      if (index === -1) return false;
+      const [deleted] = store.analyses.splice(index, 1);
+      storageKeyToRemove = deleted?.imageStorageKey ?? null;
+      await writeStore(store);
+      return true;
+    });
+  }
 
   if (removed && storageKeyToRemove) {
-    const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
-    const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, storageKeyToRemove);
+    const privateImageDir = getPrivateImageDir();
+    const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
+    const resolvedTarget = path.resolve(privateImageDir, storageKeyToRemove);
     if (resolvedTarget.startsWith(safeUserDir + path.sep)) {
       try {
         await fs.unlink(resolvedTarget);
@@ -295,6 +412,13 @@ export async function ensureSupabaseUserRecord(input: {
   name: string;
   emailVerified?: boolean;
 }): Promise<PublicUser> {
+  if (getSupabaseConfig().configured) {
+    const dbProfile = await ensureSupabaseProfileInDb(input);
+    if (dbProfile) {
+      return dbProfile;
+    }
+  }
+
   return withStoreLock(async () => {
     const store = await readStore();
     const normalizedEmail = input.email.trim().toLowerCase();
@@ -384,8 +508,20 @@ export async function ensureSupabaseUserRecord(input: {
 
 export async function saveUserConcerns(
   userId: string,
-  concerns: UserConcerns
+  concerns: UserConcerns,
+  emailVerified = false
 ): Promise<PublicUser | null> {
+  if (getSupabaseConfig().configured) {
+    const dbUpdated = await saveSupabaseUserConcerns(
+      userId,
+      concerns,
+      emailVerified
+    );
+    if (dbUpdated !== undefined) {
+      return dbUpdated;
+    }
+  }
+
   return withStoreLock(async () => {
     const store = await readStore();
     const user = store.users.find((u) => u.id === userId);
@@ -412,7 +548,7 @@ export async function storePrivateAnalysisImage(params: {
   const safeUserDir = path.basename(params.userId);
   const safeFile = `${path.basename(params.analysisId)}${ext}`;
   const storageKey = `${safeUserDir}/${safeFile}`;
-  const userDirPath = path.join(PRIVATE_IMAGE_DIR, safeUserDir);
+  const userDirPath = path.join(getPrivateImageDir(), safeUserDir);
   await fs.mkdir(userDirPath, { recursive: true });
   await fs.writeFile(path.join(userDirPath, safeFile), params.bytes);
   return { storageKey, mimeType: params.mimeType || "image/jpeg" };
@@ -425,8 +561,9 @@ export async function loadOwnedAnalysisImageBytes(
   if (analysis.userId !== userId || analysis.imageRetained === false || !analysis.imageStorageKey) {
     return null;
   }
-  const safeUserDir = path.resolve(PRIVATE_IMAGE_DIR, path.basename(userId));
-  const resolvedTarget = path.resolve(PRIVATE_IMAGE_DIR, analysis.imageStorageKey);
+  const privateImageDir = getPrivateImageDir();
+  const safeUserDir = path.resolve(privateImageDir, path.basename(userId));
+  const resolvedTarget = path.resolve(privateImageDir, analysis.imageStorageKey);
   if (!resolvedTarget.startsWith(safeUserDir + path.sep)) {
     return null;
   }
@@ -438,8 +575,11 @@ export async function loadOwnedAnalysisImageBytes(
 }
 
 export async function consumeCreditAndRecordAnalysis(input: {
+  idempotencyKey?: string;
   analysisId?: string;
   userId: string;
+  emailVerified?: boolean;
+  isPrivileged?: boolean;
   tier: AnalysisTierId;
   focus: AnalysisFocusId;
   categories?: string[];
@@ -454,9 +594,40 @@ export async function consumeCreditAndRecordAnalysis(input: {
   imageMimeType?: string | null;
   imageRetained?: boolean;
 }): Promise<
-  | { ok: true; user: PublicUser; analysis: StoredAnalysis }
+  | { ok: true; idempotentReplay?: boolean; user: PublicUser; analysis: StoredAnalysis }
   | { ok: false; code: "USER_NOT_FOUND" | "QUOTA_EXHAUSTED"; user: PublicUser | null }
 > {
+  const resolvedAnalysisId = input.analysisId || crypto.randomUUID();
+  const resolvedIdempotencyKey = (
+    input.idempotencyKey || resolvedAnalysisId
+  ).trim();
+
+  if (getSupabaseConfig().configured) {
+    const dbResult = await consumeSupabaseCreditAndRecordAnalysis({
+      idempotencyKey: resolvedIdempotencyKey,
+      analysisId: resolvedAnalysisId,
+      userId: input.userId,
+      emailVerified: Boolean(input.emailVerified),
+      isPrivileged: Boolean(input.isPrivileged),
+      tier: input.tier,
+      focus: input.focus,
+      categories: input.categories,
+      summary: input.summary,
+      detectedConcerns: input.detectedConcerns,
+      markers: input.markers,
+      recommendations: input.recommendations,
+      suggestedRoutine: input.suggestedRoutine,
+      recommendedProductsNote: input.recommendedProductsNote,
+      advancedReport: input.advancedReport,
+      imageStorageKey: input.imageStorageKey,
+      imageMimeType: input.imageMimeType,
+      imageRetained: input.imageRetained,
+    });
+    if (dbResult !== null) {
+      return dbResult;
+    }
+  }
+
   return withStoreLock(async () => {
     const store = await readStore();
     const user = store.users.find((u) => u.id === input.userId);
@@ -464,7 +635,28 @@ export async function consumeCreditAndRecordAnalysis(input: {
       return { ok: false, code: "USER_NOT_FOUND", user: null };
     }
 
-    const upgraded = applyFreeAllowanceUpgrade(user);
+    const existingTx = store.transactions.find(
+      (tx) =>
+        tx.userId === user.id && tx.idempotencyKey === resolvedIdempotencyKey
+    );
+    if (existingTx) {
+      const existingAnalysis = store.analyses.find(
+        (a) => a.id === existingTx.analysisId && a.userId === user.id
+      );
+      if (existingAnalysis) {
+        return {
+          ok: true,
+          idempotentReplay: true,
+          user: toPublicUser(user),
+          analysis: existingAnalysis,
+        };
+      }
+    }
+
+    const userAnalysisCount = store.analyses.filter(
+      (a) => a.userId === user.id
+    ).length;
+    const upgraded = applyFreeAllowanceUpgrade(user, userAnalysisCount);
     const unlimited = hasUnlimitedAccessEmail(user.email, Boolean(user.emailVerified));
     const remaining =
       input.tier === "advanced" ? user.advancedCredits : user.basicCredits;
@@ -481,15 +673,23 @@ export async function consumeCreditAndRecordAnalysis(input: {
 
     if (!unlimited) {
       if (input.tier === "advanced") {
-        user.advancedCredits -= 1;
+        user.advancedCredits = Math.max(0, user.advancedCredits - 1);
       } else {
-        user.basicCredits -= 1;
+        user.basicCredits = Math.max(0, user.basicCredits - 1);
       }
     }
 
+    const nowIso = new Date().toISOString();
+    const txId = crypto.randomUUID();
+    const analysisType: "skin" | "hair" =
+      input.focus === "hair-and-scalp" ? "hair" : "skin";
+
     const analysis: StoredAnalysis = {
-      id: input.analysisId || crypto.randomUUID(),
+      id: resolvedAnalysisId,
       userId: user.id,
+      analysisType,
+      status: "completed",
+      transactionId: txId,
       tier: input.tier,
       focus: input.focus,
       categories: input.categories,
@@ -503,14 +703,28 @@ export async function consumeCreditAndRecordAnalysis(input: {
       imageStorageKey: input.imageStorageKey ?? null,
       imageMimeType: input.imageMimeType ?? null,
       imageRetained: input.imageRetained ?? true,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      completedAt: nowIso,
     };
 
     store.analyses.push(analysis);
+    store.transactions.push({
+      id: txId,
+      userId: user.id,
+      idempotencyKey: resolvedIdempotencyKey,
+      analysisId: analysis.id,
+      tier: input.tier,
+      delta: unlimited ? 0 : -1,
+      basicCreditsAfter: unlimited ? 999999 : user.basicCredits,
+      advancedCreditsAfter: unlimited ? 999999 : user.advancedCredits,
+      isPrivileged: unlimited,
+      createdAt: nowIso,
+    });
     await writeStore(store);
 
     return {
       ok: true,
+      idempotentReplay: false,
       user: toPublicUser(user),
       analysis,
     };

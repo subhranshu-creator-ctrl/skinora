@@ -359,6 +359,44 @@ export function AiAnalysisDashboard({
     );
   });
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            authenticated?: boolean;
+            user?: PublicUser | null;
+            analyses?: StoredAnalysis[];
+          } | null
+        ) => {
+          if (!active || !data?.authenticated || !data.user) return;
+          setUser(data.user);
+          if (Array.isArray(data.analyses)) {
+            setAnalyses(data.analyses);
+            setActiveResult((prev) => {
+              if (prev) {
+                return data.analyses!.find((a) => a.id === prev.id) ?? prev;
+              }
+              const targetHair = initialFocus === "hair";
+              return (
+                data.analyses!.find((entry) =>
+                  targetHair
+                    ? entry.focus === "hair-and-scalp" || entry.focus === "skin-and-hair"
+                    : entry.focus !== "hair-and-scalp"
+                ) ?? null
+              );
+            });
+          }
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialFocus]);
+
   // Account profile / concerns drawer
   const [profileOpen, setProfileOpen] = useState(false);
   const [primaryGoal, setPrimaryGoal] = useState(
@@ -845,19 +883,46 @@ export function AiAnalysisDashboard({
     try {
       const res = await fetch(`/api/analysis/${encodeURIComponent(recordId)}`, {
         credentials: "same-origin",
+        cache: "no-store",
       });
-      if (!res.ok) return;
-      const detail = (await res.json()) as BackendDetailedReport & { id?: string };
-      setBackendReport({
-        ...detail,
-        analysis_id: detail.analysis_id || detail.id || recordId,
-      });
+      if (!res.ok) {
+        setAnalysisError("Unable to retrieve this saved analysis report right now. Please try again.");
+        return;
+      }
+      const detail = (await res.json()) as BackendDetailedReport & {
+        id?: string;
+        storedAnalysis?: StoredAnalysis;
+      };
+      if (detail.storedAnalysis) {
+        setActiveResult(detail.storedAnalysis);
+        setAnalyses((prev) =>
+          prev.some((a) => a.id === detail.storedAnalysis!.id)
+            ? prev
+            : [detail.storedAnalysis!, ...prev]
+        );
+      }
+      if (
+        (detail.domain === "skin" && detail.skin_index && Array.isArray(detail.module_outputs)) ||
+        (detail.domain === "hair" && Array.isArray(detail.hair_scores))
+      ) {
+        setBackendReport({
+          ...detail,
+          analysis_id: detail.analysis_id || detail.id || recordId,
+        });
+      } else {
+        setBackendReport(null);
+      }
+    } catch {
+      setAnalysisError("Network error while retrieving your saved analysis report.");
     } finally {
       setLoadingBackendDetail(false);
     }
   };
 
   const handleAnalyseSkin = async () => {
+    if (status === "scanning") {
+      return;
+    }
     setAnalysisError("");
     if (!selectedFile) {
       setAnalysisError("Please upload or take a photo before running analysis.");
@@ -899,6 +964,7 @@ export function AiAnalysisDashboard({
         ).map((c) => c.label);
 
     setStatus("scanning");
+    const submissionIdempotencyKey = crypto.randomUUID();
     try {
       // 1. Attempt FastAPI CV + Model Registry backend first
       const fastApiForm = new FormData();
@@ -942,7 +1008,7 @@ export function AiAnalysisDashboard({
         body: fastApiForm,
       });
 
-      if (cvRes.status === 422 || cvRes.status === 400 || cvRes.status === 403) {
+      if (cvRes.status === 422 || cvRes.status === 400) {
         const errBody = (await cvRes.json()) as {
           detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
         };
@@ -959,8 +1025,6 @@ export function AiAnalysisDashboard({
 
       if (cvRes.ok) {
         loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
-        setBackendReport(loadedCvReport);
-        void refreshBackendSkinHistory();
       } else {
         setBackendReport(null);
       }
@@ -971,6 +1035,7 @@ export function AiAnalysisDashboard({
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
       formData.append("retain_image", String(retainImage));
+      formData.append("idempotency_key", submissionIdempotencyKey);
       formData.append("categories", JSON.stringify(categoryLabels));
       if (browserQuality) {
         formData.append("quality_report_json", JSON.stringify(browserQuality));
@@ -992,6 +1057,9 @@ export function AiAnalysisDashboard({
       const res = await fetch("/api/analysis", {
         method: "POST",
         credentials: "same-origin",
+        headers: {
+          "Idempotency-Key": submissionIdempotencyKey,
+        },
         body: formData,
       });
 
@@ -1022,22 +1090,36 @@ export function AiAnalysisDashboard({
       }
 
       if (!res.ok || !data.analysis) {
-        if (!(loadedCvReport && (res.status === 503 || res.status >= 500))) {
-          setAnalysisError(
-            data.error ??
-              "The analysis service could not process your photo right now. No credit was used."
-          );
+        if (loadedCvReport?.analysis_id) {
+          void fetch(`/api/analysis/${encodeURIComponent(loadedCvReport.analysis_id)}`, {
+            method: "DELETE",
+            credentials: "same-origin",
+          }).catch(() => {});
         }
+        setBackendReport(null);
+        setAnalysisError(
+          data.error ??
+            "The analysis service could not process your photo right now. No credit was used."
+        );
         setStatus("ready");
         return;
       }
 
+      if (loadedCvReport) {
+        setBackendReport(loadedCvReport);
+      } else {
+        setBackendReport(null);
+      }
       if (data.user) {
         setUser(data.user);
       }
-      setAnalyses((prev) => [data.analysis!, ...prev]);
+      setAnalyses((prev) => [
+        data.analysis!,
+        ...prev.filter((item) => item.id !== data.analysis!.id),
+      ]);
       setActiveResult(data.analysis);
       setStatus("ready");
+      void refreshBackendSkinHistory();
       onAnalysisCompleted?.();
     } catch {
       setAnalysisError(
@@ -2191,7 +2273,10 @@ export function AiAnalysisDashboard({
                   <HairIntelligenceReport
                     report={backendReport as unknown as HairIntelligenceReportPayload}
                   />
-                ) : activeResult?.advancedReport ? (
+                ) : !isHairMode &&
+                  activeResult?.focus !== "hair-and-scalp" &&
+                  activeResult?.advancedReport &&
+                  "skin_index" in activeResult.advancedReport ? (
                   <SkinIntelligenceReport
                     report={{
                       ...(activeResult.advancedReport as unknown as Phase1SkinReportPayload),
@@ -2486,9 +2571,15 @@ export function AiAnalysisDashboard({
             )}
 
             {/* 6. Previous Analysis / History */}
-            {((!isHairMode && backendSkinHistory.length > 0) ||
-              (isHairMode && backendHairHistory.length > 0) ||
-              visibleHistory.length > 0) && (
+            {(() => {
+              const rawBackendRows = isHairMode ? backendHairHistory : backendSkinHistory;
+              const extraBackendRows = rawBackendRows.filter(
+                (row) => !visibleHistory.some((entry) => entry.id === row.analysis_record_id)
+              );
+              if (extraBackendRows.length === 0 && visibleHistory.length === 0) {
+                return null;
+              }
+              return (
               <div className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/55 p-6 sm:p-8 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
@@ -2503,10 +2594,9 @@ export function AiAnalysisDashboard({
                   )}
                 </div>
 
-                {((!isHairMode && backendSkinHistory.length > 0) ||
-                  (isHairMode && backendHairHistory.length > 0)) && (
+                {extraBackendRows.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {(isHairMode ? backendHairHistory : backendSkinHistory).map((row) => {
+                    {extraBackendRows.map((row) => {
                       const isCurrent = backendReport?.analysis_id === row.analysis_record_id;
                       return (
                         <button
@@ -2577,7 +2667,8 @@ export function AiAnalysisDashboard({
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
           </div>
         </section>
   );

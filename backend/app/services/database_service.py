@@ -107,8 +107,8 @@ def migrate_free_plan_credits(db: Session) -> int:
 def sync_user_from_nextjs_store(
     db: Session,
     external_user_id: str,
-    claims: dict[str, Any] | None = None,
     *,
+    claims: dict[str, Any] | None = None,
     email_override: str | None = None,
     email_verified: bool = False,
 ) -> UserRecord:
@@ -129,18 +129,26 @@ def sync_user_from_nextjs_store(
             raw_name = meta.get("full_name") or meta.get("name")
             if isinstance(raw_name, str):
                 claim_name = raw_name.strip()
+        if not email_verified:
+            email_verified = bool(
+                claims.get("email_confirmed_at")
+                or claims.get("confirmed_at")
+                or claims.get("email_verified") is True
+                or (isinstance(meta, dict) and meta.get("email_verified") is True)
+            )
 
     user = db.scalar(
         select(UserRecord).where(UserRecord.external_user_id == external_user_id)
     )
     store_data: dict[str, Any] = {}
     store_path = Path(settings.next_store_file)
+    lookup_email = (email_override or claim_email or "").strip().lower()
     if store_path.exists():
         try:
             raw = json.loads(store_path.read_text(encoding="utf-8"))
             for item in raw.get("users", []):
                 if item.get("id") == external_user_id or (
-                    claim_email and str(item.get("email", "")).strip().lower() == claim_email
+                    lookup_email and str(item.get("email", "")).strip().lower() == lookup_email
                 ):
                     store_data = item
                     break
@@ -155,8 +163,24 @@ def sync_user_from_nextjs_store(
     )
     full_name = claim_name or store_data.get("name") or "SKINBEAUTY Member"
     concerns = store_data.get("concerns") or {}
-    verified_identity = bool(email_verified or (isinstance(claims, dict) and claims.get("email_verified") is not False and claims.get("email_confirmed_at") is not False))
-    founder = verified_identity and is_founder_email(email)
+    user_meta = (
+        claims.get("user_metadata")
+        if isinstance(claims, dict) and isinstance(claims.get("user_metadata"), dict)
+        else {}
+    )
+    verified_identity = bool(
+        email_verified
+        or (
+            isinstance(claims, dict)
+            and bool(claim_email)
+            and claims.get("email_verified") is not False
+            and not ("email_confirmed_at" in claims and not claims.get("email_confirmed_at"))
+            and user_meta.get("email_verified") is not False
+        )
+    )
+    founder = settings.is_founder_email(email, email_verified=verified_identity) or (
+        verified_identity and is_founder_email(email)
+    )
     ceo = verified_identity and is_ceo_email(email)
     unlimited = founder or ceo
 
@@ -191,6 +215,8 @@ def sync_user_from_nextjs_store(
             if founder
             else ("premium" if ceo else (store_data.get("plan") or "free"))
         )
+        if resolved_plan == "founder" and not founder:
+            resolved_plan = "free"
         store_version = int(store_data.get("freeAllowanceVersion", 1))
         if unlimited:
             default_basic = 999999
@@ -225,7 +251,7 @@ def sync_user_from_nextjs_store(
         db.refresh(user)
     else:
         dirty = apply_free_allowance_upgrade(user)
-        if email and user.email != email:
+        if email and (store_data or email_override or claim_email) and email != user.email:
             conflict = db.scalar(
                 select(UserRecord).where(
                     UserRecord.email == email,
@@ -235,7 +261,7 @@ def sync_user_from_nextjs_store(
             if conflict is None:
                 user.email = email
                 dirty = True
-        if full_name and user.full_name != full_name:
+        if full_name and (store_data or claim_name) and user.full_name != full_name:
             user.full_name = full_name
             dirty = True
         if founder and (
@@ -258,8 +284,9 @@ def sync_user_from_nextjs_store(
             dirty = True
         elif store_data:
             store_version = int(store_data.get("freeAllowanceVersion", 1))
-            if store_data.get("plan") and store_data.get("plan") != "free":
-                user.plan = store_data["plan"]
+            store_plan = store_data.get("plan")
+            if store_plan and store_plan != "free" and (store_plan != "founder" or founder):
+                user.plan = store_plan
                 dirty = True
             if store_version >= FREE_ALLOWANCE_VERSION or user.plan != "free":
                 if "basicCredits" in store_data:
@@ -338,10 +365,10 @@ def deduct_user_credit_if_needed(
 
 
 def ensure_and_consume_credit(
-    db: Session, *, user: UserRecord, tier: str, deduct: bool = False
+    db: Session, *, user: UserRecord, tier: str, deduct: bool = False, is_founder: bool = False
 ) -> tuple[bool, int]:
     """Checks credit eligibility; Founder and CEO accounts bypass limits and deductions."""
-    if has_unlimited_access_email(user.email):
+    if is_founder or has_unlimited_access_email(user.email):
         return True, 999999
     current = user.advanced_credits if tier == "advanced" else user.basic_credits
     if current <= 0:
@@ -826,9 +853,19 @@ def list_user_history(db: Session, user_id: str) -> list[AnalysisHistoryRecord]:
 def get_owned_analysis_detail(
     db: Session, *, user_id: str, analysis_id: str
 ) -> dict[str, Any] | None:
+    resolved_id = analysis_id
+    hist_lookup = db.scalar(
+        select(AnalysisHistoryRecord).where(
+            AnalysisHistoryRecord.id == analysis_id,
+            AnalysisHistoryRecord.user_id == user_id,
+        )
+    )
+    if hist_lookup is not None and hist_lookup.analysis_record_id:
+        resolved_id = hist_lookup.analysis_record_id
+
     skin = db.scalar(
         select(SkinAnalysisRecord).where(
-            SkinAnalysisRecord.id == analysis_id,
+            SkinAnalysisRecord.id == resolved_id,
             SkinAnalysisRecord.user_id == user_id,
         )
     )

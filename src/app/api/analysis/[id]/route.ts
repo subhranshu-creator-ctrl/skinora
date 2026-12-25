@@ -40,17 +40,28 @@ export async function GET(
   if (!stored) {
     return NextResponse.json(
       { error: "Analysis record not found or access denied." },
-      { status: 404 }
+      { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
 
+  const domain =
+    stored.analysisType === "hair" || stored.focus === "hair-and-scalp"
+      ? "hair"
+      : "skin";
+
   return NextResponse.json(
     {
+      ...(stored.advancedReport ?? {}),
       id: stored.id,
-      domain: stored.focus === "hair-and-scalp" ? "hair" : "skin",
+      analysis_id: stored.id,
+      domain,
       tier: stored.tier,
+      status: stored.status ?? "completed",
+      transaction_id: stored.transactionId ?? null,
       created_at: stored.createdAt,
+      completed_at: stored.completedAt ?? stored.createdAt,
       summary: stored.summary,
+      detected_concerns: stored.detectedConcerns ?? [],
       result: {
         summary: stored.summary,
         detected_concerns: stored.detectedConcerns ?? [],
@@ -61,7 +72,7 @@ export async function GET(
       },
       storedAnalysis: stored,
     },
-    { status: 200 }
+    { status: 200, headers: { "Cache-Control": "no-store" } }
   );
 }
 

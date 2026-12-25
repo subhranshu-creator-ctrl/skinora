@@ -20,26 +20,13 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view own profile" ON public.user_profiles;
+DROP POLICY IF EXISTS "Users can insert own profile" ON public.user_profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON public.user_profiles;
 CREATE POLICY "Users can view own profile"
   ON public.user_profiles
   FOR SELECT
   TO authenticated
   USING (auth.uid() = id);
-
-DROP POLICY IF EXISTS "Users can insert own profile" ON public.user_profiles;
-CREATE POLICY "Users can insert own profile"
-  ON public.user_profiles
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (auth.uid() = id);
-
-DROP POLICY IF EXISTS "Users can update own profile" ON public.user_profiles;
-CREATE POLICY "Users can update own profile"
-  ON public.user_profiles
-  FOR UPDATE
-  TO authenticated
-  USING (auth.uid() = id)
-  WITH CHECK (auth.uid() = id);
 
 -- Automatically provision profile row when a new Supabase auth.users record is created
 -- Normal users receive exact free credits (2 Basic + 2 Advanced); Founder and CEO accounts receive unlimited access.
@@ -91,7 +78,8 @@ END;
 $$;
 
 -- Prevent clients from tampering with subscription plans or credit balances directly via Supabase REST
-REVOKE UPDATE (plan, basic_credits, advanced_credits, free_allowance_version) ON public.user_profiles FROM authenticated, anon;
+REVOKE ALL ON public.user_profiles FROM authenticated, anon;
+GRANT SELECT ON public.user_profiles TO authenticated;
 
 -- Idempotent one-time migration for existing Supabase Free Plan user_profiles (preserves used credits & paid plans)
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS free_allowance_version INTEGER NOT NULL DEFAULT 1;

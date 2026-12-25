@@ -20,7 +20,10 @@ from app.services.image_processing import PreprocessedImage
 from app.services.inference_service import inference_service
 from app.services.ingredient_service import build_ingredient_intelligence
 from app.services.postprocessing_service import summarize_module_postprocessing
-from app.services.recommendation_service import build_skin_routines_and_30_day_plan
+from app.services.recommendation_service import (
+    _match_ingredients_and_products,
+    build_skin_routines_and_30_day_plan,
+)
 from app.services.skin_scoring_service import compute_skin_index_and_assessment
 
 
@@ -385,7 +388,6 @@ def run_skin_analysis_pipeline(
         concerns=visible_concerns,
         profile=profile,
     )
-    from app.services.recommendation_service import _match_ingredients_and_products
 
     concerns_text = " ".join(
         [c.concern_name.lower() for c in visible_concerns]
@@ -720,6 +722,7 @@ def run_skin_analysis_pipeline(
             "Basic Ingredient Guidance",
         ]
 
+    mean_de00 = float(pre.cielab_metrics.get("mean_inter_zone_delta_e_00", 0.0))
     detected_concerns: list[str] = [c.concern_name for c in visible_concerns]
     if (
         mean_de00 >= 6.5
@@ -729,6 +732,15 @@ def run_skin_analysis_pipeline(
         detected_concerns.append("Visible inter-zone tone variation (CIELAB Delta-E telemetry)")
     if not detected_concerns and pre.quality.lighting_status == "uneven":
         detected_concerns.append("Uneven capture lighting noted (affects tone consistency)")
+
+    skin_profile_text = (user_skin_type or (profile.skin_type if profile else None) or "Balanced").lower()
+    matched_ingredients, matched_products = _match_ingredients_and_products(
+        domain="skin",
+        profile_text=skin_profile_text,
+        concerns_lower=" ".join(c.lower() for c in detected_concerns),
+    )
+    routine.matched_ingredients = matched_ingredients
+    routine.matched_products = matched_products
 
     ready_count = post["trained_neural_modules_executed"]
     cv_count = post["cv_telemetry_modules_executed"]

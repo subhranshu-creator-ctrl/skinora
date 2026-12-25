@@ -36,8 +36,9 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     rate_limit_requests_per_minute: int = 30
 
-    # Founder privilege & Supabase JWT verification (server-side only; read from env)
+    # Founder & CEO privilege & Supabase JWT verification (server-side only; read from env)
     founder_email: str = ""
+    ceo_email: str = ""
     supabase_url: str = ""
     supabase_anon_key: str = ""
 
@@ -45,11 +46,21 @@ class Settings(BaseSettings):
         raw = (self.founder_email or os.environ.get("FOUNDER_EMAIL") or "").strip().lower()
         return raw if raw else None
 
+    def resolved_ceo_email(self) -> str | None:
+        raw = (self.ceo_email or os.environ.get("CEO_EMAIL") or "").strip().lower()
+        return raw if raw else None
+
     def is_founder_email(self, email: str | None, *, email_verified: bool = False) -> bool:
         founder = self.resolved_founder_email() or "jenakanhucharan20@gmail.com"
         if not email_verified or not email:
             return False
         return email.strip().lower() == founder
+
+    def is_ceo_email(self, email: str | None, *, email_verified: bool = False) -> bool:
+        ceo = self.resolved_ceo_email() or "skinbeauty.support@gmail.com"
+        if not email_verified or not email:
+            return False
+        return email.strip().lower() == ceo
 
     def resolved_supabase_url(self) -> str:
         raw = (

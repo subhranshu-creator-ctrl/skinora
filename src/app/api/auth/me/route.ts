@@ -7,13 +7,13 @@ export async function GET() {
   if (!user) {
     return NextResponse.json(
       { authenticated: false, user: null, analyses: [] },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   }
 
   const analyses = await listAnalysesForUser(user.id);
   return NextResponse.json(
     { authenticated: true, user, analyses },
-    { status: 200 }
+    { status: 200, headers: { "Cache-Control": "no-store" } }
   );
 }

@@ -24,13 +24,15 @@ CEO_EMAIL = "skinbeauty.support@gmail.com"
 def is_founder_email(email: str | None) -> bool:
     if not isinstance(email, str):
         return False
-    return email.strip().lower() == FOUNDER_EMAIL
+    expected = settings.resolved_founder_email() or FOUNDER_EMAIL
+    return email.strip().lower() == expected
 
 
 def is_ceo_email(email: str | None) -> bool:
     if not isinstance(email, str):
         return False
-    return email.strip().lower() == CEO_EMAIL
+    expected = settings.resolved_ceo_email() or CEO_EMAIL
+    return email.strip().lower() == expected
 
 
 def has_unlimited_access_email(email: str | None) -> bool:
@@ -278,25 +280,26 @@ def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
     if jwt_candidate:
         if jwt_candidate.count(".") == 2:
             claims = verify_supabase_jwt(jwt_candidate)
-            if claims is not None:
+            if claims:
                 request.state.auth_claims = claims
                 raw_email = claims.get("email")
-                email_str = raw_email.strip().lower() if isinstance(raw_email, str) and raw_email.strip() else None
-                email_verified = bool(
-                    claims.get("email_verified") is not False
-                    and claims.get("email_confirmed_at") is not False
+                email = raw_email.strip().lower() if isinstance(raw_email, str) and raw_email.strip() else None
+                user_meta = claims.get("user_metadata") if isinstance(claims.get("user_metadata"), dict) else {}
+                explicitly_unverified = (
+                    claims.get("email_verified") is False
+                    or ("email_confirmed_at" in claims and not claims.get("email_confirmed_at"))
+                    or user_meta.get("email_verified") is False
                 )
+                email_verified = bool(email and not explicitly_unverified)
                 return AuthenticatedIdentity(
                     external_user_id=str(claims["sub"]),
-                    email=email_str,
+                    email=email,
                     email_verified=email_verified,
                     auth_provider="supabase",
                 )
-
             supa_identity = verify_supabase_access_token(jwt_candidate)
             if supa_identity is not None:
                 return supa_identity
-
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired Supabase authentication token.",
@@ -305,6 +308,10 @@ def extract_authenticated_identity(request: Request) -> AuthenticatedIdentity:
         uid = verify_session_token(jwt_candidate)
         if uid:
             return AuthenticatedIdentity(external_user_id=uid, auth_provider="session_cookie")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session token.",
+        )
 
     legacy_token = request.headers.get("x-skinbeauty-session") or request.cookies.get(
         SESSION_COOKIE_NAME
