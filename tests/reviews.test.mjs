@@ -329,6 +329,7 @@ const { sanitizeNextPath, buildSignInRedirectHref } = await import(
 );
 
 const reviewsApiRoute = await import("../src/app/api/reviews/route.ts");
+const reviewByIdApiRoute = await import("../src/app/api/reviews/[id]/route.ts");
 const ceoReviewsApiRoute = await import("../src/app/api/ceo/reviews/route.ts");
 
 test("Review validation enforces 1-5 integer stars, allows optional written feedback, and rejects excessively long or invalid input", () => {
@@ -515,20 +516,69 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
     globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
       authMod.createSessionToken(cust.id);
 
-    // Must reject review submission before completing a skin analysis
-    const noAnalysisRes = await reviewsApiRoute.POST(
+    // 1. Registered user WITHOUT completed skin analysis CAN submit one account review,
+    //    cannot submit a duplicate general review, CAN edit their own review, and CANNOT delete reviews
+    const generalPostRes = await reviewsApiRoute.POST(
       new Request("http://localhost/api/reviews", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           rating: 5,
-          reviewText: "Trying to review before any analysis.",
+          reviewText: "Smooth experience even before scanning!",
         }),
       })
     );
-    assert.equal(noAnalysisRes.status, 403);
-    const noAnalysisBody = await noAnalysisRes.json();
-    assert.equal(noAnalysisBody.code, "ANALYSIS_NOT_ELIGIBLE");
+    assert.equal(generalPostRes.status, 201);
+    const generalPostBody = await generalPostRes.json();
+    assert.equal(generalPostBody.review.status, "published");
+    assert.equal(generalPostBody.review.authorName, "Priya Sharma");
+
+    // Duplicate account review without analysisId must be blocked (409)
+    const generalDupRes = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rating: 4,
+          reviewText: "Trying to post a second general account review.",
+        }),
+      })
+    );
+    assert.equal(generalDupRes.status, 409);
+    const generalDupBody = await generalDupRes.json();
+    assert.equal(generalDupBody.code, "DUPLICATE_ACCOUNT_REVIEW");
+
+    // Author can edit their own review
+    const editRes = await reviewByIdApiRoute.PATCH(
+      new Request(`http://localhost/api/reviews/${generalPostBody.review.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rating: 4,
+          reviewText: "Updated review text after using my routine!",
+        }),
+      }),
+      { params: Promise.resolve({ id: generalPostBody.review.id }) }
+    );
+    assert.equal(editRes.status, 200);
+    const editBody = await editRes.json();
+    assert.equal(editBody.review.rating, 4);
+    assert.equal(
+      editBody.review.reviewText,
+      "Updated review text after using my routine!"
+    );
+
+    // Ordinary user CANNOT delete even their own review (403)
+    const ordSelfDeleteRes = await reviewByIdApiRoute.DELETE(
+      new Request(`http://localhost/api/reviews/${generalPostBody.review.id}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: generalPostBody.review.id }) }
+    );
+    assert.equal(ordSelfDeleteRes.status, 403);
+
+    // Remove the general review from mock store cleanly via CEO for per-analysis assertions below
+    globalThis.__sb4uRevDb.userReviews = [];
 
     // 2. Complete first skin analysis & submit 5-star review
     const analysis1Id = "11111111-1111-4111-8111-111111111111";
@@ -677,8 +727,25 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
     // Verify deleted review is gone publicly while second review stays published
     const publicRes2 = await reviewsApiRoute.GET();
     const publicData2 = await publicRes2.json();
+    assert.equal(publicRes2.status ?? 200, 200);
     assert.equal(publicData2.reviews.length, 1);
     assert.equal(publicData2.reviews[0].rating, 4);
+
+    // Complete user_reviews migration verification
+    const completeSql = fs.readFileSync(
+      path.join(projectRoot, "supabase/migrations/20261226_user_reviews_complete.sql"),
+      "utf8"
+    );
+    for (const token of [
+      "CREATE TABLE IF NOT EXISTS public.user_reviews",
+      "uq_user_reviews_user_general_active",
+      "uq_user_reviews_user_analysis_active",
+      "CREATE POLICY \"CEO deletes reviews\"",
+      "public.is_skinbeauty_ceo()",
+      "ceo_delete_review(",
+    ]) {
+      assert.equal(completeSql.includes(token), true, `Missing complete migration token: ${token}`);
+    }
   } finally {
     globalThis.__sb4uRevDb.enabled = false;
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;

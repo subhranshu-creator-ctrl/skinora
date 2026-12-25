@@ -98,7 +98,6 @@ export function ReviewsPageClient({
   const [ratingInput, setRatingInput] = useState<number>(5);
   const [reviewTextInput, setReviewTextInput] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
 
@@ -211,40 +210,6 @@ export function ReviewsPageClient({
       setFormError("Network error while saving your review. Please try again.");
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleDeleteOwnReview = async (id: string) => {
-    setFormError("");
-    setFormSuccess("");
-    setDeletingId(id);
-    try {
-      const res = await fetch(`/api/reviews/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-        credentials: "same-origin",
-      });
-      if (res.status === 401) {
-        router.push(buildSignInRedirectHref("/reviews"));
-        return;
-      }
-      const data = (await res.json()) as { error?: string; message?: string };
-      if (!res.ok) {
-        setFormError(data.error || "Unable to remove your review right now.");
-        return;
-      }
-      if (editingId === id) {
-        setEditingId(null);
-        setComposerOpen(false);
-      }
-      setFormSuccess(data.message || "Your review was removed.");
-      await refreshReviews();
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
-      }
-    } catch {
-      setFormError("Network error while removing your review.");
-    } finally {
-      setDeletingId(null);
     }
   };
 
@@ -479,24 +444,30 @@ export function ReviewsPageClient({
                       <StarRow rating={item.rating} />
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] ${
-                          item.status === "approved"
+                          item.status === "published" || item.status === "approved"
                             ? "bg-[#EAF2EE] text-[#0F3D2E] border border-[#B8D0C3]"
                             : item.status === "rejected"
                               ? "bg-[#FDF3F2] text-[#8E2A2A] border border-[#E5B8B5]"
                               : "bg-[#FBF6EA] text-[#7A6448] border border-[#D8C2A0]"
                         }`}
                       >
-                        {item.status === "approved"
-                          ? "Approved & Public"
+                        {item.status === "published" || item.status === "approved"
+                          ? "Published & Public"
                           : item.status === "rejected"
                             ? "Not Approved"
-                            : "Pending Approval"}
+                            : "Pending"}
                       </span>
                     </div>
 
-                    <p className="font-body text-[14.5px] text-[#3A332C] leading-relaxed">
-                      {item.reviewText}
-                    </p>
+                    {item.reviewText ? (
+                      <p className="font-body text-[14.5px] text-[#3A332C] leading-relaxed">
+                        {item.reviewText}
+                      </p>
+                    ) : (
+                      <p className="font-body text-[13px] italic text-[#7A6448]">
+                        Star rating submitted without additional written comment.
+                      </p>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFECE4] text-[12px]">
                       <span className="font-body text-[#6B655D]">
@@ -508,15 +479,7 @@ export function ReviewsPageClient({
                           onClick={() => handleStartEdit(item)}
                           className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FAF8F2] px-3 py-1 font-body text-[12px] text-[#27211C] hover:border-[#8D6E42]"
                         >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === item.id}
-                          onClick={() => void handleDeleteOwnReview(item.id)}
-                          className="cursor-pointer rounded-full border border-[#D8C5B8] bg-[#FDF3F2] px-3 py-1 font-body text-[12px] text-[#8E2A2A] hover:bg-[#F9E3E1] disabled:opacity-60"
-                        >
-                          {deletingId === item.id ? "Deleting..." : "Delete"}
+                          Edit Review
                         </button>
                       </div>
                     </div>

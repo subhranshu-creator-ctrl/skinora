@@ -232,10 +232,14 @@ function mapSupabaseError(
     );
   }
   if (error.code === "23505") {
+    const isAccountDup =
+      (error.message || "").toLowerCase().includes("uq_user_reviews_user_general_active");
     return new ReviewServiceError(
-      "You have already submitted a review for this skin analysis.",
+      isAccountDup
+        ? "You have already submitted a review for your account. You can edit your existing review anytime."
+        : "You have already submitted a review for this skin analysis.",
       409,
-      "DUPLICATE_ANALYSIS_REVIEW"
+      isAccountDup ? "DUPLICATE_ACCOUNT_REVIEW" : "DUPLICATE_ANALYSIS_REVIEW"
     );
   }
   if (error.code === "42501") {
@@ -346,51 +350,15 @@ async function resolveAuthorDisplayName(
   return fallbackName;
 }
 
-async function resolveEligibleAnalysisForReview(params: {
+async function resolveReviewTargetAnalysis(params: {
   client: SupabaseClient;
   authUserId: string;
   requestedAnalysisId?: string | null;
-}): Promise<string> {
+}): Promise<string | null> {
   const requestedId =
     typeof params.requestedAnalysisId === "string"
       ? params.requestedAnalysisId.trim()
       : "";
-
-  const { data: skinRecords, error: analysisErr } = await params.client
-    .from("analysis_records")
-    .select("id, focus, created_at")
-    .eq("user_id", params.authUserId)
-    .neq("focus", "hair-and-scalp")
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  if (analysisErr) {
-    throw mapSupabaseError(
-      analysisErr,
-      "Unable to verify your skin analysis eligibility right now."
-    );
-  }
-
-  const eligibleRecords = (skinRecords ?? []) as { id: string; focus: string }[];
-  if (eligibleRecords.length === 0) {
-    throw new ReviewServiceError(
-      "Complete an AI skin analysis first before submitting a review.",
-      403,
-      "ANALYSIS_NOT_ELIGIBLE"
-    );
-  }
-
-  let targetAnalysisId = requestedId;
-  if (requestedId) {
-    const ownsTarget = eligibleRecords.some((rec) => rec.id === requestedId);
-    if (!ownsTarget) {
-      throw new ReviewServiceError(
-        "The selected skin analysis is not eligible or does not belong to your account.",
-        403,
-        "ANALYSIS_NOT_ELIGIBLE"
-      );
-    }
-  }
 
   const { data: existingReviews, error: existingErr } = await params.client
     .from("user_reviews")
@@ -406,32 +374,52 @@ async function resolveEligibleAnalysisForReview(params: {
         deleted_at?: string | null;
       }[]).filter((r) => !r.deleted_at && r.status !== "deleted");
 
-  if (targetAnalysisId) {
-    if (activeReviews.some((r) => r.analysis_id === targetAnalysisId)) {
+  // Case 1: Specific skin analysis review requested
+  if (requestedId) {
+    const { data: skinRecord, error: analysisErr } = await params.client
+      .from("analysis_records")
+      .select("id, focus")
+      .eq("id", requestedId)
+      .eq("user_id", params.authUserId)
+      .neq("focus", "hair-and-scalp")
+      .maybeSingle();
+
+    if (analysisErr && !isMissingTableError(analysisErr)) {
+      throw mapSupabaseError(
+        analysisErr,
+        "Unable to verify your skin analysis eligibility right now."
+      );
+    }
+
+    if (!skinRecord) {
+      throw new ReviewServiceError(
+        "The selected skin analysis was not found under your account.",
+        403,
+        "ANALYSIS_NOT_ELIGIBLE"
+      );
+    }
+
+    if (activeReviews.some((r) => r.analysis_id === requestedId)) {
       throw new ReviewServiceError(
         "You have already submitted a review for this skin analysis.",
         409,
         "DUPLICATE_ANALYSIS_REVIEW"
       );
     }
-    return targetAnalysisId;
+    return requestedId;
   }
 
-  const reviewedIds = new Set(
-    activeReviews
-      .map((r) => r.analysis_id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0)
-  );
-  const nextUnreviewed = eligibleRecords.find((rec) => !reviewedIds.has(rec.id));
-  if (!nextUnreviewed) {
+  // Case 2: Account-level review submitted without requiring AI skin analysis (1 general review per user)
+  const hasGeneralAccountReview = activeReviews.some((r) => !r.analysis_id);
+  if (hasGeneralAccountReview) {
     throw new ReviewServiceError(
-      "You have already reviewed all completed skin analyses.",
+      "You have already submitted a review for your account. You can edit your existing review anytime.",
       409,
-      "DUPLICATE_ANALYSIS_REVIEW"
+      "DUPLICATE_ACCOUNT_REVIEW"
     );
   }
-  targetAnalysisId = nextUnreviewed.id;
-  return targetAnalysisId;
+
+  return null;
 }
 
 export async function fetchPublicReviewsPayload(
@@ -465,7 +453,7 @@ export async function fetchPublicReviewsPayload(
     const legacyQuery = await anonClient
       .from("user_reviews")
       .select(SELECT_LEGACY_COLS)
-      .eq("status", "approved")
+      .in("status", ["published", "approved"])
       .order("created_at", { ascending: false })
       .limit(100);
     approvedData = legacyQuery.data as unknown[] | null;
@@ -551,7 +539,7 @@ export async function createPublishedReviewForUser(input: {
     authUserId,
     fallbackName
   );
-  const verifiedAnalysisId = await resolveEligibleAnalysisForReview({
+  const targetAnalysisId = await resolveReviewTargetAnalysis({
     client,
     authUserId,
     requestedAnalysisId:
@@ -562,7 +550,7 @@ export async function createPublishedReviewForUser(input: {
     .from("user_reviews")
     .insert({
       user_id: authUserId,
-      analysis_id: verifiedAnalysisId,
+      ...(targetAnalysisId ? { analysis_id: targetAnalysisId } : {}),
       author_name: authorName,
       is_verified_user: emailVerified,
       rating: validated.rating,

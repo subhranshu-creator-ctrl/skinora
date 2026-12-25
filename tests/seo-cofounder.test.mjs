@@ -160,4 +160,19 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
       `${rel} must use Co-Founder & CEO designation`
     );
   }
+
+  const rootLayoutSrc = fs.readFileSync(
+    path.join(projectRoot, "src/app/layout.tsx"),
+    "utf8"
+  );
+  assert.equal(
+    rootLayoutSrc.includes("VHluGc1_1FTiOJ56N2KGQSREH5o_GIPq36DwyrMAVLk"),
+    true,
+    "Existing Google Search Console verification tag must be preserved"
+  );
+  assert.equal(
+    rootLayoutSrc.includes("GIbKoYzItquwORol0vh2AWWBPMpr46gV7YLsdz6Dbxg"),
+    true,
+    "Second Google Search Console verification tag must be present in root layout"
+  );
 });

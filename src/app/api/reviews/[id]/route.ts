@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { MAX_TEXT_JSON_BYTES, readJsonBodyWithLimit } from "@/lib/ai/security";
 import { getSessionUser } from "@/lib/auth";
+import { requireCeoSession } from "@/lib/ceo/service";
 import {
-  deleteOwnReviewForUser,
+  deleteReviewAsAdmin,
   ReviewServiceError,
   updateOwnReviewForUser,
 } from "@/lib/reviews/service";
@@ -57,23 +58,32 @@ export async function PATCH(
   }
 }
 
+/**
+ * Deletion is restricted strictly to authorized CEO accounts.
+ */
 export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const sessionUser = await getSessionUser();
-  if (!sessionUser) {
+  const guard = await requireCeoSession();
+  if (!guard.ok) {
     return NextResponse.json(
-      { error: "Please sign in to delete your review.", code: "UNAUTHORIZED" },
-      { status: 401 }
+      {
+        error:
+          guard.status === 401
+            ? "Authentication required."
+            : "Only authorized CEO accounts can delete reviews.",
+        code: guard.code,
+      },
+      { status: guard.status }
     );
   }
 
   const { id } = await context.params;
   try {
-    await deleteOwnReviewForUser(id);
+    await deleteReviewAsAdmin(id, "Deleted by authorized CEO");
     return NextResponse.json(
-      { deleted: true, message: "Your review has been removed." },
+      { deleted: true, message: "Review deleted by CEO authorization." },
       { status: 200 }
     );
   } catch (err) {
@@ -84,7 +94,7 @@ export async function DELETE(
       );
     }
     return NextResponse.json(
-      { error: "Unable to delete your review right now." },
+      { error: "Unable to delete this review right now." },
       { status: 500 }
     );
   }
