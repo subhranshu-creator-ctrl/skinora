@@ -31,37 +31,39 @@ export function CofounderProfileClient({
         <article className="w-full max-w-[1040px] mx-auto px-6 sm:px-10 py-14 sm:py-20 lg:py-24 flex flex-col gap-14">
           {/* Editorial Hero: Portrait + Identity */}
           <header className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center pb-12 border-b border-outline-variant/60">
-            <div className="md:col-span-5">
-              <div className="relative overflow-hidden rounded-2xl border border-[#C5A477]/55 bg-[#F4EFE4] aspect-[4/5] flex items-center justify-center shadow-[0_18px_48px_-18px_rgba(39,33,28,0.16)]">
-                {hasPortrait ? (
-                  <Image
-                    src={profile.portraitRelPath}
-                    alt={`${profile.name} — ${profile.organizationDesignation}`}
-                    fill
-                    priority
-                    sizes="(max-width: 768px) 100vw, 380px"
-                    className="object-cover object-top"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-center px-6 py-8 gap-4">
-                    <div className="flex h-24 w-24 items-center justify-center rounded-full border border-[#C5A477] bg-[#FAF8F2] shadow-inner">
-                      <span className="font-display italic text-[34px] text-[#7A6448] tracking-[0.04em]">
-                        SS
-                      </span>
+            <div className="md:col-span-5 flex justify-center">
+              <div className="w-full max-w-[340px] sm:max-w-[370px] aspect-square rounded-full p-2.5 sm:p-3 bg-gradient-to-br from-[#F4EDE0] via-[#FAF8F2] to-[#E9DBC3] border border-[#C5A477]/75 shadow-[0_22px_54px_-18px_rgba(39,33,28,0.22)]">
+                <div className="relative w-full h-full overflow-hidden rounded-full bg-[#FAF8F2] ring-1 ring-[#C5A477]/50 flex items-center justify-center">
+                  {hasPortrait ? (
+                    <Image
+                      src={profile.portraitRelPath}
+                      alt={`${profile.name} — ${profile.organizationDesignation}`}
+                      fill
+                      priority
+                      sizes="(max-width: 768px) 340px, 370px"
+                      className="object-cover object-center scale-[1.13]"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-center px-6 py-8 gap-4">
+                      <div className="flex h-24 w-24 items-center justify-center rounded-full border border-[#C5A477] bg-[#FAF8F2] shadow-inner">
+                        <span className="font-display italic text-[34px] text-[#7A6448] tracking-[0.04em]">
+                          SS
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        <p className="font-display text-[22px] text-[#27211C]">
+                          {profile.name}
+                        </p>
+                        <p className="font-label text-[10.5px] uppercase tracking-[0.16em] text-[#7A6448]">
+                          {profile.designation}
+                        </p>
+                        <p className="font-body text-[12px] text-[#5D584F] max-w-[26ch] mx-auto pt-1.5 leading-relaxed">
+                          Skinbeauty4u Leadership Profile
+                        </p>
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      <p className="font-display text-[22px] text-[#27211C]">
-                        {profile.name}
-                      </p>
-                      <p className="font-label text-[10.5px] uppercase tracking-[0.16em] text-[#7A6448]">
-                        {profile.designation}
-                      </p>
-                      <p className="font-body text-[12px] text-[#5D584F] max-w-[26ch] mx-auto pt-1.5 leading-relaxed">
-                        Skinbeauty4u Leadership Profile
-                      </p>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
 

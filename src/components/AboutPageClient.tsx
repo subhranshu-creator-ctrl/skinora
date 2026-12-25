@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
@@ -36,9 +37,34 @@ export function AboutPageClient() {
               Leadership
             </h2>
 
-            <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
-              Co-Founder &amp; CEO – Subhranshu Sekhar
-            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/cofounder"
+                className="shrink-0 h-[76px] w-[76px] rounded-full p-1 bg-gradient-to-br from-[#F4EDE0] via-[#FAF8F2] to-[#E9DBC3] border border-[#C5A477]/75 shadow-sm overflow-hidden block"
+                aria-label="Subhranshu Sekhar — Co-Founder & CEO of Skinbeauty4u"
+              >
+                <span className="relative block w-full h-full overflow-hidden rounded-full">
+                  <Image
+                    src="/images/subhranshu-sekhar.jpg"
+                    alt="Subhranshu Sekhar — Co-Founder & CEO of Skinbeauty4u"
+                    fill
+                    sizes="76px"
+                    className="object-cover object-center scale-[1.13]"
+                  />
+                </span>
+              </Link>
+              <div className="flex flex-col gap-1">
+                <p className="font-label text-[13px] uppercase tracking-[0.14em] text-[#7A6448]">
+                  Co-Founder &amp; CEO – Subhranshu Sekhar
+                </p>
+                <Link
+                  href="/cofounder"
+                  className="font-body text-[13px] text-on-surface underline underline-offset-4 decoration-[#C5A477] hover:text-[#7A6448] self-start"
+                >
+                  View Co-Founder &amp; CEO Profile →
+                </Link>
+              </div>
+            </div>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
@@ -50,16 +76,6 @@ export function AboutPageClient() {
                 .
               </strong>
             </p>
-
-            <div>
-              <Link
-                href="/cofounder"
-                className="inline-flex items-center gap-2 rounded-full border border-[#C5A477] bg-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:border-[#27211C] transition-colors"
-              >
-                <span>Read Co-Founder &amp; CEO Profile</span>
-                <span aria-hidden="true">→</span>
-              </Link>
-            </div>
 
             <p>
               We started{" "}

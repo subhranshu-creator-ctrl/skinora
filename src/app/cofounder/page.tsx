@@ -37,6 +37,7 @@ export const metadata: Metadata = {
     images: [
       {
         url: portraitUrl,
+        ...(hasPortrait ? { width: 1254, height: 1254 } : {}),
         alt: `${cofounder.name} — ${cofounder.organizationDesignation}`,
       },
     ],
