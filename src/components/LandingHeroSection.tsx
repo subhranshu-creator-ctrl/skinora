@@ -122,7 +122,7 @@ export function LandingHeroSection() {
           </p>
         </div>
 
-        {/* RIGHT SIDE (~55%): SKIN BEAUTY Logo Emblem + 3D Perspective Lighting & Floating Labels */}
+        {/* RIGHT SIDE (~55%): SKINBEAUTY4U Logo Emblem + 3D Perspective Lighting & Floating Labels */}
         <div
           ref={visualColRef}
           className="w-full will-change-transform kinetic-parallax [perspective:1400px]"
@@ -148,7 +148,7 @@ export function LandingHeroSection() {
                 <div className="animate-gentle-float relative w-full">
                   <Image
                     src="/images/skinbeauty-logo.png"
-                    alt="SKIN BEAUTY emblem featuring male and female profiles within a botanical and molecular ring"
+                    alt="Skinbeauty4u logo featuring male and female profiles within a botanical and molecular ring and tagline YOUR SKIN, YOUR HAIR, OUR SCIENCE"
                     width={1536}
                     height={1024}
                     priority

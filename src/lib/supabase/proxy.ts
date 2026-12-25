@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export async function updateSession(request: NextRequest) {
@@ -45,11 +46,10 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && (pathname === "/signin" || pathname === "/signup")) {
-    const rawNext = request.nextUrl.searchParams.get("next");
-    const safeNext =
-      rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
-        ? rawNext
-        : "/dashboard";
+    const safeNext = sanitizeNextPath(
+      request.nextUrl.searchParams.get("next"),
+      "/dashboard"
+    );
     const destUrl = request.nextUrl.clone();
     const [destPath, destQuery] = safeNext.split("?");
     destUrl.pathname = destPath || "/dashboard";

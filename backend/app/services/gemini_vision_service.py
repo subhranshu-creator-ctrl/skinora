@@ -17,9 +17,10 @@ logger = logging.getLogger("skinbeauty.gemini_vision")
 
 # Verified official Google Gemini API model identifiers supporting multimodal image + JSON schema output
 OFFICIAL_GEMINI_VISION_MODELS: tuple[str, ...] = (
-    "gemini-3.1-flash-lite-preview",
     "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.8-flash",
     "gemini-flash-latest",
     "gemini-2.5-flash",
     "gemini-2.5-pro",
@@ -108,6 +109,13 @@ def _format_profile_context(profile: SkinProfileContext | None) -> str:
     if profile is None:
         return "User-provided profile: None supplied. Do not assume unprovided personal details."
     parts: list[str] = []
+    if profile.gender in {"male", "female"}:
+        parts.append(
+            f"Saved user gender context: {profile.gender} "
+            "(contextual background only — use solely where biologically or cosmetically relevant to "
+            "visible surface characteristics, facial hair/shaving friction, or care routine suitability; "
+            "NEVER diagnose hormonal/medical conditions or assume skin type solely from gender)."
+        )
     if profile.age_range:
         parts.append(f"Age range: {profile.age_range}")
     if profile.skin_type:
@@ -255,18 +263,46 @@ def _hair_response_schema() -> dict[str, Any]:
     }
 
 
-def _strip_json_fences(raw_text: str) -> str:
+def _extract_json_text(raw_text: str) -> Any:
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
-        cleaned = cleaned.removeprefix("```json").removeprefix("```").strip()
+        cleaned = cleaned.split("\n", 1)[-1]
         if cleaned.endswith("```"):
-            cleaned = cleaned[:-3].strip()
-    return cleaned
+            cleaned = cleaned[:-3]
+        cleaned = cleaned.strip()
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        if start == -1:
+            raise
+        depth = 0
+        in_str = False
+        esc = False
+        for idx in range(start, len(cleaned)):
+            ch = cleaned[idx]
+            if esc:
+                esc = False
+                continue
+            if ch == "\\" and in_str:
+                esc = True
+                continue
+            if ch == '"':
+                in_str = not in_str
+                continue
+            if not in_str:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return json.loads(cleaned[start : idx + 1])
+        raise
 
 
 def parse_and_validate_skin_response(raw_text: str) -> GeminiSkinVisionPayload | None:
     try:
-        parsed = json.loads(_strip_json_fences(raw_text))
+        parsed = _extract_json_text(raw_text)
         return GeminiSkinVisionPayload.model_validate(parsed)
     except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
         return None
@@ -274,10 +310,23 @@ def parse_and_validate_skin_response(raw_text: str) -> GeminiSkinVisionPayload |
 
 def parse_and_validate_hair_response(raw_text: str) -> GeminiHairVisionPayload | None:
     try:
-        parsed = json.loads(_strip_json_fences(raw_text))
+        parsed = _extract_json_text(raw_text)
         return GeminiHairVisionPayload.model_validate(parsed)
     except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
         return None
+
+
+def _extract_non_thought_text(data: dict[str, Any]) -> str:
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        return ""
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    texts = [
+        p["text"]
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought") and isinstance(p.get("text"), str)
+    ]
+    return "\n".join(texts).strip()
 
 
 def _call_gemini_multimodal(
@@ -285,9 +334,11 @@ def _call_gemini_multimodal(
     prompt: str,
     image_b64: str,
     response_schema: dict[str, Any],
-    timeout_seconds: float = 20.0,
+    timeout_seconds: float = 28.0,
 ) -> tuple[str | None, GeminiVisionMeta]:
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    import time
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").lstrip("\ufeff").strip()
     if not api_key:
         return None, GeminiVisionMeta(
             available=False,
@@ -316,39 +367,46 @@ def _call_gemini_multimodal(
 
     last_status = "api_error"
     for model in _candidate_models():
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        for attempt in range(2):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        }
+        for attempt in range(3):
             try:
-                res = httpx.post(url, json=payload, timeout=timeout_seconds)
+                res = httpx.post(url, json=payload, headers=headers, timeout=timeout_seconds)
                 if res.status_code == 404:
                     break
-                if res.status_code in {429, 500, 502, 503, 504} and attempt == 0:
-                    continue
-                if res.status_code != 200:
-                    logger.warning("Gemini Vision HTTP %s on model=%s", res.status_code, model)
-                    last_status = "api_error"
+                if res.status_code in (400, 401, 403):
+                    logger.warning("Gemini Vision non-retryable HTTP %s on model=%s", res.status_code, model)
                     return None, GeminiVisionMeta(
                         available=False,
                         model_used=model,
                         status="api_error",
-                        notice="Gemini Vision returned a temporary upstream error; displaying verified visual telemetry without ungrounded guesses.",
+                        notice="Gemini Vision provider rejected the request credentials or format; displaying deterministic CV telemetry only.",
                     )
+                if res.status_code in {429, 500, 502, 503, 504}:
+                    last_status = "api_error"
+                    if attempt < 2:
+                        headers_obj = getattr(res, "headers", None)
+                        retry_hdr = headers_obj.get("retry-after") if headers_obj else None
+                        try:
+                            wait_s = min(6.0, max(0.5, float(retry_hdr))) if retry_hdr else min(4.0, 0.6 * (2**attempt))
+                        except ValueError:
+                            wait_s = min(4.0, 0.6 * (2**attempt))
+                        time.sleep(wait_s)
+                        continue
+                    break
+                if res.status_code != 200:
+                    logger.warning("Gemini Vision HTTP %s on model=%s", res.status_code, model)
+                    last_status = "api_error"
+                    break
                 data = res.json()
-                text = (
-                    data.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text")
-                )
-                if not isinstance(text, str) or not text.strip():
+                text = _extract_non_thought_text(data)
+                if not text:
                     last_status = "malformed_response"
-                    return None, GeminiVisionMeta(
-                        available=False,
-                        model_used=model,
-                        status="malformed_response",
-                        notice="Gemini Vision returned an empty response; displaying verified visual telemetry only.",
-                    )
-                return text.strip(), GeminiVisionMeta(
+                    break
+                return text, GeminiVisionMeta(
                     available=True,
                     model_used=model,
                     status="success",
@@ -357,29 +415,23 @@ def _call_gemini_multimodal(
             except httpx.TimeoutException:
                 logger.warning("Gemini Vision timeout on model=%s attempt=%s", model, attempt + 1)
                 last_status = "timeout"
-                if attempt == 0:
+                if attempt < 2:
+                    time.sleep(min(3.0, 0.6 * (2**attempt)))
                     continue
-                return None, GeminiVisionMeta(
-                    available=False,
-                    model_used=model,
-                    status="timeout",
-                    notice="Gemini Vision request timed out; displaying verified visual telemetry only.",
-                )
+                break
             except Exception as exc:
                 logger.warning("Gemini Vision request error on model=%s: %s", model, type(exc).__name__)
                 last_status = "api_error"
-                return None, GeminiVisionMeta(
-                    available=False,
-                    model_used=model,
-                    status="api_error",
-                    notice="Gemini Vision service could not be reached cleanly; displaying verified visual telemetry only.",
-                )
+                if attempt < 2:
+                    time.sleep(0.6 * (2**attempt))
+                    continue
+                break
 
     return None, GeminiVisionMeta(
         available=False,
         model_used=None,
         status=last_status,  # type: ignore[arg-type]
-        notice="Gemini Vision model unavailable; displaying verified visual telemetry only.",
+        notice="Gemini Vision model unavailable or temporarily throttled; displaying verified visual telemetry only.",
     )
 
 
@@ -403,6 +455,7 @@ def analyze_skin_with_gemini_vision(
         "   Skin: skin_tone_unevenness, surface_shine, visible_pigmentation_dark_spots, visible_blemishes, visible_texture, pore_appearance, redness_indicators, under_eye_appearance, dry_or_oily_zones.\n"
         "   Visible Hair from same photo (only if visible, else status='not_assessable'): facial_hair, visible_hair_color_texture, frontal_hairline_appearance, apparent_frontal_hair_coverage.\n"
         "7. Inspect facial regions independently: forehead, nose, left_cheek, right_cheek, chin, jawline (plus left_under_eye, right_under_eye). Only report concerns clearly supported by the image.\n"
+        "8. If saved user gender is provided, use it only where scientifically relevant to visible surface assessment and product formulation guidance; never assume a skin condition, skin type, hormonal state, or medical diagnosis based solely on gender.\n"
         f"Analysis Depth Tier: {tier}\n"
         f"Measured Image Quality Summary: {quality_summary}\n"
         f"{_format_profile_context(profile)}\n"

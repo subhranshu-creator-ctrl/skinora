@@ -285,17 +285,25 @@ export const HAIR_ROUTINE_COLUMNS = [
 ];
 
 export interface SubscriptionPlan {
-  id: "free" | "starter" | "progress" | "premium";
+  id: string;
   name: string;
   price: string;
   priceAmount: number;
   pricePeriod: string | null;
+  monthlyPriceInr?: number;
+  yearlyPriceInr?: number | null;
   currency: "INR";
   badge?: string;
   highlighted?: boolean;
   description: string;
   features: string[];
   ctaLabel: string;
+  isActive?: boolean;
+  sortOrder?: number;
+  basicAnalysesLimit?: number;
+  advancedAnalysesLimit?: number;
+  version?: number;
+  updatedAt?: string;
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -305,8 +313,10 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     price: "₹0",
     priceAmount: 0,
     pricePeriod: null,
+    monthlyPriceInr: 0,
+    yearlyPriceInr: null,
     currency: "INR",
-    description: "For first-time users to experience SkinBeauty (4 total AI analyses).",
+    description: "For first-time users to experience SKINBEAUTY4U (4 total AI analyses).",
     features: [
       "2 Basic AI Skin Analyses",
       "2 Advanced AI Skin Analyses",
@@ -315,6 +325,11 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Initial concern identification",
     ],
     ctaLabel: "Start Free",
+    isActive: true,
+    sortOrder: 1,
+    basicAnalysesLimit: 2,
+    advancedAnalysesLimit: 2,
+    version: 1,
   },
   {
     id: "starter",
@@ -322,6 +337,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     price: "₹99/month",
     priceAmount: 99,
     pricePeriod: "/month",
+    monthlyPriceInr: 99,
+    yearlyPriceInr: null,
     currency: "INR",
     badge: "MOST POPULAR",
     highlighted: true,
@@ -334,6 +351,11 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Saved analysis history",
     ],
     ctaLabel: "Choose Starter",
+    isActive: true,
+    sortOrder: 2,
+    basicAnalysesLimit: 10,
+    advancedAnalysesLimit: 3,
+    version: 1,
   },
   {
     id: "progress",
@@ -341,6 +363,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     price: "₹349/month",
     priceAmount: 349,
     pricePeriod: "/month",
+    monthlyPriceInr: 349,
+    yearlyPriceInr: null,
     currency: "INR",
     description: "For users who want to understand and monitor their progress.",
     features: [
@@ -353,6 +377,11 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Weekly progress reports",
     ],
     ctaLabel: "Choose Progress",
+    isActive: true,
+    sortOrder: 3,
+    basicAnalysesLimit: 30,
+    advancedAnalysesLimit: 10,
+    version: 1,
   },
   {
     id: "premium",
@@ -360,6 +389,8 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     price: "₹749/month",
     priceAmount: 749,
     pricePeriod: "/month",
+    monthlyPriceInr: 749,
+    yearlyPriceInr: null,
     currency: "INR",
     description: "For users who want a more comprehensive care experience.",
     features: [
@@ -372,11 +403,16 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "1 product free on your first AI analysis",
     ],
     ctaLabel: "Choose Premium",
+    isActive: true,
+    sortOrder: 4,
+    basicAnalysesLimit: 40,
+    advancedAnalysesLimit: 25,
+    version: 1,
   },
 ];
 
 export type AlbaDialogState =
-  | { type: "plan"; plan: SubscriptionPlan }
+  | { type: "plan"; plan: SubscriptionPlan; billingCycle?: "monthly" | "yearly" }
   | { type: "journey" }
   | { type: "contact" }
   | { type: "privacy" }

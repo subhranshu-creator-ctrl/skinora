@@ -99,6 +99,51 @@ def _draw_aspect_preserved_image(
     ax_img.axis("off")
 
 
+def _interpret_score_value(val: float | int | None, kind: str) -> str:
+    if val is None:
+        return "Not assessable - insufficient visible cues"
+    num = float(val)
+    if kind == "confidence":
+        pct = int(round(num * 100)) if num <= 1.0 else int(round(num))
+        if pct >= 80:
+            return "High visual certainty (non-clinical)"
+        if pct >= 62:
+            return "Moderate certainty from photo cues"
+        return "Limited certainty due to photo framing"
+    if kind == "quality":
+        if num >= 78:
+            return "Strong clarity & balanced lighting"
+        if num >= 55:
+            return "Usable capture; minor light/focus limits"
+        return "Low visual clarity; retake advised"
+    if kind == "hair":
+        if num >= 80:
+            return "Favourable frontal finish (non-clinical)"
+        if num >= 65:
+            return "Balanced visible frontal cues"
+        if num >= 50:
+            return "Mild/moderate frontal dryness or frizz"
+        return "Notable visible frontal grooming cues"
+    if num >= 80:
+        return "Favourable, calm visible appearance"
+    if num >= 65:
+        return "Balanced appearance with mild cues"
+    if num >= 50:
+        return "Moderate visible concerns noted"
+    return "Prominent visible cues needing gentle care"
+
+
+def _normalize_copy(text: str) -> str:
+    import re
+
+    out = str(text or "")
+    out = re.sub(r"\bslufate[-\s]*free\b", "sulfate-free", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bsulpate[-\s]*free\b", "sulfate-free", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bsulfate\s+free\b", "sulfate-free", out, flags=re.IGNORECASE)
+    out = re.sub(r"\s{2,}", " ", out)
+    return out.strip()
+
+
 def generate_skin_analysis_pdf(
     detail: dict[str, Any],
     user_name: str,
@@ -108,18 +153,19 @@ def generate_skin_analysis_pdf(
     """
     Unified Skinbeauty4u Official A4 AI Assessment Report Renderer.
     Consistent Deep Emerald + Warm Ivory + Subtle Gold design across every customer report:
-      Page 1  - Official Assessment Cover, Customer Metadata, Real User Photograph, Summary & 4 Score Cards
-      Page 2+ - Detailed AI Skin Assessment (Visual Facial Region Map + Regions + Concerns + Skin Characteristics)
-      Page 3+ - Visible Hair Assessment & Image Quality / Confidence Assessment
-      Page 4+ - Personalised Consultation (Tailored Recommendations + Product Suitability + AM/PM Routines)
-      Final   - Limitations, Cosmetic Disclaimer & Official Digital Verification (Digitally Issued + CEO Authorized)
+      Page 1  - Official Assessment Cover, Dynamic Tier Title, Real User Photograph, Summary & 4 Separate Metric Cards
+      Page 2  - Facial-Region Visual Mapping Diagram & Supported Regional Findings
+      Page 3  - Detailed Skin Observations, Concerns & 0-100 Scoring Methodology
+      Page 4  - Visible Hair Scope, Image Quality & Analysis Confidence
+      Page 5  - Personalised Skincare Consultation & Daily Routines
+      Page 6  - Limitations, Cosmetic Disclaimer & Official Digital Verification
     """
     buf = io.BytesIO()
     phase1 = detail.get("phase1_report") or {}
     report_id = str(detail.get("id") or detail.get("analysis_id") or "N/A")
     created_at_raw = str(detail.get("created_at") or "")
     created_at = created_at_raw[:19].replace("T", " ") or "N/A"
-    tier = str(detail.get("tier") or "basic").upper()
+    tier = "ADVANCED" if str(detail.get("tier") or "basic").strip().lower() == "advanced" else "BASIC"
 
     skin_index = detail.get("skin_index") or phase1.get("skin_index") or {}
     quality = detail.get("quality_metrics") or {}
@@ -138,25 +184,26 @@ def generate_skin_analysis_pdf(
         or build_ceo_verification_metadata(report_id, created_at_raw or created_at)
     )
 
-    skin_score_text = (
-        f"{skin_index.get('score')} / 100"
+    skin_score_num = (
+        skin_index.get("score")
         if skin_index.get("available") and skin_index.get("score") is not None
-        else "Not assessable"
+        else None
     )
-    hair_score_text = (
-        f"{visible_hair.get('score')} / 100"
+    hair_score_num = (
+        visible_hair.get("score")
         if visible_hair.get("available") and visible_hair.get("score") is not None
-        else "Not assessable"
+        else None
     )
     iq_val = quality.get("image_quality_score")
-    iq_score_text = f"{iq_val} / 100" if iq_val is not None else str(quality.get("quality_status") or "Not assessable")
-    conf_pct = (
-        f"{int(round(float(skin_index.get('confidence', 0)) * 100))}%"
-        if skin_index.get("confidence") is not None
-        else "Not assessable"
-    )
+    conf_raw = skin_index.get("confidence")
+    conf_num = int(round(float(conf_raw) * 100)) if conf_raw is not None else None
 
-    summary = str(skin_consult.get("assessment_summary") or detail.get("summary") or "")
+    skin_score_text = f"{skin_score_num} / 100" if skin_score_num is not None else "Not assessable"
+    hair_score_text = f"{hair_score_num} / 100" if hair_score_num is not None else "Not assessable"
+    iq_score_text = f"{iq_val} / 100" if iq_val is not None else "Not assessable"
+    conf_pct = f"{conf_num}%" if conf_num is not None else "Not assessable"
+
+    summary = _normalize_copy(str(skin_consult.get("assessment_summary") or detail.get("summary") or ""))
     disclaimer = str(
         rec.get("disclaimer")
         or "Cosmetic visual assessment for personal-care guidance only. Not a medical diagnosis. "
@@ -189,15 +236,16 @@ def generate_skin_analysis_pdf(
         out: list[tuple[str, str]] = []
 
         def add_h(title: str) -> None:
-            out.append(("H", title))
+            out.append(("H", _normalize_copy(title)))
 
         def add_b(text: str, width: int = 88) -> None:
-            for para in str(text).splitlines() or [""]:
+            for para in _normalize_copy(str(text)).splitlines() or [""]:
                 for wline in textwrap.wrap(para, width=width) or [""]:
                     out.append(("B", wline))
 
         def add_bullet(label: str, text: str) -> None:
-            wrapped = textwrap.wrap(f"{label}: {text}", width=84) or [f"{label}: {text}"]
+            clean = _normalize_copy(f"{label}: {text}")
+            wrapped = textwrap.wrap(clean, width=84) or [clean]
             out.append(("BULLET", f"• {wrapped[0]}"))
             for extra in wrapped[1:]:
                 out.append(("B", f"  {extra}"))
@@ -205,8 +253,31 @@ def generate_skin_analysis_pdf(
         builder_fn(add_h, add_b, add_bullet)
         return out
 
-    # SECTION GROUP 2: Detailed AI Skin Assessment (Text continuation after Facial Visual Map on Page 2)
+    # SECTION GROUP 2: Detailed AI Skin Assessment & Scoring Methodology
     def _build_skin_detail(add_h: Any, add_b: Any, add_bullet: Any) -> None:
+        add_h("TRANSPARENT 0-100 SCORING METHODOLOGY (HIGHER = MORE FAVOURABLE APPEARANCE)")
+        add_b(
+            "Every Skinbeauty4u 0-100 score is a non-clinical cosmetic visual estimate derived from visible photograph cues. "
+            "Higher scores consistently represent a more favourable, calm, and visually balanced appearance "
+            "(80-100 Favourable | 65-79 Mild cues | 50-64 Moderate cues | Below 50 Prominent cues | Not assessable when photo evidence is insufficient)."
+        )
+        add_bullet(
+            f"Skin Appearance Score ({skin_score_text})",
+            f"{_interpret_score_value(skin_score_num, 'skin')}. Weighted across visible texture smoothness, tone uniformity, low blemish activity, calm redness balance, surface sheen, and pore visibility.",
+        )
+        add_bullet(
+            f"Visible Hair Appearance Score ({hair_score_text})",
+            f"{_interpret_score_value(hair_score_num, 'hair')}. Reflects only visible frontal hair colour/finish, strand texture cues, hairline framing, and apparent frontal coverage.",
+        )
+        add_bullet(
+            f"Image Quality Score ({iq_score_text})",
+            f"{_interpret_score_value(iq_val, 'quality')}. Separate technical clarity index evaluating pixel resolution, focus sharpness, lighting evenness, and shadows.",
+        )
+        add_bullet(
+            f"Analysis Confidence ({conf_pct})",
+            f"{_interpret_score_value(conf_num, 'confidence')}. Reflects photographic clarity and coverage, never diagnostic probability.",
+        )
+
         add_h("DETECTED SKIN CONCERNS, SEVERITY & CONFIDENCE")
         if concerns:
             for idx, c in enumerate(concerns, start=1):
@@ -244,12 +315,15 @@ def generate_skin_analysis_pdf(
 
     # SECTION GROUP 3: Visible Hair and Image Quality
     def _build_hair_and_quality(add_h: Any, add_b: Any, add_bullet: Any) -> None:
-        add_h("3A. VISIBLE HAIR ASSESSMENT (SINGLE FACE PHOTOGRAPH)")
+        add_h("VISIBLE HAIR SCORE & SUPPORTING DIMENSIONS (SINGLE FRONT PHOTO ONLY)")
         add_b(
-            visible_hair.get("single_photo_scope_note")
-            or "Assessed exclusively from visible frontal hair, hairline, and facial hair within the single uploaded face photograph."
+            "Assessed strictly from visible frontal hair, hairline, and facial hair within this single face photograph. "
+            "A single front-facing photograph does NOT measure biological scalp health, hair bulb/follicle density, crown thinning, or medical hair conditions."
         )
-        add_bullet("Visible Hair Appearance Score", hair_score_text)
+        add_bullet(
+            "Visible Hair Appearance Score",
+            f"{hair_score_text} ({_interpret_score_value(hair_score_num, 'hair')})",
+        )
         if visible_hair.get("findings"):
             for hf in visible_hair["findings"]:
                 st = str(hf.get("status") or "not_assessable").replace("_", " ").upper()
@@ -339,13 +413,14 @@ def generate_skin_analysis_pdf(
         ax.plot([0.06, 0.94], [0.924, 0.924], color=GOLD, linewidth=1.2)
         if logo_img is not None:
             _draw_aspect_preserved_image(fig, ax, (0.06, 0.935, 0.12, 0.056), logo_img, draw_frame=False)
+            ax.text(0.19, 0.954, "Skinbeauty4u", fontsize=14.0, fontweight="bold", color=WHITE, family="serif", style="italic")
         else:
-            ax.text(0.06, 0.956, "SKINBEAUTY4U", fontsize=12, fontweight="bold", color=WHITE, family="serif")
+            ax.text(0.06, 0.954, "Skinbeauty4u", fontsize=14.5, fontweight="bold", color=WHITE, family="serif", style="italic")
 
         ax.text(
             0.94,
             0.962,
-            "ADVANCED AI ASSESSMENT REPORT",
+            f"{tier} AI ASSESSMENT REPORT",
             fontsize=9.5,
             fontweight="bold",
             color=GOLD,
@@ -354,7 +429,7 @@ def generate_skin_analysis_pdf(
         ax.text(
             0.94,
             0.942,
-            f"Skinbeauty4u Official Consultancy Document · {tier}",
+            f"Skinbeauty4u Official Consultancy Document | {tier}",
             fontsize=7.6,
             color="#E2EAE5",
             ha="right",
@@ -415,7 +490,7 @@ def generate_skin_analysis_pdf(
         ax.text(
             0.06,
             0.888,
-            "ADVANCED SKIN & VISIBLE HAIR\nASSESSMENT REPORT",
+            f"{tier} SKIN & VISIBLE HAIR\nASSESSMENT REPORT",
             fontsize=20.5,
             fontweight="bold",
             color=EMERALD,
@@ -425,9 +500,11 @@ def generate_skin_analysis_pdf(
         ax.text(
             0.06,
             0.812,
-            "Single-Photograph Cosmetic Evaluation, Regional Mapping & Personalised Consultation",
-            fontsize=9.6,
+            "Skinbeauty4u  ·  YOUR SKIN, YOUR HAIR, OUR SCIENCE — Single-Photograph Cosmetic Evaluation",
+            fontsize=9.5,
             color=GOLD_DARK,
+            family="serif",
+            style="italic",
         )
 
         # Customer & Report Information Box (left)
@@ -452,17 +529,44 @@ def generate_skin_analysis_pdf(
         ax.text(0.08, 0.558, "Issued By:  Skinbeauty4u AI Assessment System", fontsize=8.3, color=MUTED)
         ax.text(0.08, 0.528, "Source Scope:  Single Uploaded Face Photograph Only", fontsize=8.1, color=MUTED)
 
-        # Exact Original User Photograph Box (right, aspect-ratio preserved, NEVER retouched/substituted)
-        photo_box = (0.585, 0.530, 0.355, 0.250)
+        # Dedicated CLIENT IMAGE & VISUAL ASSESSMENT Card (right, aspect-ratio preserved)
+        ax.add_patch(
+            patches.FancyBboxPatch(
+                (0.578, 0.505),
+                0.362,
+                0.275,
+                boxstyle="round,pad=0.012",
+                facecolor=WHITE,
+                edgecolor=GOLD,
+                linewidth=1.1,
+            )
+        )
+        ax.text(0.592, 0.754, "CLIENT IMAGE & VISUAL ASSESSMENT", fontsize=8.4, fontweight="bold", color=EMERALD)
+        ax.plot([0.592, 0.926], [0.740, 0.740], color=GOLD, linewidth=0.7)
+
+        photo_box = (0.592, 0.556, 0.334, 0.172)
         if user_img is not None:
             _draw_aspect_preserved_image(fig, ax, photo_box, user_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
+            capture_lbl = (
+                f"Capture Mode: {str(detail.get('capture_mode')).replace('_', ' ').title()}"
+                if detail.get("domain") == "hair" and detail.get("capture_mode")
+                else f"Original Client Photograph · Ref {report_id[:8].upper()}"
+            )
             ax.text(
-                0.762,
-                0.506,
-                "Original User-Submitted Photograph — Used for AI Assessment",
-                fontsize=7.3,
+                0.759,
+                0.532,
+                capture_lbl,
+                fontsize=7.1,
                 color=EMERALD,
                 fontweight="bold",
+                ha="center",
+            )
+            ax.text(
+                0.759,
+                0.514,
+                f"Captured: {created_at} UTC ({user_img.width}x{user_img.height} px)",
+                fontsize=6.8,
+                color=MUTED,
                 ha="center",
             )
         else:
@@ -479,61 +583,73 @@ def generate_skin_analysis_pdf(
                 )
             )
             ax.text(
-                0.762,
-                0.655,
+                0.759,
+                0.642,
                 "Original assessment photograph unavailable",
-                fontsize=8.5,
+                fontsize=8.3,
                 color=EMERALD,
                 fontweight="bold",
                 ha="center",
                 va="center",
             )
 
-        # 4 KPI Score Cards Row
+        # 4 Separate Metric Score Cards Row with concise non-clinical interpretations
         kpis = [
-            ("SKIN APPEARANCE SCORE", skin_score_text),
-            ("VISIBLE HAIR SCORE", hair_score_text),
-            ("IMAGE QUALITY SCORE", iq_score_text),
-            ("ANALYSIS CONFIDENCE", conf_pct),
+            ("SKIN APPEARANCE SCORE", skin_score_text, _interpret_score_value(skin_score_num, "skin")),
+            ("VISIBLE HAIR SCORE", hair_score_text, _interpret_score_value(hair_score_num, "hair")),
+            ("IMAGE QUALITY SCORE", iq_score_text, _interpret_score_value(iq_val, "quality")),
+            ("ANALYSIS CONFIDENCE", conf_pct, _interpret_score_value(conf_num, "confidence")),
         ]
-        for idx, (k_lbl, k_val) in enumerate(kpis):
+        for idx, (k_lbl, k_val, k_interp) in enumerate(kpis):
             cx = 0.06 + idx * 0.223
             ax.add_patch(
                 patches.FancyBboxPatch(
-                    (cx, 0.365),
+                    (cx, 0.352),
                     0.205,
-                    0.105,
+                    0.122,
                     boxstyle="round,pad=0.008",
                     facecolor=EMERALD_SOFT if idx == 0 else WHITE,
                     edgecolor=EMERALD if idx == 0 else GOLD,
                     linewidth=1.1,
                 )
             )
-            ax.text(cx + 0.012, 0.445, k_lbl, fontsize=7.0, fontweight="bold", color=EMERALD)
-            ax.text(cx + 0.012, 0.394, str(k_val), fontsize=12.5, fontweight="bold", color=INK, family="serif")
+            ax.text(cx + 0.010, 0.452, k_lbl, fontsize=6.9, fontweight="bold", color=EMERALD)
+            ax.text(cx + 0.010, 0.414, str(k_val), fontsize=12.2, fontweight="bold", color=INK, family="serif")
+            iy = 0.386
+            for iline in textwrap.wrap(k_interp, width=24)[:2]:
+                ax.text(cx + 0.010, iy, iline, fontsize=6.7, color=MUTED)
+                iy -= 0.016
 
         # Overall Assessment Summary Card
         ax.add_patch(
             patches.FancyBboxPatch(
-                (0.06, 0.105),
+                (0.06, 0.095),
                 0.88,
-                0.225,
+                0.232,
                 boxstyle="round,pad=0.012",
                 facecolor=WHITE,
                 edgecolor=GOLD,
                 linewidth=0.9,
             )
         )
-        ax.text(0.08, 0.300, "1. OVERALL ASSESSMENT SUMMARY", fontsize=10.0, fontweight="bold", color=EMERALD, family="serif")
+        ax.text(0.08, 0.298, "1. OVERALL ASSESSMENT SUMMARY & 0-100 SCALE", fontsize=10.0, fontweight="bold", color=EMERALD, family="serif")
         sy = 0.270
-        for sline in textwrap.wrap(summary, width=90)[:7]:
+        for sline in textwrap.wrap(summary, width=90)[:6]:
             ax.text(0.08, sy, sline, fontsize=9.0, color=INK)
-            sy -= 0.022
+            sy -= 0.021
         ax.text(
             0.08,
-            0.125,
-            "Note: Reflects only visible characteristics from this single uploaded face photograph (cosmetic evaluation, not a medical diagnosis).",
-            fontsize=7.8,
+            0.132,
+            "0-100 Cosmetic Scale: Higher scores consistently represent more favourable visible appearance (non-clinical cosmetic estimates).",
+            fontsize=7.7,
+            fontweight="bold",
+            color=EMERALD,
+        )
+        ax.text(
+            0.08,
+            0.110,
+            "Note: Reflects only visible cues in one uploaded face photograph; does not measure scalp health or hair follicle density.",
+            fontsize=7.5,
             color=MUTED,
         )
 
@@ -561,38 +677,46 @@ def generate_skin_analysis_pdf(
             sp.set_edgecolor(GOLD)
             sp.set_linewidth(1.1)
         ax_map.add_patch(patches.Ellipse((130, 132), 156, 204, facecolor=WHITE, edgecolor=EMERALD, linewidth=1.3))
+        # Subtle anatomical facial landmark guides (eyes, nose bridge, mouth)
+        ax_map.plot([82, 106], [104, 101], color=GOLD, linewidth=0.9)
+        ax_map.plot([154, 178], [101, 104], color=GOLD, linewidth=0.9)
+        ax_map.plot([130, 130], [104, 146], color=GOLD, linewidth=0.9)
+        ax_map.plot([112, 148], [176, 176], color=GOLD, linewidth=0.9)
         map_coords = {
-            "forehead": (130, 58),
-            "left_under_eye": (93, 112),
-            "right_under_eye": (167, 112),
-            "nose": (130, 136),
-            "left_cheek": (80, 156),
-            "right_cheek": (180, 156),
-            "chin": (130, 214),
-            "jawline": (88, 204),
+            "forehead": (130, 58, "FH"),
+            "left_under_eye": (94, 114, "LUE"),
+            "right_under_eye": (166, 114, "RUE"),
+            "nose": (130, 138, "N"),
+            "left_cheek": (86, 158, "LC"),
+            "right_cheek": (174, 158, "RC"),
+            "chin": (130, 214, "CH"),
+            "jawline": (88, 204, "JW"),
         }
         for reg in regions:
             rid = reg.get("region_id", "")
             if rid not in map_coords:
                 continue
-            px, py = map_coords[rid]
-            vis = bool(reg.get("visible"))
-            sev = str(reg.get("severity_label") or ("Mild" if vis else "Not assessable"))
+            px, py, rtag = map_coords[rid]
+            vis = bool(reg.get("visible")) and reg.get("score") is not None
+            sev = str(reg.get("severity_label") or "Mild") if vis else "Not assessable"
             col = "#9DA8A3" if not vis else ("#8E2A2A" if sev == "Prominent" else "#B97D6E" if sev == "Moderate" else EMERALD)
             ax_map.add_patch(patches.Circle((px, py), 8, facecolor=col, edgecolor=WHITE, linewidth=1.5))
+            ax_map.text(px, py - 12, rtag, fontsize=6.5, fontweight="bold", color=INK, ha="center")
         ax.text(0.06, 0.495, "Map Key: Emerald = None/Mild | Terracotta = Moderate | Deep Rose = Prominent | Grey = Not assessable", fontsize=7.2, color=MUTED)
 
         # Zone Findings Table (Right + Bottom)
         ry = 0.852
         if regions:
             for reg in regions[:8]:
-                vis = bool(reg.get("visible"))
-                sev = str(reg.get("severity_label") or ("Mild" if vis else "Not assessable"))
-                r_conf = int(round(float(reg.get("confidence", 0)) * 100))
-                score_s = f"{reg.get('score')}/100" if vis and reg.get("score") is not None else "Not assessable"
-                ax.text(0.44, ry, f"{reg.get('label', 'Zone')}", fontsize=9.2, fontweight="bold", color=INK)
-                ax.text(0.64, ry, f"{score_s} · {sev} · Conf {r_conf}%", fontsize=8.3, fontweight="bold", color=EMERALD if vis else ALERT)
-                obs_text = "; ".join(reg.get("observations") or []) if vis else f"Not assessable ({reg.get('unavailable_reason') or 'obstructed'})"
+                vis = bool(reg.get("visible")) and reg.get("score") is not None
+                sev = str(reg.get("severity_label") or "Mild") if vis else "Not assessable"
+                r_conf = int(round(float(reg.get("confidence", 0)) * 100)) if vis else 0
+                score_s = f"{reg.get('score')}/100" if vis else "Not assessable"
+                r_tag = map_coords.get(reg.get("region_id", ""), (0, 0, ""))[2]
+                prefix = f"[{r_tag}] " if r_tag else ""
+                ax.text(0.44, ry, f"{prefix}{reg.get('label', 'Zone')}", fontsize=9.0, fontweight="bold", color=INK)
+                ax.text(0.65, ry, f"{score_s} | {sev} | Conf {r_conf}%", fontsize=8.1, fontweight="bold", color=EMERALD if vis else ALERT)
+                obs_text = _normalize_copy("; ".join(reg.get("observations") or [])) if vis else f"Not assessable ({reg.get('unavailable_reason') or 'obstructed'})"
                 for wline in textwrap.wrap(obs_text, width=56)[:2]:
                     ry -= 0.017
                     ax.text(0.44, ry, wline, fontsize=7.9, color=MUTED)
@@ -623,90 +747,138 @@ def generate_skin_analysis_pdf(
 
         page_cursor = 3
         for p_lines in skin_detail_pages:
-            _render_flow_page(page_cursor, "2. DETAILED AI SKIN ASSESSMENT (CONTINUED)", p_lines)
+            _render_flow_page(page_cursor, "3. DETAILED SKIN OBSERVATIONS & SCORING METHODOLOGY", p_lines)
             page_cursor += 1
         for p_lines in hair_quality_pages:
-            _render_flow_page(page_cursor, "3. VISIBLE HAIR & IMAGE QUALITY ASSESSMENT", p_lines)
+            _render_flow_page(page_cursor, "4. VISIBLE HAIR SCOPE, IMAGE QUALITY & CONFIDENCE", p_lines)
             page_cursor += 1
         for p_lines in consult_pages:
-            _render_flow_page(page_cursor, "4. PERSONALISED SKINCARE CONSULTATION", p_lines)
+            _render_flow_page(page_cursor, "5. PERSONALISED SKINCARE CONSULTATION & ROUTINES", p_lines)
             page_cursor += 1
 
-        # FINAL PAGE: LIMITATIONS & OFFICIAL DIGITAL VERIFICATION
+        # FINAL PAGE: 1. Product Notes -> 2. AI Report Verification -> 3. Thin Gold Divider -> 4-7. Meet Our CEO
         fig = plt.figure(figsize=(8.27, 11.69), dpi=150)
         fig.patch.set_facecolor(IVORY)
         ax = fig.add_axes([0, 0, 1, 1])
         ax.axis("off")
         _draw_standard_chrome(fig, ax, total_pages)
 
-        ax.text(0.06, 0.892, "5. LIMITATIONS, DISCLAIMER & OFFICIAL DIGITAL VERIFICATION", fontsize=11.5, fontweight="bold", color=EMERALD, family="serif")
-        ax.plot([0.06, 0.94], [0.880, 0.880], color=GOLD, linewidth=0.7)
+        ax.text(0.06, 0.902, "6. PRODUCT RECOMMENDATIONS, AI VERIFICATION & LEADERSHIP MESSAGE", fontsize=11.0, fontweight="bold", color=EMERALD, family="serif")
+        ax.plot([0.06, 0.94], [0.893, 0.893], color=GOLD, linewidth=0.7)
 
-        # Limitations card
-        ax.add_patch(patches.FancyBboxPatch((0.06, 0.655), 0.88, 0.20, boxstyle="round,pad=0.012", facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
-        ax.text(0.08, 0.830, "IMPORTANT LIMITATIONS & COSMETIC ASSESSMENT DISCLAIMER", fontsize=9.4, fontweight="bold", color=EMERALD, family="serif")
-        lim_text = (
-            "A single front-facing photograph cannot reliably establish actual physiological skin hydration levels, confirm "
-            "whether the biological skin barrier is intact, measure internal hair follicle health, or diagnose medical diseases. "
-            f"Cosmetic observations depend on ambient lighting, camera resolution, and framing. {disclaimer}"
+        # 1. Personalized Product Recommendations & Important Notes
+        ax.add_patch(patches.FancyBboxPatch((0.06, 0.742), 0.88, 0.138, boxstyle="round,pad=0.010", facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
+        ax.text(0.078, 0.862, "PERSONALIZED PRODUCT RECOMMENDATIONS & IMPORTANT NOTES", fontsize=8.8, fontweight="bold", color=EMERALD, family="serif")
+        prod_summary = (
+            str(detail.get("recommended_products_note") or "").strip()
+            or "; ".join(str(x) for x in (rec.get("type_specific") or [])[:2])
+            or "Select gentle, fragrance-free skincare formulations suited to your observed surface characteristics."
         )
-        ly = 0.800
-        for lline in textwrap.wrap(lim_text, width=90)[:6]:
-            ax.text(0.08, ly, lline, fontsize=8.4, color=MUTED)
-            ly -= 0.020
+        py = 0.838
+        for pline in textwrap.wrap(_normalize_copy(prod_summary), width=92)[:3]:
+            ax.text(0.078, py, pline, fontsize=8.0, color=INK)
+            py -= 0.016
+        lim_text = (
+            f"Important Note: A single photograph cannot verify skin hydration, barrier integrity, internal follicles, or medical conditions. {disclaimer}"
+        )
+        ly = 0.780
+        for lline in textwrap.wrap(_normalize_copy(lim_text), width=96)[:2]:
+            ax.text(0.078, ly, lline, fontsize=7.5, color=MUTED)
+            ly -= 0.015
 
-        # Official Digital Verification Box
+        # 2. Official AI Report Verification (NO CEO signature / NO CEO authorization)
         ax.add_patch(
             patches.FancyBboxPatch(
-                (0.06, 0.145),
+                (0.06, 0.502),
                 0.88,
-                0.475,
-                boxstyle="round,pad=0.014",
+                0.222,
+                boxstyle="round,pad=0.012",
                 facecolor=EMERALD_SOFT,
                 edgecolor=EMERALD,
-                linewidth=1.3,
+                linewidth=1.2,
             )
         )
-        ax.text(0.085, 0.585, "AI-Generated & Digitally Verified Skin Consultancy Report", fontsize=13.0, fontweight="bold", color=EMERALD, family="serif")
-        ax.text(0.085, 0.558, "Official Company Issuance & Server-Side Verification Record", fontsize=9.0, color=GOLD_DARK)
-        ax.plot([0.085, 0.915], [0.542, 0.542], color=GOLD, linewidth=0.8)
+        date_compact = created_at[:10].replace("-", "") or "20261224"
+        unique_rpt_id = f"SB4U-RPT-{date_compact}-{report_id[:8].upper()}"
+        vision_meta = detail.get("vision_status") or phase1.get("vision_status") or {}
+        model_used_lbl = (vision_meta.get("model_used") if isinstance(vision_meta, dict) else None) or "Assessment System"
+        engine_name = f"Skinbeauty4u AI Vision Engine ({model_used_lbl})"
+        v_code = str(ceo_meta.get("verification_code") or "")
 
-        ax.text(0.085, 0.508, "Digitally Issued By:", fontsize=8.8, fontweight="bold", color=GOLD_DARK)
-        ax.text(0.085, 0.482, str(ceo_meta.get("issued_by", "Skinbeauty4u AI Assessment System")), fontsize=11.0, fontweight="bold", color=INK)
+        ax.text(0.078, 0.703, "OFFICIAL AI REPORT VERIFICATION", fontsize=10.6, fontweight="bold", color=EMERALD, family="serif")
+        ax.text(0.078, 0.686, "System-Generated Cosmetic Analysis Record — Retrieved by Report ID Without Regeneration", fontsize=7.7, color=GOLD_DARK)
+        ax.text(0.078, 0.662, f"Unique Report ID:  {unique_rpt_id}", fontsize=8.0, fontweight="bold", color=INK)
+        ax.text(0.078, 0.642, f"Analysis ID:  {report_id}", fontsize=7.8, color=INK)
+        ax.text(0.078, 0.622, f"Customer Name:  {user_name}", fontsize=8.1, fontweight="bold", color=INK)
+        ax.text(0.078, 0.602, "Report Status:  System Generated", fontsize=8.1, fontweight="bold", color=EMERALD)
 
-        ax.text(0.085, 0.440, "Authorized By:", fontsize=8.8, fontweight="bold", color=GOLD_DARK)
-        ax.text(0.085, 0.408, str(ceo_meta.get("authorized_by") or ceo_meta.get("verified_by", "Subhranshu Sekhar")), fontsize=14.5, fontweight="bold", color=EMERALD, family="serif")
-        ax.text(0.085, 0.382, str(ceo_meta.get("designation", "Chief Executive Officer")), fontsize=9.8, color=INK)
-        ax.text(0.085, 0.360, str(ceo_meta.get("organization", "Skinbeauty4u")), fontsize=9.8, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.515, 0.662, f"Generated (UTC):  {created_at}", fontsize=7.9, color=INK)
+        ax.text(0.515, 0.642, f"Analysis Engine:  {engine_name[:34]}", fontsize=7.8, color=INK)
+        ax.text(0.515, 0.622, f"Verification Ref:  {v_code}", fontsize=8.0, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.515, 0.602, f"Verify API:  /api/reports/verify/{report_id[:12]}...", fontsize=7.3, color=MUTED)
 
-        # Authentic signature image IF supplied; else Emerald & Gold geometric Digital Verification Seal
+        ax.plot([0.078, 0.922], [0.585, 0.585], color=GOLD, linewidth=0.7)
+        stmt = (
+            "This report has been automatically generated by the Skinbeauty4u AI analysis system using the "
+            "information and images submitted by the user. It provides general skincare observations and "
+            "recommendations and does not constitute a medical diagnosis or professional medical approval."
+        )
+        sy = 0.564
+        for sline in textwrap.wrap(stmt, width=94)[:4]:
+            ax.text(0.078, sy, sline, fontsize=7.8, color=MUTED)
+            sy -= 0.015
+
+        # 3. Thin Gold Divider
+        ax.plot([0.06, 0.94], [0.488, 0.488], color=GOLD, linewidth=1.0)
+
+        # 4-7. Meet Our CEO — Personal Message (Company Vision, Separate from Verification)
+        ax.add_patch(
+            patches.FancyBboxPatch(
+                (0.06, 0.078),
+                0.88,
+                0.396,
+                boxstyle="round,pad=0.012",
+                facecolor=WHITE,
+                edgecolor=GOLD,
+                linewidth=1.0,
+            )
+        )
+        ax.text(0.078, 0.456, "MEET THE LEADERSHIP BEHIND SKINBEAUTY4U", fontsize=7.5, fontweight="bold", color=GOLD_DARK)
+        ax.text(0.078, 0.434, "A Message From Our CEO", fontsize=13.2, fontweight="bold", color=EMERALD, family="serif")
+        ax.plot([0.078, 0.922], [0.422, 0.422], color=GOLD, linewidth=0.6)
+
+        ceo_paragraphs = [
+            "Dear Skinbeauty4u Member,",
+            "Thank you for trusting Skinbeauty4u with your skincare journey.",
+            "We created Skinbeauty4u with one simple vision: to make personalized skincare guidance more accessible, understandable and convenient for everyone.",
+            "We believe that every individual deserves to understand their skin and make more informed decisions about their skincare routine.",
+            "Your journey towards healthier skin matters to us, and we are grateful to be a part of it.",
+            "Thank you for being a part of our journey.",
+        ]
+        cy = 0.402
+        for para in ceo_paragraphs:
+            for mline in textwrap.wrap(para, width=94):
+                ax.text(0.078, cy, mline, fontsize=8.1, color=INK)
+                cy -= 0.0145
+            cy -= 0.006
+
+        # 6. Signature Area (Warm regards -> Subhranshu Sekhar -> Image / Clean Empty Box -> CEO)
+        ax.text(0.078, 0.190, "Warm regards,", fontsize=8.2, color=MUTED)
+        ax.text(0.078, 0.168, "Subhranshu Sekhar", fontsize=12.0, fontweight="bold", color=EMERALD, family="serif")
+        ax.text(0.078, 0.148, "Chief Executive Officer", fontsize=8.4, color=INK)
+        ax.text(0.078, 0.130, "Skinbeauty4u", fontsize=9.6, fontweight="bold", color=GOLD_DARK, family="serif", style="italic")
+
         if ceo_sig_img is not None:
-            _draw_aspect_preserved_image(fig, ax, (0.58, 0.375, 0.31, 0.135), ceo_sig_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
-            ax.text(0.735, 0.355, "Authorized CEO Signature", fontsize=8.0, color=EMERALD, ha="center")
+            _draw_aspect_preserved_image(fig, ax, (0.60, 0.128, 0.31, 0.078), ceo_sig_img, frame_edge=GOLD, frame_fill=WHITE, draw_frame=True)
         else:
-            seal_w = 0.21
-            seal_h = seal_w * (8.27 / 11.69)
-            ax_seal = fig.add_axes([0.665, 0.362, seal_w, seal_h])
-            ax_seal.set_aspect("equal")
-            ax_seal.axis("off")
-            ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.46, facecolor=WHITE, edgecolor=EMERALD, linewidth=2.2))
-            ax_seal.add_patch(patches.Circle((0.5, 0.5), 0.39, facecolor="none", edgecolor=GOLD, linewidth=1.2, linestyle="--"))
-            ax_seal.text(0.5, 0.69, "SKINBEAUTY4U", fontsize=6.8, fontweight="bold", color=EMERALD, ha="center", va="center")
-            ax_seal.text(0.5, 0.54, "DIGITALLY", fontsize=8.4, fontweight="bold", color=INK, ha="center", va="center", family="serif")
-            ax_seal.text(0.5, 0.42, "VERIFIED SEAL", fontsize=7.4, fontweight="bold", color=GOLD_DARK, ha="center", va="center", family="serif")
-            ax_seal.text(0.5, 0.27, str(ceo_meta.get("verification_code", ""))[:13], fontsize=5.8, color=MUTED, ha="center", va="center")
+            ax.add_patch(patches.Rectangle((0.60, 0.128), 0.31, 0.078, facecolor=WHITE, edgecolor=GOLD, linewidth=0.9))
+            ax.plot([0.625, 0.885], [0.144, 0.144], color=GOLD, linewidth=0.7)
+            ax.text(0.755, 0.132, "CEO Signature", fontsize=7.0, color=MUTED, ha="center")
 
-        ax.plot([0.085, 0.915], [0.328, 0.328], color=GOLD, linewidth=0.7)
-        ax.text(0.085, 0.296, f"Unique Report ID:         {report_id}", fontsize=9.0, color=INK)
-        ax.text(0.085, 0.268, f"Generation Date (UTC):    {created_at}", fontsize=9.0, color=INK)
-        ax.text(0.085, 0.240, f"Verification Code:        {ceo_meta.get('verification_code')}", fontsize=9.0, fontweight="bold", color=EMERALD)
-        ax.text(0.085, 0.212, f"Server Verification API:  GET {ceo_meta.get('verification_endpoint')}?code={ceo_meta.get('verification_code')}", fontsize=8.0, color=GOLD_DARK)
-
-        stmt = str(ceo_meta.get("verification_statement") or "")
-        sy = 0.180
-        for sline in textwrap.wrap(stmt, width=88)[:3]:
-            ax.text(0.085, sy, sline, fontsize=8.2, color=MUTED)
-            sy -= 0.018
+        # 7. Skinbeauty4u Brand Name & Tagline
+        ax.plot([0.078, 0.922], [0.114, 0.114], color=GOLD, linewidth=0.6)
+        ax.text(0.078, 0.090, "Skinbeauty4u", fontsize=10.5, fontweight="bold", color=EMERALD, family="serif", style="italic")
+        ax.text(0.220, 0.091, "YOUR SKIN, YOUR HAIR, OUR SCIENCE", fontsize=7.8, fontweight="bold", color=GOLD_DARK)
 
         pdf.savefig(fig, facecolor=fig.get_facecolor())
         plt.close(fig)

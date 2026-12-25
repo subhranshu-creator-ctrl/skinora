@@ -7,9 +7,10 @@ import { getSessionUser } from "@/lib/auth";
 import { listAnalysesForUser } from "@/lib/serverStore";
 
 export const metadata: Metadata = {
-  title: "AI Analysis Dashboard — SKINBEAUTY",
+  title: "AI Analysis Dashboard — Skinbeauty4u",
   description:
-    "Authenticated SKINBEAUTY AI skin, hair, and scalp analysis dashboard.",
+    "Authenticated Skinbeauty4u AI skin, hair, and scalp analysis dashboard.",
+  robots: { index: false, follow: false },
 };
 
 async function DashboardGate({

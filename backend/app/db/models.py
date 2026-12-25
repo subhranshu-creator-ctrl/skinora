@@ -33,6 +33,7 @@ class UserRecord(Base):
     external_user_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(200))
+    gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
     plan: Mapped[str] = mapped_column(String(32), default="free")
     basic_credits: Mapped[int] = mapped_column(Integer, default=2)
     advanced_credits: Mapped[int] = mapped_column(Integer, default=2)
@@ -190,4 +191,23 @@ class AnalysisHistoryRecord(Base):
     tier: Mapped[str] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(200))
     summary: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class CreditTransactionRecord(Base):
+    __tablename__ = "credit_transactions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    analysis_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    credit_tier: Mapped[str] = mapped_column(String(32))
+    transaction_type: Mapped[str] = mapped_column(String(32))
+    credit_amount: Mapped[int] = mapped_column(Integer)
+    previous_balance: Mapped[int] = mapped_column(Integer)
+    new_balance: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(32), default="completed")
+    reason: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)

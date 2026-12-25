@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { listSupabaseAnalysesForUser } from "@/lib/credits/service";
 import { listAnalysesForUser } from "@/lib/serverStore";
 import {
   SupabaseCreditsError,
@@ -16,7 +17,18 @@ export async function GET() {
       );
     }
 
-    const analyses = await listAnalysesForUser(user.id);
+    const [primaryAnalyses, ledgerAnalyses] = await Promise.all([
+      listAnalysesForUser(user.id),
+      listSupabaseAnalysesForUser(user.id).catch(() => []),
+    ]);
+    const byId = new Map(ledgerAnalyses.map((a) => [a.id, a]));
+    for (const a of primaryAnalyses) {
+      if (!byId.has(a.id)) byId.set(a.id, a);
+    }
+    const analyses = Array.from(byId.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+
     return NextResponse.json(
       { authenticated: true, user, analyses },
       { status: 200, headers: { "Cache-Control": "no-store" } }

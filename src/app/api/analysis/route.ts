@@ -1,26 +1,54 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import { getSessionUser } from "@/lib/auth";
+import { normalizeUserGender } from "@/lib/memberId/gender";
 import {
-  ADVANCED_VISION_PROMPT_INSTRUCTIONS,
   buildStructuredReportPayload,
   computeImageQualitySummary,
-  extractImageDimensions,
   type ClientQualityTelemetry,
 } from "@/lib/ai/advancedReportBuilder";
 import {
-  MAX_VISION_IMAGE_BYTES,
-  runGeminiVisionAnalysis,
-  validateVisionImageBytes,
-  VisionAnalysisError,
-} from "@/lib/ai/visionAnalysis";
-import { getSessionUser } from "@/lib/auth";
+  createDiagnosticRequestId,
+  recordDiagnosticEvent,
+  type DiagnosticStage,
+  type SanitizedImageMeta,
+} from "@/lib/ai/diagnostics";
 import {
-  consumeCreditAndRecordAnalysis,
-  findIdempotentAnalysisForUser,
+  GeminiAnalysisError,
+  runGeminiVisionAnalysis,
+} from "@/lib/ai/geminiVisionEngine";
+import {
+  ImageValidationError,
+  validateAndInspectImageBytes,
+} from "@/lib/ai/imagePrep";
+import {
+  finalizeAuthoritativeAnalysisCreditAndRecord,
+  findSupabaseAnalysisByIdempotencyKey,
+  releaseAuthoritativeAnalysisCredit,
+  reserveAuthoritativeAnalysisCredit,
+} from "@/lib/credits/service";
+import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
+import { buildReportVerificationRecord } from "@/lib/officialPdf";
+import {
+  encodeInvitationCookie,
+  getInvitationCookieOptions,
+  REVIEW_INVITATION_COOKIE,
+  triggerReviewInvitationOnAnalysisSuccess,
+} from "@/lib/reviews/invitations";
+import {
+  findAnalysisByIdempotencyKey,
   storePrivateAnalysisImage,
+  type PublicUser,
+  type StoredAnalysis,
   type UserConcerns,
 } from "@/lib/serverStore";
+import {
+  SupabaseCreditsError,
+  SupabaseSchemaError,
+} from "@/lib/supabase/creditsStore";
+
+export const maxDuration = 60;
 
 const ALLOWED_TIERS = new Set<AnalysisTierId>(["basic", "advanced"]);
 const ALLOWED_FOCUSES = new Set<AnalysisFocusId>([
@@ -28,413 +56,746 @@ const ALLOWED_FOCUSES = new Set<AnalysisFocusId>([
   "facial-skin",
   "hair-and-scalp",
 ]);
+const MIN_SERVER_DIMENSION_PX = 160;
+
+interface AnalysisApiSuccessBody {
+  analysis: StoredAnalysis;
+  user: PublicUser;
+  quota: { basicCredits: number; advancedCredits: number };
+  transaction?: {
+    id: string;
+    analysisId: string | null;
+    transactionType: string;
+    creditTier: AnalysisTierId;
+    creditAmount: number;
+    previousBalance: number;
+    newBalance: number;
+    status: string;
+  } | null;
+  idempotentReplay: boolean;
+  modelUsed: string;
+  requestId: string;
+}
+
+const inFlightIdempotentAnalyses = new Map<
+  string,
+  Promise<AnalysisApiSuccessBody>
+>();
 export async function POST(request: Request) {
+  const startedAt = Date.now();
+  const requestId = createDiagnosticRequestId();
+  const stageRef: { current: DiagnosticStage } = { current: "validation" };
+  let imageMeta: SanitizedImageMeta | null = null;
+  let modelUsed: string | null = null;
+  let geminiHttpStatus: number | null = null;
+  let retryCount = 0;
+
   const sessionUser = await getSessionUser();
   if (!sessionUser) {
     return NextResponse.json(
       {
         error: "Please sign in to access your free AI analysis.",
         code: "UNAUTHORIZED",
+        requestId,
       },
       { status: 401 }
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  if (sessionUser.accountStatus === "suspended") {
     return NextResponse.json(
       {
-        error: "Unable to read the uploaded form data. Please re-select your image and try again.",
-        code: "INVALID_FORM_DATA",
-      },
-      { status: 400 }
-    );
-  }
-
-  const file = formData.get("image");
-  const tierRaw = formData.get("tier");
-  const focusRaw = formData.get("focus");
-  const categoriesRaw = formData.get("categories");
-  const qualityRaw = formData.get("quality_report_json");
-  const profileRaw = formData.get("skin_profile_json");
-  const retainImage = formData.get("retain_image") !== "false";
-  const headerIdem = request.headers.get("idempotency-key")?.trim() || "";
-  const formIdemRaw = formData.get("idempotency_key");
-  const formIdem = typeof formIdemRaw === "string" ? formIdemRaw.trim() : "";
-  const requestIdRaw = formData.get("requestId");
-  const requestId =
-    typeof requestIdRaw === "string" && requestIdRaw.trim().length > 0
-      ? requestIdRaw.trim().slice(0, 80)
-      : undefined;
-  const explicitIdemKey = (headerIdem || formIdem || requestId || "").slice(0, 128);
-  const idempotencyKey = explicitIdemKey || crypto.randomUUID();
-
-  if (explicitIdemKey) {
-    try {
-      const existingReplay = await findIdempotentAnalysisForUser(
-        sessionUser.id,
-        explicitIdemKey
-      );
-      if (existingReplay) {
-        return NextResponse.json(
-          {
-            analysis: existingReplay,
-            user: sessionUser,
-            idempotentReplay: true,
-            quota: {
-              basicCredits: sessionUser.basicCredits,
-              advancedCredits: sessionUser.advancedCredits,
-            },
-          },
-          { status: 200, headers: { "Cache-Control": "no-store" } }
-        );
-      }
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : "UNKNOWN_ERROR";
-      if (
-        errMsg === "SUPABASE_SCHEMA_MISSING" ||
-        errMsg === "SUPABASE_CREDITS_UNAVAILABLE" ||
-        (error instanceof Error &&
-          (error.name === "SupabaseSchemaError" || error.name === "SupabaseCreditsError"))
-      ) {
-        console.error("[api/analysis] Supabase credit backend error:", errMsg);
-        return NextResponse.json(
-          {
-            error:
-              "Account credit storage is temporarily unavailable. No analysis credit was deducted.",
-            code:
-              errMsg === "SUPABASE_SCHEMA_MISSING"
-                ? "SUPABASE_SCHEMA_MISSING"
-                : "SUPABASE_CREDITS_UNAVAILABLE",
-            quota: {
-              basicCredits: sessionUser.basicCredits,
-              advancedCredits: sessionUser.advancedCredits,
-            },
-          },
-          { status: 503 }
-        );
-      }
-      throw error;
-    }
-  }
-
-  let categories: string[] = [];
-  if (typeof categoriesRaw === "string" && categoriesRaw.trim().length > 0) {
-    try {
-      const parsedCats = JSON.parse(categoriesRaw) as unknown;
-      if (Array.isArray(parsedCats)) {
-        categories = parsedCats
-          .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
-          .slice(0, 6);
-      }
-    } catch {
-      categories = [];
-    }
-  }
-
-  let clientQuality: ClientQualityTelemetry | null = null;
-  if (typeof qualityRaw === "string" && qualityRaw.trim()) {
-    try {
-      clientQuality = JSON.parse(qualityRaw) as ClientQualityTelemetry;
-    } catch {
-      clientQuality = null;
-    }
-  }
-
-  let runtimeConcerns: UserConcerns | null = sessionUser.concerns;
-  if (typeof profileRaw === "string" && profileRaw.trim()) {
-    try {
-      const p = JSON.parse(profileRaw) as Record<string, unknown>;
-      runtimeConcerns = {
-        primaryGoal:
-          typeof p.primary_goal === "string"
-            ? p.primary_goal
-            : sessionUser.concerns?.primaryGoal || "",
-        skinType:
-          typeof p.skin_type === "string"
-            ? p.skin_type
-            : sessionUser.concerns?.skinType || "",
-        hairType:
-          typeof p.hair_type === "string"
-            ? p.hair_type
-            : sessionUser.concerns?.hairType || "",
-        sensitivity:
-          typeof p.sensitivity === "string"
-            ? p.sensitivity
-            : sessionUser.concerns?.sensitivity,
-        notes: sessionUser.concerns?.notes || "",
-      };
-    } catch {
-      // Keep stored concerns
-    }
-  }
-
-  const tier: AnalysisTierId =
-    typeof tierRaw === "string" && ALLOWED_TIERS.has(tierRaw as AnalysisTierId)
-      ? (tierRaw as AnalysisTierId)
-      : "basic";
-  const focus: AnalysisFocusId =
-    typeof focusRaw === "string" &&
-    ALLOWED_FOCUSES.has(focusRaw as AnalysisFocusId)
-      ? (focusRaw as AnalysisFocusId)
-      : categories.includes("Hair and scalp") && categories.length === 1
-        ? "hair-and-scalp"
-        : categories.includes("Hair and scalp")
-          ? "skin-and-hair"
-          : "facial-skin";
-
-  if (!(file instanceof File) || file.size === 0) {
-    return NextResponse.json(
-      { error: "Please upload or capture a valid image before running analysis." },
-      { status: 400 }
-    );
-  }
-
-  if (file.size > MAX_VISION_IMAGE_BYTES) {
-    return NextResponse.json(
-      { error: "Image size must be 8 MB or smaller." },
-      { status: 400 }
-    );
-  }
-
-  const arrayBuffer = await file.arrayBuffer();
-  const imgBytes = new Uint8Array(arrayBuffer);
-  const buffer = Buffer.from(arrayBuffer);
-  let verifiedMimeType: ReturnType<typeof validateVisionImageBytes>;
-  try {
-    verifiedMimeType = validateVisionImageBytes(buffer, file.type);
-  } catch (err) {
-    const vErr =
-      err instanceof VisionAnalysisError
-        ? err
-        : new VisionAnalysisError(
-            "Uploaded file must be a valid JPG, PNG, or WebP image.",
-            400,
-            "UNSUPPORTED_IMAGE_FORMAT"
-          );
-    return NextResponse.json(
-      { error: vErr.message, code: vErr.code },
-      { status: vErr.status }
-    );
-  }
-
-  const remainingCredits =
-    tier === "advanced"
-      ? sessionUser.advancedCredits
-      : sessionUser.basicCredits;
-
-  if (!sessionUser.unlimitedAccess && remainingCredits <= 0) {
-    return NextResponse.json(
-      {
-        error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted (2 free ${tier} analyses used). Upgrade your plan on Pricing to continue.`,
-        code: "QUOTA_EXHAUSTED",
-        quota: {
-          basicCredits: sessionUser.basicCredits,
-          advancedCredits: sessionUser.advancedCredits,
-        },
+        error:
+          "Your account has been temporarily suspended. Please contact Skinbeauty4u support.",
+        code: "ACCOUNT_SUSPENDED",
+        requestId,
       },
       { status: 403 }
     );
   }
 
-  const dims = extractImageDimensions(imgBytes);
-  const qualitySummary = computeImageQualitySummary(dims, clientQuality);
-  const qualityContext = `Image Quality Assessment Telemetry: Score ${qualitySummary.image_quality_score}/100, Resolution ${qualitySummary.width}x${qualitySummary.height}, Sharpness ${qualitySummary.blur_status}, Lighting ${qualitySummary.lighting_status}.`;
-
-  let visionOutput: Awaited<ReturnType<typeof runGeminiVisionAnalysis>>;
-  try {
-    visionOutput = await runGeminiVisionAnalysis({
-      base64Data: buffer.toString("base64"),
-      mimeType: verifiedMimeType,
-      tier,
-      focus,
-      categories,
-      concerns: runtimeConcerns,
-      qualityContext,
-      schemaInstructions: ADVANCED_VISION_PROMPT_INSTRUCTIONS,
-    });
-  } catch (error) {
-    if (error instanceof VisionAnalysisError) {
-      return NextResponse.json(
-        {
-          error: error.message,
-          code: error.code,
-          quota: {
-            basicCredits: sessionUser.basicCredits,
-            advancedCredits: sessionUser.advancedCredits,
-          },
-        },
-        { status: error.status }
-      );
-    }
-
-    console.error("[api/analysis] Unexpected vision error", {
-      errorName: error instanceof Error ? error.name : "Unknown",
-      mimeType: verifiedMimeType,
-      bytes: buffer.length,
-    });
+  const trustedGender = normalizeUserGender(sessionUser.gender);
+  if (!trustedGender) {
     return NextResponse.json(
       {
         error:
-          "The AI analysis engine could not process this image right now. No analysis credit was deducted.",
-        code: "ANALYSIS_FAILED",
+          "Please select your gender (Male or Female) in your profile before running AI skin analysis.",
+        code: "PROFILE_GENDER_REQUIRED",
+        category: "validation",
+        retryable: false,
+        requestId,
       },
-      { status: 502 }
+      { status: 400 }
     );
   }
 
-  const structured = buildStructuredReportPayload(
-    visionOutput.rawPayload ?? { ...visionOutput },
-    {
-      tier,
-      focus,
-      quality: qualitySummary,
-      concerns: runtimeConcerns,
-    }
-  );
-
-  const markers = visionOutput.markers.slice(0, tier === "advanced" ? 6 : 4).map((m, idx) => ({
-    index:
-      typeof m.index === "string" && m.index
-        ? m.index
-        : String(idx + 1).padStart(2, "0"),
-    label: typeof m.label === "string" ? m.label : "Visible Characteristic",
-    value: typeof m.value === "string" ? m.value : "Observed",
-  }));
-
-  const morningRoutineSteps = structured.advancedReport.recommendations.morning_routine;
-  const eveningRoutineSteps = structured.advancedReport.recommendations.evening_routine;
-  const suggestedRoutine =
-    morningRoutineSteps.length > 0 || eveningRoutineSteps.length > 0
-      ? [
-          { phase: "Morning Routine", steps: morningRoutineSteps },
-          { phase: "Evening Routine", steps: eveningRoutineSteps },
-        ]
-      : visionOutput.suggestedRoutine;
-
-  const detectedConcerns =
-    structured.advancedReport.structured_concerns.length > 0
-      ? structured.advancedReport.structured_concerns.map((c) => c.concern_name)
-      : visionOutput.detectedConcerns;
-
-  const analysisId = crypto.randomUUID();
-  const imgExt =
-    verifiedMimeType === "image/png"
-      ? ".png"
-      : verifiedMimeType === "image/webp"
-        ? ".webp"
-        : ".jpg";
-  const expectedStorageKey = retainImage ? `${sessionUser.id}/${analysisId}${imgExt}` : null;
+  let latestQuota = {
+    basicCredits: sessionUser.basicCredits,
+    advancedCredits: sessionUser.advancedCredits,
+  };
+  let wasReleasedOnError = false;
 
   try {
-    const consumed = await consumeCreditAndRecordAnalysis({
-      idempotencyKey,
-      analysisId,
-      userId: sessionUser.id,
-      requestId,
-      emailVerified: true,
-      isPrivileged: sessionUser.unlimitedAccess,
-      tier,
-      focus,
-      categories,
-      summary: structured.summary,
-      detectedConcerns,
-      markers,
-      recommendations: visionOutput.recommendations
-        .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
-        .slice(0, 5),
-      suggestedRoutine,
-      recommendedProductsNote:
-        typeof visionOutput.recommendedProductsNote === "string"
-          ? visionOutput.recommendedProductsNote
-          : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.",
-      advancedReport: structured.advancedReport,
-      imageStorageKey: expectedStorageKey,
-      imageMimeType: verifiedMimeType,
-      imageRetained: retainImage,
-    });
+    const formData = await request.formData();
+    const file = formData.get("image");
+    const tierRaw = formData.get("tier");
+    const focusRaw = formData.get("focus");
+    const captureModeRaw = formData.get("capture_mode");
+    const categoriesRaw = formData.get("categories");
+    const qualityRaw = formData.get("quality_report_json");
+    const profileRaw = formData.get("skin_profile_json");
+    const retainImage = formData.get("retain_image") !== "false";
 
-    if (!consumed.ok) {
-      return NextResponse.json(
-        {
-          error:
-            consumed.code === "QUOTA_EXHAUSTED"
-              ? "Your free analysis quota is exhausted. Please upgrade to continue."
-              : "Account session is no longer valid.",
-          code: consumed.code,
-          quota: consumed.user
-            ? {
-                basicCredits: consumed.user.basicCredits,
-                advancedCredits: consumed.user.advancedCredits,
-              }
-            : null,
-        },
-        { status: consumed.code === "QUOTA_EXHAUSTED" ? 403 : 401 }
+    const idempotencyHeader =
+      request.headers.get("x-idempotency-key") ||
+      request.headers.get("idempotency-key");
+    const idempotencyForm = formData.get("idempotency_key");
+    const idempotencyKey =
+      (typeof idempotencyHeader === "string" && idempotencyHeader.trim()) ||
+      (typeof idempotencyForm === "string" && idempotencyForm.trim()) ||
+      null;
+
+    if (idempotencyKey) {
+      const supaExisting = await findSupabaseAnalysisByIdempotencyKey(
+        sessionUser.id,
+        idempotencyKey
+      );
+      const localExisting = supaExisting
+        ? { user: sessionUser, analysis: supaExisting }
+        : await findAnalysisByIdempotencyKey(sessionUser.id, idempotencyKey);
+      if (localExisting) {
+        recordDiagnosticEvent({
+          requestId,
+          timestamp: new Date().toISOString(),
+          route: "/api/analysis",
+          stage: "completed",
+          durationMs: Date.now() - startedAt,
+          ok: true,
+          httpStatus: 200,
+          errorCode: "IDEMPOTENT_REPLAY",
+          errorCategory: "none",
+          safeMessage: "Returned previously persisted analysis for idempotency key without extra charge.",
+          model: null,
+          geminiHttpStatus: null,
+          retryCount: 0,
+          imageMeta: null,
+          dbStatus: "ok",
+          creditTxStatus: "idempotent_replay",
+        });
+        return NextResponse.json(
+          {
+            analysis: localExisting.analysis,
+            user: localExisting.user,
+            quota: {
+              basicCredits: localExisting.user.basicCredits,
+              advancedCredits: localExisting.user.advancedCredits,
+            },
+            idempotentReplay: true,
+            requestId,
+          },
+          { status: 200, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+
+    let categories: string[] = [];
+    if (typeof categoriesRaw === "string" && categoriesRaw.trim().length > 0) {
+      try {
+        const parsedCats = JSON.parse(categoriesRaw) as unknown;
+        if (Array.isArray(parsedCats)) {
+          categories = parsedCats
+            .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+            .slice(0, 6);
+        }
+      } catch {
+        categories = [];
+      }
+    }
+
+    let clientQuality: ClientQualityTelemetry | null = null;
+    if (typeof qualityRaw === "string" && qualityRaw.trim()) {
+      try {
+        clientQuality = JSON.parse(qualityRaw) as ClientQualityTelemetry;
+      } catch {
+        clientQuality = null;
+      }
+    }
+
+    let runtimeConcerns: UserConcerns | null = sessionUser.concerns;
+    if (typeof profileRaw === "string" && profileRaw.trim()) {
+      try {
+        const p = JSON.parse(profileRaw) as Record<string, unknown>;
+        runtimeConcerns = {
+          primaryGoal:
+            typeof p.primary_goal === "string"
+              ? p.primary_goal
+              : sessionUser.concerns?.primaryGoal || "",
+          skinType:
+            typeof p.skin_type === "string"
+              ? p.skin_type
+              : sessionUser.concerns?.skinType || "",
+          hairType:
+            typeof p.hair_type === "string"
+              ? p.hair_type
+              : sessionUser.concerns?.hairType || "",
+          sensitivity:
+            typeof p.sensitivity === "string"
+              ? p.sensitivity
+              : sessionUser.concerns?.sensitivity,
+          notes: sessionUser.concerns?.notes || "",
+        };
+      } catch {
+        // Keep stored concerns
+      }
+    }
+
+    const tier: AnalysisTierId =
+      typeof tierRaw === "string" && ALLOWED_TIERS.has(tierRaw as AnalysisTierId)
+        ? (tierRaw as AnalysisTierId)
+        : "basic";
+    const focus: AnalysisFocusId =
+      typeof focusRaw === "string" &&
+      ALLOWED_FOCUSES.has(focusRaw as AnalysisFocusId)
+        ? (focusRaw as AnalysisFocusId)
+        : categories.includes("Hair and scalp") && categories.length === 1
+          ? "hair-and-scalp"
+          : categories.includes("Hair and scalp")
+            ? "skin-and-hair"
+            : "facial-skin";
+
+    if (!(file instanceof File) || file.size === 0) {
+      throw new ImageValidationError(
+        "EMPTY_IMAGE",
+        "Please upload or capture a valid image before running analysis.",
+        400
       );
     }
 
-    if (retainImage && !consumed.idempotentReplay) {
-      await storePrivateAnalysisImage({
-        userId: sessionUser.id,
-        analysisId: consumed.analysis.id,
-        mimeType: verifiedMimeType,
-        bytes: imgBytes,
+    stageRef.current = "image_prep";
+    const arrayBuffer = await file.arrayBuffer();
+    const imgBytes = new Uint8Array(arrayBuffer);
+    const inspected = validateAndInspectImageBytes(imgBytes, file.type);
+
+    imageMeta = {
+      mimeType: inspected.mimeType,
+      byteSize: inspected.byteSize,
+      width: inspected.width,
+      height: inspected.height,
+      aspectRatio: Number((inspected.width / Math.max(1, inspected.height)).toFixed(2)),
+    };
+
+    stageRef.current = "quality_check";
+    if (
+      inspected.width < MIN_SERVER_DIMENSION_PX ||
+      inspected.height < MIN_SERVER_DIMENSION_PX
+    ) {
+      recordDiagnosticEvent({
+        requestId,
+        timestamp: new Date().toISOString(),
+        route: "/api/analysis",
+        stage: stageRef.current,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        httpStatus: 422,
+        errorCode: "POOR_IMAGE_QUALITY",
+        errorCategory: "image_quality",
+        safeMessage: `Image resolution ${inspected.width}x${inspected.height} below minimum ${MIN_SERVER_DIMENSION_PX}px.`,
+        model: null,
+        geminiHttpStatus: null,
+        retryCount: 0,
+        imageMeta,
+        dbStatus: "not_reached",
+        creditTxStatus: "not_deducted_on_error",
       });
+      return NextResponse.json(
+        {
+          error:
+            `Photo resolution (${inspected.width}x${inspected.height}) is too small for reliable cosmetic skin or hair observation. Please upload a clear close-up photo. No analysis credit was deducted.`,
+          code: "POOR_IMAGE_QUALITY",
+          category: "image_quality",
+          retryable: false,
+          requestId,
+        },
+        { status: 422 }
+      );
     }
 
-    return NextResponse.json(
-      {
-        analysis: consumed.analysis,
-        user: consumed.user,
-        idempotentReplay: Boolean(consumed.idempotentReplay),
-        quota: {
-          basicCredits: consumed.user.basicCredits,
-          advancedCredits: consumed.user.advancedCredits,
+    const qualitySummary = computeImageQualitySummary(
+      { width: inspected.width, height: inspected.height },
+      clientQuality
+    );
+
+    stageRef.current = "quota_check";
+    const requiredCost = getConfiguredAnalysisCreditCost(tier);
+    const remainingCredits =
+      tier === "advanced"
+        ? sessionUser.advancedCredits
+        : sessionUser.basicCredits;
+
+    if (!sessionUser.unlimitedAccess && remainingCredits < requiredCost) {
+      recordDiagnosticEvent({
+        requestId,
+        timestamp: new Date().toISOString(),
+        route: "/api/analysis",
+        stage: stageRef.current,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        httpStatus: 403,
+        errorCode: "QUOTA_EXHAUSTED",
+        errorCategory: "quota_exhausted",
+        safeMessage: "Tier credit quota exhausted prior to AI execution.",
+        model: null,
+        geminiHttpStatus: null,
+        retryCount: 0,
+        imageMeta,
+        dbStatus: "not_reached",
+        creditTxStatus: "quota_exhausted",
+      });
+      return NextResponse.json(
+        {
+          error: `Your Free plan ${tier === "advanced" ? "Advanced AI Analysis" : "Basic AI Analysis"} quota is exhausted (${remainingCredits} remaining, ${requiredCost} required). Upgrade your plan on Pricing to continue.`,
+          code: "QUOTA_EXHAUSTED",
+          category: "quota_exhausted",
+          retryable: false,
+          requestId,
+          quota: latestQuota,
         },
+        { status: 403 }
+      );
+    }
+
+    const executePipeline = async (): Promise<AnalysisApiSuccessBody> => {
+      const analysisId = crypto.randomUUID();
+      const reservation = await reserveAuthoritativeAnalysisCredit({
+        user: sessionUser,
+        tier,
+        analysisId,
+        idempotencyKey,
+        reason: `Reserved ${requiredCost} ${tier} credit for ${focus} analysis`,
+      });
+
+      if (!reservation.ok) {
+        latestQuota = {
+          basicCredits: reservation.basicCredits,
+          advancedCredits: reservation.advancedCredits,
+        };
+        if (reservation.outcome === "in_progress_duplicate") {
+          throw new GeminiAnalysisError({
+            code: "REQUEST_IN_PROGRESS",
+            message:
+              "An identical analysis request is already being processed. Please wait a moment without re-charging your credits.",
+            httpStatus: 409,
+            category: "unknown",
+            retryable: true,
+          });
+        }
+        throw new GeminiAnalysisError({
+          code: "QUOTA_EXHAUSTED",
+          message:
+            "Your available analysis credits are exhausted. Please upgrade to continue.",
+          httpStatus: 403,
+          category: "quota_exhausted",
+          retryable: false,
+        });
+      }
+
+      if (reservation.outcome === "idempotent_completed") {
+        latestQuota = {
+          basicCredits: reservation.basicCredits,
+          advancedCredits: reservation.advancedCredits,
+        };
+        const replayAnalysis =
+          reservation.existingAnalysis ??
+          (idempotencyKey
+            ? (await findAnalysisByIdempotencyKey(sessionUser.id, idempotencyKey))
+                ?.analysis
+            : null);
+        if (replayAnalysis) {
+          const replayUser: PublicUser = reservation.existingUser ?? {
+            ...sessionUser,
+            basicCredits: reservation.basicCredits,
+            advancedCredits: reservation.advancedCredits,
+          };
+          return {
+            analysis: replayAnalysis,
+            user: replayUser,
+            quota: latestQuota,
+            transaction: {
+              id: reservation.transactionId,
+              analysisId: replayAnalysis.id,
+              transactionType: "charge",
+              creditTier: tier,
+              creditAmount: -reservation.cost,
+              previousBalance: reservation.previousBalance,
+              newBalance: reservation.newBalance,
+              status: "completed",
+            },
+            idempotentReplay: true,
+            modelUsed: "idempotent-replay",
+            requestId,
+          };
+        }
+      }
+
+      try {
+        stageRef.current = "gemini_request";
+        const visionResult = await runGeminiVisionAnalysis({
+          base64Data: inspected.base64Data,
+          mimeType: inspected.mimeType,
+          tier,
+          focus,
+          categories,
+          gender: trustedGender,
+          concerns: runtimeConcerns,
+          qualitySummary,
+        });
+
+        modelUsed = visionResult.modelUsed;
+        geminiHttpStatus = visionResult.geminiHttpStatus;
+        retryCount = visionResult.retryCount;
+
+        stageRef.current = "schema_parse";
+        const structured = buildStructuredReportPayload(visionResult.output, {
+          tier,
+          focus,
+          quality: qualitySummary,
+          concerns: runtimeConcerns,
+        });
+
+        const markers = visionResult.output.markers
+          .slice(0, tier === "advanced" ? 6 : 4)
+          .map((m, idx) => ({
+            index:
+              typeof m.index === "string" && m.index
+                ? m.index
+                : String(idx + 1).padStart(2, "0"),
+            label: typeof m.label === "string" ? m.label : "Visible Characteristic",
+            value: typeof m.value === "string" ? m.value : "Observed",
+          }));
+
+        const morningRoutineSteps =
+          structured.advancedReport.recommendations.morning_routine;
+        const eveningRoutineSteps =
+          structured.advancedReport.recommendations.evening_routine;
+        const suggestedRoutine = [
+          { phase: "Morning Routine", steps: morningRoutineSteps },
+          { phase: "Evening Routine", steps: eveningRoutineSteps },
+        ];
+
+        const imgExt =
+          inspected.mimeType === "image/png"
+            ? ".png"
+            : inspected.mimeType === "image/webp"
+              ? ".webp"
+              : ".jpg";
+        const expectedStorageKey = retainImage
+          ? `${sessionUser.id}/${analysisId}${imgExt}`
+          : null;
+        const captureMode =
+          typeof captureModeRaw === "string" && captureModeRaw.trim()
+            ? captureModeRaw.trim().slice(0, 40)
+            : null;
+        const inlineImageBase64 =
+          retainImage && inspected.byteSize <= 1572864
+            ? inspected.base64Data
+            : null;
+
+        const cleanRecommendations = visionResult.output.recommendations
+          .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+          .slice(0, 5);
+        const cleanProductNote =
+          typeof visionResult.output.recommendedProductsNote === "string"
+            ? visionResult.output.recommendedProductsNote
+            : "Choose gentle, fragrance-free skincare formulations aligned with your visible skin characteristics.";
+
+        const createdAt = new Date().toISOString();
+        const reportVerification = buildReportVerificationRecord({
+          analysisId,
+          customerName: sessionUser.name || sessionUser.email,
+          generatedAt: createdAt,
+          engineName: `Skinbeauty4u AI Vision Engine (${visionResult.modelUsed})`,
+        });
+        const analysisToPersist: StoredAnalysis = {
+          id: analysisId,
+          userId: sessionUser.id,
+          tier,
+          focus,
+          captureMode,
+          categories,
+          summary: structured.summary,
+          detectedConcerns: structured.advancedReport.structured_concerns.map(
+            (c) => c.concern_name
+          ),
+          markers,
+          recommendations: cleanRecommendations,
+          suggestedRoutine,
+          recommendedProductsNote: cleanProductNote,
+          reportVerification,
+          advancedReport: structured.advancedReport as unknown as Record<string, unknown>,
+          imageStorageKey: expectedStorageKey,
+          imageMimeType: inspected.mimeType,
+          imageDataBase64: inlineImageBase64,
+          imageRetained: retainImage,
+          idempotencyKey,
+          createdAt,
+        };
+
+        stageRef.current = "persistence";
+        const finalized = await finalizeAuthoritativeAnalysisCreditAndRecord({
+          backendSource: reservation.backendSource,
+          transactionId: reservation.transactionId,
+          reservationToken: reservation.reservationToken,
+          user: sessionUser,
+          analysis: analysisToPersist,
+          reason: `Completed ${tier} ${focus} AI analysis`,
+        });
+
+        latestQuota = {
+          basicCredits: finalized.user.basicCredits,
+          advancedCredits: finalized.user.advancedCredits,
+        };
+
+        if (retainImage) {
+          await storePrivateAnalysisImage({
+            userId: sessionUser.id,
+            analysisId,
+            mimeType: inspected.mimeType,
+            bytes: inspected.bytes,
+          });
+        }
+
+        return {
+          analysis: finalized.analysis,
+          user: finalized.user,
+          quota: latestQuota,
+          transaction: finalized.transaction,
+          idempotentReplay: false,
+          modelUsed: visionResult.modelUsed,
+          requestId,
+        };
+      } catch (pipelineError) {
+        const released = await releaseAuthoritativeAnalysisCredit({
+          backendSource: reservation.backendSource,
+          user: sessionUser,
+          transactionId: reservation.transactionId,
+          analysisId,
+          reservationToken: reservation.reservationToken,
+          reason:
+            pipelineError instanceof Error
+              ? `AI analysis failed (${pipelineError.message.slice(0, 120)}) — credit released`
+              : "AI analysis failed — credit released",
+        });
+        latestQuota = {
+          basicCredits: released.basicCredits,
+          advancedCredits: released.advancedCredits,
+        };
+        wasReleasedOnError = released.released;
+        throw pipelineError;
+      }
+    };
+
+    const inFlightKey = idempotencyKey
+      ? `${sessionUser.id}:${idempotencyKey}`
+      : null;
+
+    let result: AnalysisApiSuccessBody;
+    if (inFlightKey) {
+      let pending = inFlightIdempotentAnalyses.get(inFlightKey);
+      if (!pending) {
+        pending = executePipeline().finally(() => {
+          inFlightIdempotentAnalyses.delete(inFlightKey);
+        });
+        inFlightIdempotentAnalyses.set(inFlightKey, pending);
+      }
+      result = await pending;
+    } else {
+      result = await executePipeline();
+    }
+
+    let reviewInvitationStatus: "pending" | "dismissed" | "submitted" | null =
+      null;
+    if (focus !== "hair-and-scalp") {
+      reviewInvitationStatus = await triggerReviewInvitationOnAnalysisSuccess(
+        sessionUser.id,
+        result.analysis.id
+      );
+    }
+
+    recordDiagnosticEvent({
+      requestId,
+      timestamp: new Date().toISOString(),
+      route: "/api/analysis",
+      stage: "completed",
+      durationMs: Date.now() - startedAt,
+      ok: true,
+      httpStatus: 200,
+      errorCode: result.idempotentReplay ? "IDEMPOTENT_REPLAY" : "OK",
+      errorCategory: "none",
+      safeMessage: "AI visual analysis completed and persisted.",
+      model: modelUsed,
+      geminiHttpStatus,
+      retryCount,
+      imageMeta,
+      dbStatus: "ok",
+      creditTxStatus: result.idempotentReplay
+        ? "idempotent_replay"
+        : sessionUser.unlimitedAccess
+          ? "skipped_unlimited"
+          : "deducted",
+    });
+
+    const response = NextResponse.json(
+      {
+        ...result,
+        reviewInvitationStatus,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
+    if (reviewInvitationStatus === "pending") {
+      response.cookies.set(
+        REVIEW_INVITATION_COOKIE,
+        encodeInvitationCookie(sessionUser.id, "pending", result.analysis.id),
+        getInvitationCookieOptions()
+      );
+    }
+    return response;
   } catch (error) {
-    const errMsg = error instanceof Error ? error.message : "UNKNOWN_ERROR";
     if (
-      errMsg === "SUPABASE_SCHEMA_MISSING" ||
-      errMsg === "SUPABASE_CREDITS_UNAVAILABLE" ||
-      (error instanceof Error &&
-        (error.name === "SupabaseSchemaError" || error.name === "SupabaseCreditsError"))
+      error instanceof SupabaseSchemaError ||
+      error instanceof SupabaseCreditsError
     ) {
-      console.error("[api/analysis] Supabase credit backend error:", errMsg);
       return NextResponse.json(
         {
           error:
             "Account credit storage is temporarily unavailable. No analysis credit was deducted.",
-          code:
-            errMsg === "SUPABASE_SCHEMA_MISSING"
-              ? "SUPABASE_SCHEMA_MISSING"
-              : "SUPABASE_CREDITS_UNAVAILABLE",
-          quota: {
-            basicCredits: sessionUser.basicCredits,
-            advancedCredits: sessionUser.advancedCredits,
-          },
+          code: error.code,
+          category: "database_error",
+          retryable: true,
+          requestId,
+          quota: latestQuota,
         },
         { status: 503 }
       );
     }
 
-    console.error("[api/analysis] Failed to persist analysis record", {
-      errorCode:
-        error && typeof error === "object" && "code" in error
-          ? String((error as { code?: unknown }).code)
-          : "STORE_ERROR",
+    if (error instanceof ImageValidationError) {
+      const category =
+        error.code === "CORRUPTED_IMAGE"
+          ? "image_corrupted"
+          : error.code === "UNSUPPORTED_IMAGE_FORMAT"
+            ? "unsupported_format"
+            : "validation";
+
+      recordDiagnosticEvent({
+        requestId,
+        timestamp: new Date().toISOString(),
+        route: "/api/analysis",
+        stage: stageRef.current,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        httpStatus: error.httpStatus,
+        errorCode: error.code,
+        errorCategory: category,
+        safeMessage: error.message,
+        model: modelUsed,
+        geminiHttpStatus,
+        retryCount,
+        imageMeta,
+        dbStatus: "not_reached",
+        creditTxStatus: "not_deducted_on_error",
+      });
+
+      return NextResponse.json(
+        {
+          error: `${error.message} No analysis credit was deducted.`,
+          code: error.code,
+          category,
+          retryable: false,
+          requestId,
+          quota: latestQuota,
+        },
+        { status: error.httpStatus }
+      );
+    }
+
+    if (error instanceof GeminiAnalysisError) {
+      recordDiagnosticEvent({
+        requestId,
+        timestamp: new Date().toISOString(),
+        route: "/api/analysis",
+        stage: stageRef.current,
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        httpStatus: error.httpStatus,
+        errorCode: error.code,
+        errorCategory: error.category,
+        safeMessage: error.message,
+        model: error.model ?? modelUsed,
+        geminiHttpStatus: error.geminiHttpStatus,
+        retryCount: error.retryCount,
+        imageMeta,
+        dbStatus: stageRef.current === "persistence" ? "error" : "not_reached",
+        creditTxStatus:
+          error.category === "quota_exhausted"
+            ? "quota_exhausted"
+            : wasReleasedOnError
+              ? "released_on_error"
+              : "not_deducted_on_error",
+      });
+
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+          category: error.category,
+          retryable: error.retryable,
+          requestId,
+          quota: latestQuota,
+        },
+        { status: error.httpStatus }
+      );
+    }
+
+    const isPersistenceFailure = stageRef.current === "persistence";
+    const errorCode = isPersistenceFailure
+      ? "DB_PERSISTENCE_FAILED"
+      : "ANALYSIS_FAILED";
+    const errorCategory = isPersistenceFailure ? "database_error" : "unknown";
+
+    recordDiagnosticEvent({
+      requestId,
+      timestamp: new Date().toISOString(),
+      route: "/api/analysis",
+      stage: stageRef.current,
+      durationMs: Date.now() - startedAt,
+      ok: false,
+      httpStatus: 502,
+      errorCode,
+      errorCategory,
+      safeMessage:
+        error instanceof Error ? error.message : "Unhandled analysis error",
+      model: modelUsed,
+      geminiHttpStatus,
+      retryCount,
+      imageMeta,
+      dbStatus: isPersistenceFailure ? "error" : "not_reached",
+      creditTxStatus: wasReleasedOnError
+        ? "released_on_error"
+        : "not_deducted_on_error",
     });
+
     return NextResponse.json(
       {
-        error:
-          "Unable to save your analysis results right now. No analysis credit was deducted.",
-        code: "STORAGE_FAILED",
+        error: isPersistenceFailure
+          ? "Could not save your generated report right now. No analysis credit was deducted — please retry."
+          : "The AI analysis engine could not process this image right now. No analysis credit was deducted.",
+        code: errorCode,
+        category: errorCategory,
+        retryable: true,
+        requestId,
+        quota: latestQuota,
       },
-      { status: 500 }
+      { status: isPersistenceFailure ? 500 : 502 }
     );
   }
 }

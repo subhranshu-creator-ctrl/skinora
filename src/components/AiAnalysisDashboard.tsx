@@ -33,6 +33,7 @@ import {
   runBrowserQualityCheck,
   type BrowserQualityCheck,
 } from "@/lib/browserVision";
+import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import type { PublicUser, StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -43,7 +44,7 @@ interface AiAnalysisDashboardProps {
   initialFocus?: "skin" | "hair";
   embedded?: boolean;
   onModeChange?: (mode: "skin" | "hair") => void;
-  onAnalysisCompleted?: () => void;
+  onAnalysisCompleted?: (updatedUser?: PublicUser) => void;
   onBackToOverview?: () => void;
 }
 
@@ -444,11 +445,32 @@ export function AiAnalysisDashboard({
   const [concernStatus, setConcernStatus] = useState("");
   const [savingConcerns, setSavingConcerns] = useState(false);
 
+  const [inlineGenderChoice, setInlineGenderChoice] = useState<
+    UserGender | ""
+  >(normalizeUserGender(initialUser.gender) ?? "");
+  const [savingInlineGender, setSavingInlineGender] = useState(false);
+  const [inlineGenderError, setInlineGenderError] = useState("");
+  const effectiveUserGender =
+    normalizeUserGender(user.gender) ?? normalizeUserGender(initialUser.gender);
+
+  // Per-analysis automatic customer review submission state
+  const [analysisReviewRating, setAnalysisReviewRating] = useState(5);
+  const [analysisReviewText, setAnalysisReviewText] = useState("");
+  const [analysisReviewSubmitting, setAnalysisReviewSubmitting] =
+    useState(false);
+  const [analysisReviewError, setAnalysisReviewError] = useState("");
+  const [submittedReviewByAnalysis, setSubmittedReviewByAnalysis] = useState<
+    Record<string, { rating: number; reviewText: string }>
+  >({});
+
   // Photo Upload & Camera State
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const sessionReportArtifactsRef = useRef<
+    Map<string, { file: File; analysis: StoredAnalysis }>
+  >(new Map());
 
   const [analysisTier, setAnalysisTier] = useState<AnalysisTierId>(
     initialUser.basicCredits > 0
@@ -469,10 +491,17 @@ export function AiAnalysisDashboard({
   >(["texture", "density", "scalp", "hairline"]);
 
   const [status, setStatus] = useState<ScanStatus>("idle");
+  const [scanStageText, setScanStageText] = useState(
+    "Preparing and validating photograph..."
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [analysisError, setAnalysisError] = useState("");
+  const [creditNotice, setCreditNotice] = useState("");
+  const [retryableError, setRetryableError] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const inFlightSubmitRef = useRef(false);
+  const attemptIdempotencyKeyRef = useRef<string | null>(null);
 
   // Hybrid Browser Pre-flight, Hair Capture Mode, Consent & FastAPI CV Report State
   const [hairCaptureMode, setHairCaptureMode] =
@@ -713,11 +742,95 @@ export function AiAnalysisDashboard({
     }
   };
 
-  const stagePhotoFile = (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      setAnalysisError("Please choose a valid image file (JPG, PNG, or WebP).");
+  const normalizeUploadedPhotoFile = async (file: File): Promise<File> => {
+    if (typeof document === "undefined") {
+      return file;
+    }
+    const maxEdge = 1600;
+    try {
+      // Decode with browser EXIF orientation awareness where supported
+      let width = 0;
+      let height = 0;
+      let drawSource: CanvasImageSource | null = null;
+      let cleanupBitmap: (() => void) | null = null;
+
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bitmap = await createImageBitmap(file, {
+            imageOrientation: "from-image",
+          });
+          width = bitmap.width;
+          height = bitmap.height;
+          drawSource = bitmap;
+          cleanupBitmap = () => bitmap.close();
+        } catch {
+          drawSource = null;
+        }
+      }
+
+      if (!drawSource) {
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const img = new window.Image();
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("Failed to load image"));
+            img.src = objectUrl;
+          });
+          width = img.naturalWidth || 960;
+          height = img.naturalHeight || 720;
+          drawSource = img;
+          cleanupBitmap = () => URL.revokeObjectURL(objectUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          throw err;
+        }
+      }
+
+      try {
+        const needsResize = Math.max(width, height) > maxEdge;
+        const needsFormatNormalization =
+          file.type === "image/webp" || file.type === "image/png" || file.size > 2_500_000;
+
+        if (!needsResize && !needsFormatNormalization && file.type === "image/jpeg") {
+          return file;
+        }
+
+        const scale = needsResize ? maxEdge / Math.max(width, height) : 1;
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return file;
+        // Composite onto warm ivory background so transparent PNGs become clean RGB JPEGs
+        ctx.fillStyle = "#FAF8F2";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(drawSource, 0, 0, targetW, targetH);
+        const jpegBlob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.92)
+        );
+        if (!jpegBlob) return file;
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "uploaded-photo";
+        return new File([jpegBlob], `${baseName}.jpg`, { type: "image/jpeg" });
+      } finally {
+        cleanupBitmap?.();
+      }
+    } catch {
+      return file;
+    }
+  };
+
+  const stagePhotoFile = async (rawFile: File) => {
+    const extAllowed = /\.(jpe?g|png|webp)$/i.test(rawFile.name);
+    if (!rawFile.type.startsWith("image/") && !extAllowed) {
+      setAnalysisError("Please choose a valid image file (JPG, JPEG, PNG, or WebP).");
+      setRetryableError(false);
       return;
     }
+    const file = await normalizeUploadedPhotoFile(rawFile);
+    attemptIdempotencyKeyRef.current = null;
     stopCameraStream();
     revokeObjectUrl();
     const url = URL.createObjectURL(file);
@@ -725,6 +838,7 @@ export function AiAnalysisDashboard({
     setPreviewUrl(url);
     setSelectedFile(file);
     setAnalysisError("");
+    setRetryableError(false);
     setBrowserQuality(null);
     setStatus("ready");
 
@@ -741,7 +855,7 @@ export function AiAnalysisDashboard({
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      stagePhotoFile(file);
+      void stagePhotoFile(file);
     }
     event.target.value = "";
   };
@@ -751,7 +865,7 @@ export function AiAnalysisDashboard({
     setDragActive(false);
     const file = event.dataTransfer.files?.[0];
     if (file) {
-      stagePhotoFile(file);
+      void stagePhotoFile(file);
     }
   };
 
@@ -805,10 +919,10 @@ export function AiAnalysisDashboard({
         const capturedFile = new File([blob], "camera-capture.jpg", {
           type: "image/jpeg",
         });
-        stagePhotoFile(capturedFile);
+        void stagePhotoFile(capturedFile);
       },
       "image/jpeg",
-      0.9
+      0.92
     );
   };
 
@@ -857,10 +971,36 @@ export function AiAnalysisDashboard({
     setOfficialPdfError("");
     setOfficialPdfSuccess("");
     try {
-      const res = await fetch(
+      let res = await fetch(
         `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
-        { credentials: "same-origin" }
+        { credentials: "same-origin", cache: "no-store" }
       );
+
+      const cachedArtifact = sessionReportArtifactsRef.current.get(reportId);
+      const photoMissingOnServer =
+        res.status === 404 ||
+        (res.ok && res.headers.get("X-Skinbeauty-Photo-Embedded") === "0");
+
+      if (photoMissingOnServer && cachedArtifact && retainImage) {
+        const recoveryForm = new FormData();
+        recoveryForm.append("user_image", cachedArtifact.file);
+        recoveryForm.append(
+          "analysis_snapshot",
+          JSON.stringify(cachedArtifact.analysis)
+        );
+        const recoveryRes = await fetch(
+          `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            body: recoveryForm,
+          }
+        );
+        if (recoveryRes.ok) {
+          res = recoveryRes;
+        }
+      }
+
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as {
           detail?: string;
@@ -932,11 +1072,54 @@ export function AiAnalysisDashboard({
     }
   };
 
+  const handleSaveInlineGender = async () => {
+    if (savingInlineGender) return;
+    if (!inlineGenderChoice) {
+      setInlineGenderError("Please select Male or Female to continue.");
+      return;
+    }
+    setSavingInlineGender(true);
+    setInlineGenderError("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gender: inlineGenderChoice }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: PublicUser;
+      };
+      if (!res.ok || !data.user) {
+        setInlineGenderError(
+          data.error ?? "Unable to save your gender right now."
+        );
+        return;
+      }
+      setUser(data.user);
+      setAnalysisError("");
+      onAnalysisCompleted?.(data.user);
+    } catch {
+      setInlineGenderError("Network error while updating your gender.");
+    } finally {
+      setSavingInlineGender(false);
+    }
+  };
+
   const handleAnalyseSkin = async () => {
-    if (status === "scanning") {
+    if (inFlightSubmitRef.current || status === "scanning") {
       return;
     }
     setAnalysisError("");
+    setRetryableError(false);
+
+    if (!effectiveUserGender) {
+      setAnalysisError(
+        "Please select your gender (Male or Female) below before running AI Skin Analysis."
+      );
+      return;
+    }
     if (!selectedFile) {
       setAnalysisError("Please upload or take a photo before running analysis.");
       return;
@@ -976,93 +1159,37 @@ export function AiAnalysisDashboard({
           selectedCategories.includes(c.id)
         ).map((c) => c.label);
 
-    setStatus("scanning");
-    const submissionIdempotencyKey = crypto.randomUUID();
-    try {
-      const uploadFile = await prepareImageForUpload(selectedFile);
-      const attemptRequestId =
+    if (!attemptIdempotencyKeyRef.current) {
+      attemptIdempotencyKeyRef.current =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
           : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    const idempotencyKey = attemptIdempotencyKeyRef.current;
 
-      // 1. Attempt FastAPI CV + Model Registry backend first
-      const fastApiForm = new FormData();
-      fastApiForm.append("image", uploadFile);
-      fastApiForm.append("tier", analysisTier);
-      fastApiForm.append("retain_image", String(retainImage));
-      fastApiForm.append("image_consent", String(imageConsent));
-      let loadedCvReport: BackendDetailedReport | null = null;
-      if (isHairMode) {
-        fastApiForm.append("capture_mode", hairCaptureMode);
-        fastApiForm.append("hair_type", hairType);
-        if (hairGoals.trim()) {
-          fastApiForm.append("hair_goals", hairGoals.trim());
-        }
-      } else {
-        fastApiForm.append("skin_type", skinType);
-        fastApiForm.append(
-          "skin_profile_json",
-          JSON.stringify({
-            ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
-            skin_type: skinType,
-            sensitivity: skinSensitivity,
-            primary_goal: primaryGoal,
-            secondary_goals: categoryLabels,
-            hair_type: hairType,
-            ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
-            current_routine: currentRoutine,
-            current_products: currentProducts,
-            ingredient_sensitivities: ingredientSensitivities,
-            product_reactions: productReactions,
-          })
-        );
-      }
+    inFlightSubmitRef.current = true;
+    setAnalysisError("");
+    setCreditNotice("");
+    setRetryableError(false);
+    setStatus("scanning");
+    setScanStageText(
+      isHairMode
+        ? "Reserving credit & running AI visible hair analysis..."
+        : "Reserving credit & running AI visible skin analysis..."
+    );
+    try {
+      const uploadFile = await prepareImageForUpload(selectedFile);
 
-      const fastApiEndpoint = isHairMode
-        ? "/api/hair/analyze"
-        : "/api/skin/analyze";
-      const cvRes = await fetch(fastApiEndpoint, {
-        method: "POST",
-        credentials: "same-origin",
-        body: fastApiForm,
-      });
-
-      if (cvRes.status === 422 || cvRes.status === 400 || cvRes.status === 403) {
-        const cvText = await cvRes.text();
-        let errBody: {
-          error?: string;
-          detail?: { error?: string; quality_metrics?: { failure_reasons?: string[] } } | string;
-        } = {};
-        try {
-          errBody = cvText ? (JSON.parse(cvText) as typeof errBody) : {};
-        } catch {
-          errBody = {};
-        }
-        const msg =
-          typeof errBody.detail === "string"
-            ? errBody.detail
-            : errBody.detail?.quality_metrics?.failure_reasons?.[0] ||
-              errBody.detail?.error ||
-              errBody.error ||
-              "Image did not pass backend quality validation.";
-        setAnalysisError(msg);
-        setStatus("ready");
-        return;
-      }
-
-      if (cvRes.ok) {
-        loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
-      } else {
-        setBackendReport(null);
-      }
-
-      // 2. Run existing Next.js /api/analysis pipeline if configured (preserves credits & StoredAnalysis history)
+      // 1. Run authoritative Next.js /api/analysis (DB credit reserve -> Gemini Vision -> ledger commit / release on failure)
       const formData = new FormData();
       formData.append("image", uploadFile);
       formData.append("tier", analysisTier);
       formData.append("focus", focusToSend);
+      formData.append("idempotency_key", idempotencyKey);
+      if (isHairMode) {
+        formData.append("capture_mode", hairCaptureMode);
+      }
       formData.append("retain_image", String(retainImage));
-      formData.append("idempotency_key", submissionIdempotencyKey);
       formData.append("categories", JSON.stringify(categoryLabels));
       if (browserQuality) {
         formData.append("quality_report_json", JSON.stringify(browserQuality));
@@ -1080,13 +1207,12 @@ export function AiAnalysisDashboard({
           current_products: currentProducts,
         })
       );
-      formData.append("requestId", attemptRequestId);
 
       const res = await fetch("/api/analysis", {
         method: "POST",
         credentials: "same-origin",
         headers: {
-          "Idempotency-Key": submissionIdempotencyKey,
+          "x-idempotency-key": idempotencyKey,
         },
         body: formData,
       });
@@ -1094,9 +1220,20 @@ export function AiAnalysisDashboard({
       const rawText = await res.text();
       let data: {
         error?: string;
+        code?: string;
+        retryable?: boolean;
+        idempotentReplay?: boolean;
         analysis?: StoredAnalysis;
         user?: PublicUser;
         quota?: { basicCredits: number; advancedCredits: number };
+        transaction?: {
+          id: string;
+          transactionType: string;
+          creditAmount: number;
+          previousBalance: number;
+          newBalance: number;
+          status: string;
+        } | null;
       } = {};
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
@@ -1110,13 +1247,14 @@ export function AiAnalysisDashboard({
       }
 
       if (res.status === 401) {
-        router.push(
-          `/signin?next=${encodeURIComponent(
-            workspaceMode === "hair"
-              ? "/ai-analysis/dashboard?focus=hair"
-              : "/ai-analysis/dashboard"
-          )}`
-        );
+        const dest = embedded
+          ? workspaceMode === "hair"
+            ? "/dashboard?tab=hair-analysis"
+            : "/dashboard?tab=skin-analysis"
+          : workspaceMode === "hair"
+            ? "/ai-analysis/dashboard?focus=hair"
+            : "/ai-analysis/dashboard";
+        router.push(`/signin?next=${encodeURIComponent(dest)}`);
         return;
       }
 
@@ -1129,42 +1267,122 @@ export function AiAnalysisDashboard({
       }
 
       if (!res.ok || !data.analysis) {
-        if (loadedCvReport?.analysis_id) {
-          void fetch(`/api/analysis/${encodeURIComponent(loadedCvReport.analysis_id)}`, {
-            method: "DELETE",
-            credentials: "same-origin",
-          }).catch(() => {});
+        if (res.status === 400 || res.status === 403 || res.status === 422) {
+          attemptIdempotencyKeyRef.current = null;
         }
-        setBackendReport(null);
         setAnalysisError(
           data.error ??
-            "The analysis service could not process your photo right now. No credit was used."
+            "The AI analysis engine could not process your photo right now. No analysis credit was deducted."
+        );
+        setRetryableError(
+          typeof data.retryable === "boolean"
+            ? data.retryable
+            : res.status >= 500 || res.status === 429 || res.status === 409
         );
         setStatus("ready");
         return;
       }
 
-      if (loadedCvReport) {
-        setBackendReport(loadedCvReport);
-      } else {
+      setScanStageText("Saving consultancy report & synchronizing credits...");
+      attemptIdempotencyKeyRef.current = null;
+
+      const confirmedUser: PublicUser = data.user ?? {
+        ...user,
+        basicCredits: data.quota?.basicCredits ?? user.basicCredits,
+        advancedCredits: data.quota?.advancedCredits ?? user.advancedCredits,
+      };
+      setUser(confirmedUser);
+
+      if (!hasUnlimited) {
+        const updatedRemaining =
+          analysisTier === "advanced"
+            ? confirmedUser.advancedCredits
+            : confirmedUser.basicCredits;
+        if (data.idempotentReplay) {
+          setCreditNotice(
+            "Duplicate request matched your saved analysis — no extra credit was deducted."
+          );
+        } else {
+          setCreditNotice(
+            `Analysis complete — 1 ${analysisTier} credit deducted (${updatedRemaining} ${analysisTier} remaining).`
+          );
+        }
+      }
+
+      sessionReportArtifactsRef.current.set(data.analysis.id, {
+        file: selectedFile,
+        analysis: data.analysis,
+      });
+      setAnalyses((prev) => {
+        const exists = prev.some((item) => item.id === data.analysis!.id);
+        return exists ? prev : [data.analysis!, ...prev];
+      });
+      setActiveResult(data.analysis);
+
+      // 2. Enrich with optional FastAPI CV telemetry after authoritative ledger finalization
+      try {
+        const fastApiForm = new FormData();
+        fastApiForm.append("image", selectedFile);
+        fastApiForm.append("tier", analysisTier);
+        fastApiForm.append("retain_image", String(retainImage));
+        fastApiForm.append("image_consent", String(imageConsent));
+        if (isHairMode) {
+          fastApiForm.append("capture_mode", hairCaptureMode);
+          fastApiForm.append("hair_type", hairType);
+          if (hairGoals.trim()) {
+            fastApiForm.append("hair_goals", hairGoals.trim());
+          }
+        } else {
+          fastApiForm.append("skin_type", skinType);
+          fastApiForm.append(
+            "skin_profile_json",
+            JSON.stringify({
+              ...(ageRange !== "Not specified" ? { age_range: ageRange } : {}),
+              skin_type: skinType,
+              sensitivity: skinSensitivity,
+              primary_goal: primaryGoal,
+              secondary_goals: categoryLabels,
+              hair_type: hairType,
+              ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
+              current_routine: currentRoutine,
+              current_products: currentProducts,
+              ingredient_sensitivities: ingredientSensitivities,
+              product_reactions: productReactions,
+            })
+          );
+        }
+        const fastApiEndpoint = isHairMode
+          ? "/api/hair/analyze"
+          : "/api/skin/analyze";
+        const cvRes = await fetch(fastApiEndpoint, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "x-verified-analysis-id": data.analysis.id,
+          },
+          body: fastApiForm,
+        });
+        if (cvRes.ok) {
+          const loadedCvReport = (await cvRes.json()) as BackendDetailedReport;
+          setBackendReport(loadedCvReport);
+          void refreshBackendSkinHistory();
+        } else {
+          setBackendReport(null);
+        }
+      } catch {
         setBackendReport(null);
       }
-      if (data.user) {
-        setUser(data.user);
-      }
-      setAnalyses((prev) => [
-        data.analysis!,
-        ...prev.filter((item) => item.id !== data.analysis!.id),
-      ]);
-      setActiveResult(data.analysis);
+
       setStatus("ready");
-      void refreshBackendSkinHistory();
-      onAnalysisCompleted?.();
+      onAnalysisCompleted?.(confirmedUser);
     } catch {
       setAnalysisError(
-        "Network error while contacting the analysis service. No credit was deducted."
+        "Temporary network interruption while contacting the AI analysis service. Your photo is preserved — no credit was deducted."
       );
+      setRetryableError(true);
       setStatus("ready");
+    } finally {
+      inFlightSubmitRef.current = false;
     }
   };
 
@@ -2132,6 +2350,67 @@ export function AiAnalysisDashboard({
 
                   {/* D. CONSENT & ANALYSIS ACTION */}
                   <div className="relative z-20 pt-2 flex flex-col gap-3">
+                    {!effectiveUserGender && (
+                      <div
+                        data-testid="analysis-gender-gate"
+                        className="rounded-xl border border-[#C5A477] bg-[#FBF8EF] p-4 flex flex-col gap-2.5"
+                      >
+                        <div className="flex flex-col gap-1">
+                          <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                            Profile Completion Required
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C]">
+                            Please select your gender (Male or Female) to unlock AI Skin Analysis and contextualise observations cleanly.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(["male", "female"] as const).map((option) => {
+                            const active = inlineGenderChoice === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                data-testid={`analysis-gender-${option}`}
+                                aria-pressed={active}
+                                onClick={() => {
+                                  setInlineGenderChoice(option);
+                                  if (inlineGenderError) {
+                                    setInlineGenderError("");
+                                  }
+                                }}
+                                className={`cursor-pointer rounded-full border px-4 py-1.5 font-body text-[12.5px] font-medium transition-colors ${
+                                  active
+                                    ? "border-[#292721] bg-[#292721] text-[#FFFFFF]"
+                                    : "border-[#C5A477] bg-[#FFFFFF] text-[#27211C] hover:bg-[#FAF5E6]"
+                                }`}
+                              >
+                                {option === "male" ? "Male" : "Female"}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            data-testid="analysis-gender-save"
+                            disabled={savingInlineGender || !inlineGenderChoice}
+                            onClick={() => void handleSaveInlineGender()}
+                            className="cursor-pointer rounded-full bg-[#0F3D2E] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#FFFFFF] hover:bg-[#195340] disabled:opacity-50"
+                          >
+                            {savingInlineGender
+                              ? "Saving..."
+                              : "Save Gender & Continue"}
+                          </button>
+                        </div>
+                        {inlineGenderError && (
+                          <p
+                            role="alert"
+                            className="font-body text-[12px] text-[#8E2A2A]"
+                          >
+                            {inlineGenderError}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     <div className="rounded-xl border border-[#C5A477]/45 bg-surface/75 px-3.5 py-2.5 flex flex-col gap-2">
                       <label className="flex items-start gap-2.5 cursor-pointer font-body text-[12.5px] text-on-surface">
                         <input
@@ -2162,6 +2441,7 @@ export function AiAnalysisDashboard({
                       disabled={
                         status === "scanning" ||
                         !selectedFile ||
+                        !effectiveUserGender ||
                         (!hasUnlimited && selectedTierCredits <= 0)
                       }
                       onClick={() => void handleAnalyseSkin()}
@@ -2190,19 +2470,40 @@ export function AiAnalysisDashboard({
                         role="status"
                         className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448] text-center"
                       >
-                        {isHairMode
-                          ? "Evaluating visible hair & scalp characteristics..."
-                          : "Evaluating visible skin & hair characteristics..."}
+                        {scanStageText}
                       </p>
                     )}
 
-                    {analysisError && (
-                      <p
-                        role="alert"
-                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#8E2A2A]/8 px-4 py-3 font-body text-body-md text-[#8E2A2A]"
+                    {creditNotice && !analysisError && (
+                      <div
+                        role="status"
+                        className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E]"
                       >
-                        {analysisError}
-                      </p>
+                        {creditNotice}
+                      </div>
+                    )}
+
+                    {analysisError && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#8E2A2A]/8 px-4 py-3 font-body text-body-md text-[#8E2A2A] flex flex-col gap-2.5"
+                      >
+                        <p>{analysisError}</p>
+                        {retryableError && selectedFile && status !== "scanning" && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleAnalyseSkin()}
+                              className="cursor-pointer rounded-full border border-[#8E2A2A]/45 bg-[#FFFFFF] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#8E2A2A] hover:bg-[#FAF8F2]"
+                            >
+                              Retry Analysis
+                            </button>
+                            <span className="font-label text-[10.5px] text-[#7A4A4A]">
+                              Your uploaded photo is preserved
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </Interactive3DCard>
@@ -2320,23 +2621,41 @@ export function AiAnalysisDashboard({
                       analysis_id: activeResult.id,
                       created_at: activeResult.createdAt,
                       ceo_verification: {
-                        report_title:
-                          "AI-Generated & Digitally Verified Skin Consultancy Report",
-                        issued_by: "Skinbeauty4u AI Assessment System",
-                        authorized_by: "Subhranshu Sekhar",
+                        report_title: "Official AI Report Verification",
+                        issued_by: "Skinbeauty4u AI analysis system",
                         verified_by: "Subhranshu Sekhar",
                         designation: "Chief Executive Officer",
                         organization: "Skinbeauty4u",
-                        report_id: activeResult.id,
-                        verification_date: activeResult.createdAt,
-                        verification_code: "Server-Verified on Download",
+                        report_id:
+                          activeResult.reportVerification?.reportId ??
+                          activeResult.id,
+                        verification_date:
+                          activeResult.reportVerification?.generatedAt ??
+                          activeResult.createdAt,
+                        verification_code:
+                          activeResult.reportVerification?.digitalVerificationRef ??
+                          "Server-Verified on Download",
                         verification_endpoint: `/api/reports/verify/${activeResult.id}`,
-                        signature_asset_available: false,
+                        signature_asset_available: true,
                         signature_placeholder_notice:
-                          "Official Skinbeauty4u Digital Verification Seal active.",
+                          "Official CEO signature image active.",
                         verification_statement:
-                          "This report was generated by the Skinbeauty4u AI Assessment System and issued under official Skinbeauty4u company authorization. CEO authorization confirms official company issuance and server-verifiable authenticity, not personal medical review or approval of every AI-generated finding.",
+                          "This report has been automatically generated by the Skinbeauty4u AI analysis system using the information and images submitted by the user. It provides general skincare observations and recommendations and does not constitute a medical diagnosis or professional medical approval.",
                       },
+                      report_verification_meta: activeResult.reportVerification
+                        ? {
+                            reportId: activeResult.reportVerification.reportId,
+                            analysisId: activeResult.reportVerification.analysisId,
+                            customerName:
+                              activeResult.reportVerification.customerName,
+                            engineName: activeResult.reportVerification.engineName,
+                          }
+                        : {
+                            reportId: activeResult.id,
+                            analysisId: activeResult.id,
+                            customerName: user.name || user.email,
+                            engineName: "Skinbeauty4u AI Vision Engine",
+                          },
                     }}
                     isFounder={hasUnlimited}
                     hideHeaderPdfButton
@@ -2487,8 +2806,23 @@ export function AiAnalysisDashboard({
                     </div>
 
                     <DigitalVerificationCard
-                      reportId={activeResult.id}
-                      generationDate={activeResult.createdAt}
+                      reportId={
+                        activeResult.reportVerification?.reportId ??
+                        activeResult.id
+                      }
+                      analysisId={activeResult.id}
+                      customerName={
+                        activeResult.reportVerification?.customerName ??
+                        (user.name || user.email)
+                      }
+                      generationDate={
+                        activeResult.reportVerification?.generatedAt ??
+                        activeResult.createdAt
+                      }
+                      engineName={activeResult.reportVerification?.engineName}
+                      verificationCode={
+                        activeResult.reportVerification?.digitalVerificationRef
+                      }
                     />
 
                     <p className="font-label text-mono-xs text-on-surface-variant/85">
@@ -2506,6 +2840,180 @@ export function AiAnalysisDashboard({
                 )}
               </div>
             </Interactive3DCard>
+
+            {/* E1b. AUTOMATIC CUSTOMER REVIEW SUBMISSION AFTER SKIN ANALYSIS */}
+            {!isHairMode && activeResult && activeResult.id && (
+              <div className="rounded-2xl border border-[#C5A477]/70 bg-gradient-to-br from-[#FBF9F3] via-[#FFFFFF] to-[#F7F1E3] p-6 sm:p-7 flex flex-col gap-4 shadow-[0_14px_34px_-18px_rgba(145,121,88,0.22)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                      Real Member Experiences · Skinbeauty4u
+                    </span>
+                    <h3 className="font-display text-[22px] sm:text-[25px] text-[#27211C] mt-0.5">
+                      Rate Your Skin Analysis Experience
+                    </h3>
+                  </div>
+                  {submittedReviewByAnalysis[activeResult.id] && (
+                    <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3 py-1 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                      Published Automatically
+                    </span>
+                  )}
+                </div>
+
+                {submittedReviewByAnalysis[activeResult.id] ? (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E] flex flex-col gap-1"
+                  >
+                    <p className="font-medium">
+                      Thank you for sharing your {submittedReviewByAnalysis[activeResult.id].rating}/5 star review! Your feedback is now live on the homepage.
+                    </p>
+                    {submittedReviewByAnalysis[activeResult.id].reviewText && (
+                      <p className="text-[#27211C]/85 text-[13px]">
+                        &ldquo;{submittedReviewByAnalysis[activeResult.id].reviewText}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setAnalysisReviewError("");
+                      const trimmed = analysisReviewText.trim();
+                      if (trimmed.length > 1500) {
+                        setAnalysisReviewError(
+                          "Review feedback must be 1500 characters or fewer."
+                        );
+                        return;
+                      }
+                      setAnalysisReviewSubmitting(true);
+                      void fetch("/api/reviews", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "same-origin",
+                        body: JSON.stringify({
+                          analysisId: activeResult.id,
+                          rating: analysisReviewRating,
+                          reviewText: trimmed,
+                        }),
+                      })
+                        .then(async (res) => {
+                          const payload = (await res.json()) as {
+                            error?: string;
+                            code?: string;
+                            review?: { rating: number; reviewText: string };
+                          };
+                          if (!res.ok) {
+                            if (payload.code === "DUPLICATE_ANALYSIS_REVIEW") {
+                              setSubmittedReviewByAnalysis((prev) => ({
+                                ...prev,
+                                [activeResult.id]: {
+                                  rating: analysisReviewRating,
+                                  reviewText: trimmed,
+                                },
+                              }));
+                              return;
+                            }
+                            throw new Error(
+                              payload.error ||
+                                "Unable to publish your review right now."
+                            );
+                          }
+                          setSubmittedReviewByAnalysis((prev) => ({
+                            ...prev,
+                            [activeResult.id]: {
+                              rating: payload.review?.rating ?? analysisReviewRating,
+                              reviewText: payload.review?.reviewText ?? trimmed,
+                            },
+                          }));
+                          setAnalysisReviewText("");
+                          if (typeof window !== "undefined") {
+                            window.dispatchEvent(
+                              new CustomEvent("skinbeauty:reviews-updated")
+                            );
+                          }
+                        })
+                        .catch((err) =>
+                          setAnalysisReviewError(
+                            err instanceof Error
+                              ? err.message
+                              : "Unable to publish your review right now."
+                          )
+                        )
+                        .finally(() => setAnalysisReviewSubmitting(false));
+                    }}
+                    className="flex flex-col gap-3.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                        Your Rating
+                      </span>
+                      <div className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#DFD5BE] px-3 py-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            aria-label={`Rate ${star} out of 5 stars`}
+                            onClick={() => setAnalysisReviewRating(star)}
+                            className={`cursor-pointer p-0.5 transition-transform hover:scale-110 ${
+                              star <= analysisReviewRating
+                                ? "text-[#B69A69]"
+                                : "text-[#D4CCB9]"
+                            }`}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill={
+                                star <= analysisReviewRating ? "currentColor" : "none"
+                              }
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              className="h-5 w-5"
+                            >
+                              <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                            </svg>
+                          </button>
+                        ))}
+                      </div>
+                      <span className="font-body text-[12.5px] text-[#5D584F]">
+                        {analysisReviewRating} / 5 Stars
+                      </span>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      maxLength={1500}
+                      value={analysisReviewText}
+                      onChange={(e) => setAnalysisReviewText(e.target.value)}
+                      placeholder="Optional feedback: How helpful was your AI skin analysis?"
+                      className="w-full rounded-xl border border-[#D8D0BE] bg-[#FFFFFF] px-4 py-2.5 font-body text-[13.5px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
+                    />
+
+                    {analysisReviewError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-[#8E2A2A]/30 bg-[#FDF3F2] px-3.5 py-2 font-body text-[12.5px] text-[#8E2A2A]"
+                      >
+                        {analysisReviewError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-body text-[12px] text-[#6B655D]">
+                        One review per completed skin analysis · Published automatically.
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={analysisReviewSubmitting}
+                        className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] disabled:opacity-60"
+                      >
+                        {analysisReviewSubmitting ? "Publishing..." : "Submit Review"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
 
             {/* E2. FASTAPI COMPUTER VISION TELEMETRY & MODEL REGISTRY REPORT (when FastAPI ran) */}
             {backendReport && (

@@ -66,7 +66,12 @@ export function scrubUnsupportedClaims(text: string): string {
   return String(text || "")
     .replace(/\badequately moisturi[sz]ed\b/gi, "visually matte-to-balanced on surface inspection")
     .replace(/\b(?:skin\s+)?barrier\s+is\s+(?:fully\s+)?intact\b/gi, "surface appearance looks calm with no pronounced visible flaking")
-    .replace(/\bintact\s+skin\s+barrier\b/gi, "calm-looking visible skin surface");
+    .replace(/\bintact\s+skin\s+barrier\b/gi, "calm-looking visible skin surface")
+    .replace(/\bslufate[-\s]*free\b/gi, "sulfate-free")
+    .replace(/\bsulpate[-\s]*free\b/gi, "sulfate-free")
+    .replace(/\bsulfate\s+free\b/gi, "sulfate-free")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export function computeImageQualitySummary(
@@ -235,12 +240,12 @@ export function buildStructuredReportPayload(
   const cleanRegions = Array.isArray(raw.region_assessments)
     ? raw.region_assessments.map((item) => {
         const r = (item ?? {}) as Record<string, unknown>;
-        const vis = Boolean(r.visible);
+        const vis = Boolean(r.visible) && typeof r.score === "number";
         return {
           region_id: String(r.region_id || "forehead"),
           label: String(r.label || "Region"),
           visible: vis,
-          score: vis && typeof r.score === "number" ? Math.round(r.score) : null,
+          score: vis ? Math.max(20, Math.min(98, Math.round(Number(r.score)))) : null,
           concern_prominence: (
             ["low", "moderate", "elevated", "unavailable"].includes(
               String(r.concern_prominence)

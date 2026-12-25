@@ -7,46 +7,27 @@ import { useCallback, useMemo, useState } from "react";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { AlbaModal } from "@/components/AlbaModal";
 import { ConsultSection } from "@/components/ConsultSection";
+import { DigitalMemberIdCard } from "@/components/DigitalMemberIdCard";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
+import { PasswordInput } from "@/components/PasswordInput";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import { SUBSCRIPTION_PLANS, type AlbaDialogState } from "@/data/alba";
+import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
 import type {
   DashboardAnalysisItem,
   DashboardPayload,
 } from "@/lib/dashboardData";
+import type { DashboardSectionId } from "@/lib/dashboardSections";
+import {
+  formatGenderLabel,
+  normalizeUserGender,
+  type UserGender,
+} from "@/lib/memberId/gender";
 import type { StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { COMMON_COUNTRY_CODES } from "@/lib/whatsapp/service";
 
-export type DashboardSectionId =
-  | "overview"
-  | "skin-analysis"
-  | "hair-analysis"
-  | "history"
-  | "reports"
-  | "payments"
-  | "profile"
-  | "settings"
-  | "support";
-
-const VALID_SECTIONS = new Set<DashboardSectionId>([
-  "overview",
-  "skin-analysis",
-  "hair-analysis",
-  "history",
-  "reports",
-  "payments",
-  "profile",
-  "settings",
-  "support",
-]);
-
-export function sanitizeDashboardSection(raw?: string | null): DashboardSectionId {
-  if (raw && VALID_SECTIONS.has(raw as DashboardSectionId)) {
-    return raw as DashboardSectionId;
-  }
-  return "overview";
-}
+export type { DashboardSectionId };
 
 interface NavItem {
   id: DashboardSectionId;
@@ -201,6 +182,7 @@ function formatDateTime(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -211,6 +193,7 @@ function formatShortDate(iso: string): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -239,11 +222,125 @@ export function UserDashboardShell({
     null
   );
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [diagnosticsData, setDiagnosticsData] = useState<{
+    readiness: {
+      geminiConfigured: boolean;
+      primaryVisionModel: string | null;
+      fallbackModels: string[];
+      supabaseConfigured: boolean;
+      fastApiReachable: boolean;
+      fastApiStatus: string;
+      fastApiDatabaseBackend: string | null;
+    };
+    summary: { totalBufferedEvents: number; recentFailures: number };
+    events: Array<{
+      requestId: string;
+      timestamp: string;
+      stage: string;
+      durationMs: number;
+      ok: boolean;
+      httpStatus: number;
+      errorCode: string;
+      safeMessage: string;
+      model: string | null;
+      creditTxStatus: string;
+    }>;
+  } | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState("");
+  const [adminReviews, setAdminReviews] = useState<
+    Array<{
+      id: string;
+      analysisId?: string | null;
+      authorName: string;
+      rating: number;
+      reviewText: string;
+      isVerifiedUser: boolean;
+      status: string;
+      createdAt: string;
+    }> | null
+  >(null);
+  const [adminReviewFilter, setAdminReviewFilter] = useState<"all" | "deleted">(
+    "all"
+  );
+  const [adminReviewsLoading, setAdminReviewsLoading] = useState(false);
+  const [adminReviewsNotice, setAdminReviewsNotice] = useState("");
+  const [adminReviewsError, setAdminReviewsError] = useState("");
+  const [moderatingReviewId, setModeratingReviewId] = useState<string | null>(
+    null
+  );
+
+  // Dashboard review invitation & submission state
+  const [reviewState, setReviewState] = useState(initialData.reviewState);
+  const [inviteStarHover, setInviteStarHover] = useState<number>(0);
+  const [inviteSelectedRating, setInviteSelectedRating] = useState<number>(
+    initialData.reviewState.ownReview?.rating ?? 5
+  );
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewTargetAnalysisId, setReviewTargetAnalysisId] = useState<
+    string | null
+  >(initialData.reviewState.triggeredByAnalysisId ?? null);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [reviewDraftText, setReviewDraftText] = useState(
+    initialData.reviewState.ownReview?.reviewText ?? ""
+  );
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewDismissing, setReviewDismissing] = useState(false);
+  const [reviewFormError, setReviewFormError] = useState("");
+  const [reviewFormNotice, setReviewFormNotice] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfActionMessage, setPdfActionMessage] = useState("");
   const [pdfActionError, setPdfActionError] = useState("");
+  const [deliveringReportId, setDeliveringReportId] = useState<string | null>(
+    null
+  );
+  const [reportDeliveryNotice, setReportDeliveryNotice] = useState("");
+  const [reportDeliveryError, setReportDeliveryError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [copiedProfileMemberId, setCopiedProfileMemberId] = useState(false);
+  const [showMemberIdCard, setShowMemberIdCard] = useState(false);
+
+  // Edit Profile (name, email, optional WhatsApp, delivery preference) state
+  const [editFullName, setEditFullName] = useState(initialData.user.name);
+  const [editEmail, setEditEmail] = useState(initialData.user.email);
+  const [editCountryCode, setEditCountryCode] = useState<string>(() => {
+    const existing = initialData.user.whatsappNumber ?? "";
+    const matched = COMMON_COUNTRY_CODES.find((c) =>
+      existing.startsWith(c.code)
+    );
+    return matched ? matched.code : "+91";
+  });
+  const [editWhatsappInput, setEditWhatsappInput] = useState(() => {
+    const existing = initialData.user.whatsappNumber ?? "";
+    if (!existing) return "";
+    const matched = COMMON_COUNTRY_CODES.find((c) =>
+      existing.startsWith(c.code)
+    );
+    return matched ? existing.slice(matched.code.length) : existing;
+  });
+  const [editPreferredDelivery, setEditPreferredDelivery] = useState<
+    "email" | "whatsapp"
+  >(initialData.user.preferredReportDelivery ?? "email");
+  const [editGender, setEditGender] = useState<UserGender | "">(
+    normalizeUserGender(initialData.user.gender) ?? ""
+  );
+  const [quickGenderChoice, setQuickGenderChoice] = useState<UserGender | "">(
+    normalizeUserGender(initialData.user.gender) ?? ""
+  );
+  const [savingQuickGender, setSavingQuickGender] = useState(false);
+  const [quickGenderError, setQuickGenderError] = useState("");
+  const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const [identityNotice, setIdentityNotice] = useState("");
+
+  // Change Password form state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordNotice, setPasswordNotice] = useState("");
 
   // Plan & consultancy dialog
   const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
@@ -303,17 +400,39 @@ export function UserDashboardShell({
     return dashboard.history.filter((item) => item.domain === historyFilter);
   }, [dashboard.history, historyFilter]);
 
+  const syncLatestUserProfile = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        user?: DashboardPayload["user"] | null;
+      };
+      if (data.authenticated && data.user) {
+        setDashboard((prev) => ({ ...prev, user: data.user! }));
+      }
+    } catch {
+      // Preserve current verified user snapshot if offline
+    }
+  }, []);
+
   const navigateToSection = useCallback((section: DashboardSectionId) => {
     setActiveSection(section);
     setMobileMenuOpen(false);
     setPdfActionError("");
     setPdfActionMessage("");
+    if (section === "profile") {
+      void syncLatestUserProfile();
+    }
     if (typeof window !== "undefined") {
       const nextUrl =
         section === "overview" ? "/dashboard" : `/dashboard?tab=${section}`;
       window.history.replaceState(null, "", nextUrl);
     }
-  }, []);
+  }, [syncLatestUserProfile]);
 
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
@@ -333,6 +452,9 @@ export function UserDashboardShell({
       }
       const nextData = (await res.json()) as DashboardPayload;
       setDashboard(nextData);
+      if (nextData.reviewState) {
+        setReviewState(nextData.reviewState);
+      }
     } catch {
       setGlobalError("Network error while loading dashboard records.");
     } finally {
@@ -510,6 +632,171 @@ export function UserDashboardShell({
     }
   };
 
+  const handleQuickGenderSave = async () => {
+    if (savingQuickGender) return;
+    if (!quickGenderChoice) {
+      setQuickGenderError("Please select Male or Female before saving.");
+      return;
+    }
+    setSavingQuickGender(true);
+    setQuickGenderError("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gender: quickGenderChoice,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        user?: DashboardPayload["user"];
+      };
+      if (!res.ok || !data.user) {
+        setQuickGenderError(
+          data.error || "Unable to save gender selection right now."
+        );
+        return;
+      }
+      setDashboard((prev) => ({ ...prev, user: data.user! }));
+      const syncedGender = normalizeUserGender(data.user.gender) ?? "";
+      setEditGender(syncedGender);
+      setQuickGenderChoice(syncedGender);
+      router.refresh();
+    } catch {
+      setQuickGenderError("Network error while saving your gender selection.");
+    } finally {
+      setSavingQuickGender(false);
+    }
+  };
+
+  const handleSaveIdentityProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingIdentity) return;
+    setSavingIdentity(true);
+    setIdentityError("");
+    setIdentityNotice("");
+
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: editFullName.trim(),
+          email: editEmail.trim(),
+          ...(editGender ? { gender: editGender } : {}),
+          whatsappNumber: editWhatsappInput.trim() || null,
+          countryCodeHint: editCountryCode,
+          preferredReportDelivery: editPreferredDelivery,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        emailChanged?: boolean;
+        user?: DashboardPayload["user"];
+      };
+      if (!res.ok) {
+        setIdentityError(
+          data.error || "Unable to update your profile details right now."
+        );
+        return;
+      }
+      if (data.user) {
+        setDashboard((prev) => ({ ...prev, user: data.user! }));
+        setEditFullName(data.user.name);
+        setEditEmail(data.user.email);
+        const syncedGender = normalizeUserGender(data.user.gender) ?? "";
+        setEditGender(syncedGender);
+        setQuickGenderChoice(syncedGender);
+      }
+      setIdentityNotice(
+        data.emailChanged
+          ? "Profile and email address updated immediately while preserving your active session."
+          : "Your profile details have been updated."
+      );
+      router.refresh();
+    } catch {
+      setIdentityError("Network error while saving profile changes.");
+    } finally {
+      setSavingIdentity(false);
+    }
+  };
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (savingPassword) return;
+    setSavingPassword(true);
+    setPasswordError("");
+    setPasswordNotice("");
+
+    try {
+      const res = await fetch("/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setPasswordError(data.error || "Unable to change your password.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPasswordNotice(
+        data.message ||
+          "Password updated securely. Your active session remains signed in."
+      );
+    } catch {
+      setPasswordError("Network error while changing password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleDeliverReport = async (
+    analysisId: string,
+    channel: "email" | "whatsapp"
+  ) => {
+    if (deliveringReportId) return;
+    setDeliveringReportId(`${analysisId}:${channel}`);
+    setReportDeliveryError("");
+    setReportDeliveryNotice("");
+    try {
+      const res = await fetch(
+        `/api/reports/${encodeURIComponent(analysisId)}/deliver`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setReportDeliveryError(
+          data.error || "Unable to dispatch report via the chosen channel."
+        );
+        return;
+      }
+      setReportDeliveryNotice(data.message || "Report delivered.");
+    } catch {
+      setReportDeliveryError("Network error while attempting report delivery.");
+    } finally {
+      setDeliveringReportId(null);
+    }
+  };
+
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -549,6 +836,17 @@ export function UserDashboardShell({
           </button>
         );
       })}
+      {user.isCeo && user.role === "ceo" && (
+        <Link
+          href="/ceo"
+          className="mt-2 w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 font-body text-[13.5px] font-medium border border-[#C5A477] bg-[#FBF4E6] text-[#27211C] hover:bg-[#F5E9D0] transition"
+        >
+          <span>CEO Control Centre</span>
+          <span className="font-label text-[9.5px] uppercase tracking-[0.1em] text-[#7A6448]">
+            Private
+          </span>
+        </Link>
+      )}
     </nav>
   );
 
@@ -570,8 +868,8 @@ export function UserDashboardShell({
                 className="h-8 w-8 object-contain"
               />
               <div className="flex flex-col">
-                <span className="font-display text-[18px] leading-tight text-[#27211C] tracking-[0.04em]">
-                  SKINBEAUTY
+                <span className="font-display italic text-[21px] font-medium leading-tight text-[#27211C] tracking-[0.02em]">
+                  Skinbeauty4u
                 </span>
                 <span className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
                   Member Studio
@@ -726,7 +1024,10 @@ export function UserDashboardShell({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-[#E4DFD4]">
             <div>
               <p className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
-                Skinbeauty4u · Personal Care Dashboard
+                <span className="font-display italic text-[14px] normal-case tracking-[0.02em]">
+                  Skinbeauty4u
+                </span>{" "}
+                · Personal Care Dashboard
               </p>
               <h1 className="font-display text-[28px] sm:text-[34px] leading-tight text-[#27211C] mt-0.5">
                 {currentNavMeta.label}
@@ -782,6 +1083,267 @@ export function UserDashboardShell({
           {/* 1. DASHBOARD OVERVIEW */}
           {activeSection === "overview" && (
             <div className="flex flex-col gap-6">
+              {!normalizeUserGender(user.gender) && (
+                <section
+                  data-testid="dashboard-gender-completion-card"
+                  aria-labelledby="complete-gender-heading"
+                  className="rounded-2xl border border-[#C5A477] bg-gradient-to-br from-[#FBF8EF] via-[#FFFFFF] to-[#F6EFE0] p-5 sm:p-6 shadow-[0_14px_34px_-18px_rgba(145,121,88,0.28)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="flex flex-col gap-1.5 max-w-[60ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                      Action Required · Profile Completion
+                    </span>
+                    <h2
+                      id="complete-gender-heading"
+                      className="font-display text-[22px] sm:text-[24px] leading-tight text-[#27211C]"
+                    >
+                      Select your gender to complete your Skinbeauty4u profile
+                    </h2>
+                    <p className="font-body text-[13.5px] text-[#5D584F] leading-relaxed">
+                      Older accounts do not have a saved gender. Choose Male or Female below to display the matching illustrated avatar on your Digital Member ID card and enable tailored non-diagnostic AI skin analysis.
+                    </p>
+                    {quickGenderError && (
+                      <p
+                        role="alert"
+                        className="font-body text-[12.5px] text-[#8E2A2A]"
+                      >
+                        {quickGenderError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    {(["male", "female"] as const).map((option) => {
+                      const active = quickGenderChoice === option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          data-testid={`quick-gender-${option}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setQuickGenderChoice(option);
+                            if (quickGenderError) setQuickGenderError("");
+                          }}
+                          className={`cursor-pointer rounded-full border px-4 py-2 font-body text-[13px] font-medium transition-colors ${
+                            active
+                              ? "border-[#292721] bg-[#292721] text-[#FFFFFF]"
+                              : "border-[#C5A477] bg-[#FFFFFF] text-[#27211C] hover:bg-[#FAF6EA]"
+                          }`}
+                        >
+                          {option === "male" ? "Male" : "Female"}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="quick-gender-save"
+                      disabled={savingQuickGender || !quickGenderChoice}
+                      onClick={() => void handleQuickGenderSave()}
+                      className="cursor-pointer rounded-full bg-[#0F3D2E] px-5 py-2 font-body text-[13px] font-medium text-[#FFFFFF] hover:bg-[#195340] disabled:opacity-50"
+                    >
+                      {savingQuickGender ? "Saving..." : "Save Gender"}
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* Review Invitation Card — triggered after completing a skin analysis */}
+              {reviewState.status === "pending" && (
+                <section
+                  aria-labelledby="dashboard-review-invite-heading"
+                  className="animate-gentle-float rounded-2xl border border-[#C5A477]/80 bg-gradient-to-br from-[#FBF9F3] via-[#FFFFFF] to-[#F7F1E3] p-6 sm:p-7 shadow-[0_18px_40px_-18px_rgba(145,121,88,0.28)] flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-all"
+                >
+                  <div className="flex flex-col gap-2 max-w-[58ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                      Your Feedback Matters ·{" "}
+                      <em className="font-display italic normal-case text-[13px] tracking-normal text-[#27211C]">
+                        Skinbeauty4u
+                      </em>
+                    </span>
+                    <h2
+                      id="dashboard-review-invite-heading"
+                      className="font-display text-[25px] sm:text-[29px] leading-tight text-[#27211C]"
+                    >
+                      How was your Skinbeauty4u experience?
+                    </h2>
+                    <p className="font-body text-[14px] text-[#5D584F] leading-relaxed">
+                      Your feedback helps us improve our AI skin analysis and personalised skincare experience.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div
+                      role="radiogroup"
+                      aria-label="Rate your Skinbeauty4u experience"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#DFD5BE] px-3.5 py-2"
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const active =
+                          star <= (inviteStarHover || inviteSelectedRating);
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            role="radio"
+                            aria-checked={inviteSelectedRating === star}
+                            aria-label={`${star} ${star === 1 ? "star" : "stars"}`}
+                            onMouseEnter={() => setInviteStarHover(star)}
+                            onMouseLeave={() => setInviteStarHover(0)}
+                            onClick={() => {
+                              setInviteSelectedRating(star);
+                              setReviewFormError("");
+                            }}
+                            className={`cursor-pointer p-1 rounded-full transition-transform hover:scale-110 ${
+                              active ? "text-[#B69A69]" : "text-[#D4CCB9]"
+                            }`}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill={active ? "currentColor" : "none"}
+                              stroke="currentColor"
+                              strokeWidth={active ? "1.2" : "1.6"}
+                              aria-hidden="true"
+                              className="h-5 w-5"
+                            >
+                              <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                            </svg>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingReviewId(null);
+                          setReviewTargetAnalysisId(
+                            reviewState.triggeredByAnalysisId ?? null
+                          );
+                          setReviewDraftText("");
+                          setReviewFormError("");
+                          setReviewFormNotice("");
+                          setReviewModalOpen(true);
+                        }}
+                        className="btn-3d-tactile cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2.5 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] transition-colors whitespace-nowrap"
+                      >
+                        Write a Review
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewDismissing}
+                        onClick={() => {
+                          setReviewDismissing(true);
+                          void fetch("/api/reviews/invitation", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            credentials: "same-origin",
+                            body: JSON.stringify({ action: "dismiss" }),
+                          })
+                            .then((res) => {
+                              if (res.ok) {
+                                setReviewState((prev) => ({
+                                  ...prev,
+                                  status: "dismissed",
+                                }));
+                              }
+                            })
+                            .finally(() => setReviewDismissing(false));
+                        }}
+                        className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2.5 font-body text-[12.5px] text-[#5D584F] hover:border-[#8D6E42] hover:text-[#27211C] transition-colors disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {reviewDismissing ? "Saving..." : "Maybe Later"}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {reviewFormNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13.5px] text-[#0F3D2E] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span>{reviewFormNotice}</span>
+                  <Link
+                    href="/#footer-customer-reviews-heading"
+                    className="font-medium underline underline-offset-4 hover:text-[#27211C]"
+                  >
+                    View on Homepage
+                  </Link>
+                </div>
+              )}
+
+              {/* Subtle access to review submission/editing after dismissal or prior submission */}
+              {(reviewState.status === "dismissed" ||
+                (reviewState.myReviews?.length ?? 0) > 0 ||
+                reviewState.ownReview !== null) && (
+                <div className="rounded-xl border border-[#E5DEC9] bg-[#FBF9F3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-body text-[13px] text-[#5D584F]">
+                    {reviewState.ownReview
+                      ? `Latest review published (${reviewState.ownReview.rating}/5 stars${
+                          (reviewState.myReviews?.length ?? 0) > 1
+                            ? ` · ${reviewState.myReviews.length} total reviews`
+                            : ""
+                        })`
+                      : "Want to share feedback about your AI skin analysis later?"}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {(() => {
+                      const reviewedSet = new Set(
+                        reviewState.reviewedAnalysisIds ?? []
+                      );
+                      const unreviewedSkin = dashboard.history.find(
+                        (h) => h.domain === "skin" && !reviewedSet.has(h.id)
+                      );
+                      if (unreviewedSkin) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(null);
+                              setReviewTargetAnalysisId(unreviewedSkin.id);
+                              setInviteSelectedRating(5);
+                              setReviewDraftText("");
+                              setReviewFormError("");
+                              setReviewFormNotice("");
+                              setReviewModalOpen(true);
+                            }}
+                            className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
+                          >
+                            Review Latest Analysis
+                          </button>
+                        );
+                      }
+                      if (reviewState.ownReview) {
+                        const latestRev = reviewState.ownReview;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReviewId(latestRev.id);
+                              setReviewTargetAnalysisId(
+                                latestRev.analysisId ?? null
+                              );
+                              setInviteSelectedRating(latestRev.rating);
+                              setReviewDraftText(latestRev.reviewText);
+                              setReviewFormError("");
+                              setReviewFormNotice("");
+                              setReviewModalOpen(true);
+                            }}
+                            className="cursor-pointer font-body text-[12.5px] font-medium text-[#7A6448] hover:text-[#27211C] underline underline-offset-4"
+                          >
+                            Edit Latest Review
+                          </button>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                </div>
+              )}
+
               {/* Personalized Welcome Banner */}
               <section className="rounded-2xl border border-[#D9E2DC] bg-gradient-to-br from-[#FFFFFF] via-[#FAF8F2] to-[#EEF4F1] p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-[0_10px_28px_-18px_rgba(15,61,46,0.18)]">
                 <div className="flex flex-col gap-2 max-w-[60ch]">
@@ -1044,6 +1606,402 @@ export function UserDashboardShell({
                   )}
                 </section>
               </div>
+
+              {(user.isFounder || user.isCeo) && (
+                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                        Restricted Internal Telemetry · Founder &amp; CEO Only
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                        AI Engine Diagnostics &amp; Health Monitor
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={diagnosticsLoading}
+                      onClick={() => {
+                        setDiagnosticsLoading(true);
+                        setDiagnosticsError("");
+                        void fetch("/api/admin/diagnostics", {
+                          credentials: "same-origin",
+                        })
+                          .then(async (res) => {
+                            if (!res.ok) {
+                              throw new Error("Unable to load AI diagnostics.");
+                            }
+                            return res.json();
+                          })
+                          .then((payload) => setDiagnosticsData(payload))
+                          .catch((err) =>
+                            setDiagnosticsError(
+                              err instanceof Error ? err.message : "Failed to load diagnostics."
+                            )
+                          )
+                          .finally(() => setDiagnosticsLoading(false));
+                      }}
+                      className="cursor-pointer rounded-full border border-[#0F3D2E]/35 bg-[#FAF8F2] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#0F3D2E] hover:bg-[#EAF2EE] disabled:opacity-60"
+                    >
+                      {diagnosticsLoading ? "Refreshing..." : diagnosticsData ? "Refresh Telemetry" : "Load Live Diagnostics"}
+                    </button>
+                  </div>
+
+                  {diagnosticsError && (
+                    <p className="font-body text-[13px] text-[#8E2A2A]">
+                      {diagnosticsError}
+                    </p>
+                  )}
+
+                  {diagnosticsData ? (
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Gemini Provider
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.geminiConfigured ? "Configured" : "Missing Key"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Primary Model
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.primaryVisionModel || "Unset"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            FastAPI CV Service
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.readiness.fastApiReachable
+                              ? `Online (${diagnosticsData.readiness.fastApiDatabaseBackend || "db"})`
+                              : "Offline / Serverless Only"}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3">
+                          <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                            Recent Failures
+                          </span>
+                          <p className="font-body text-[13px] font-medium text-[#27211C] mt-1">
+                            {diagnosticsData.summary.recentFailures} / {diagnosticsData.summary.totalBufferedEvents}
+                          </p>
+                        </div>
+                      </div>
+
+                      {diagnosticsData.events.length === 0 ? (
+                        <p className="font-body text-[13px] text-[#5D584F]">
+                          No analysis requests recorded in the current server worker window yet.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto rounded-xl border border-[#EAE5DA]">
+                          <table className="w-full text-left border-collapse text-[12px] font-body">
+                            <thead className="bg-[#FAF8F2] text-[#6B655D] font-label text-[10px] uppercase tracking-[0.08em]">
+                              <tr>
+                                <th className="py-2 px-3">Request</th>
+                                <th className="py-2 px-3">Stage / Status</th>
+                                <th className="py-2 px-3">Model</th>
+                                <th className="py-2 px-3">Credit Tx</th>
+                                <th className="py-2 px-3">Duration</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {diagnosticsData.events.slice(0, 8).map((ev) => (
+                                <tr key={ev.requestId} className="border-t border-[#EFECE4]">
+                                  <td className="py-2 px-3 font-mono text-[11px] text-[#27211C]">
+                                    {ev.requestId}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    <span
+                                      className={`font-medium ${
+                                        ev.ok ? "text-[#0F3D2E]" : "text-[#8E2A2A]"
+                                      }`}
+                                    >
+                                      {ev.errorCode} ({ev.httpStatus})
+                                    </span>
+                                    <div className="text-[11px] text-[#6B655D] truncate max-w-[260px]">
+                                      {ev.safeMessage}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.model || "—"}
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.creditTxStatus}
+                                  </td>
+                                  <td className="py-2 px-3 text-[#4A433D]">
+                                    {ev.durationMs}ms
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="font-body text-[13px] text-[#5D584F]">
+                      Click &ldquo;Load Live Diagnostics&rdquo; to inspect Gemini provider readiness, active model resolution, and sanitized recent failure events.
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {(user.isFounder || user.isCeo) && (
+                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
+                    <div>
+                      <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                        Published Customer Reviews · Official Controls
+                      </span>
+                      <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                        Customer Review Management
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(["all", "deleted"] as const).map(
+                        (tab) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => {
+                              setAdminReviewFilter(tab);
+                              setAdminReviewsLoading(true);
+                              setAdminReviewsError("");
+                              setAdminReviewsNotice("");
+                              void fetch(
+                                `/api/admin/reviews?status=${encodeURIComponent(tab)}`,
+                                { credentials: "same-origin", cache: "no-store" }
+                              )
+                                .then(async (res) => {
+                                  if (!res.ok) {
+                                    throw new Error(
+                                      "Unable to load customer reviews."
+                                    );
+                                  }
+                                  return res.json();
+                                })
+                                .then(
+                                  (payload: {
+                                    tableReady?: boolean;
+                                    reviews?: Array<{
+                                      id: string;
+                                      analysisId?: string | null;
+                                      authorName: string;
+                                      rating: number;
+                                      reviewText: string;
+                                      isVerifiedUser: boolean;
+                                      status: string;
+                                      createdAt: string;
+                                    }>;
+                                    notice?: string;
+                                  }) => {
+                                    setAdminReviews(payload.reviews || []);
+                                    setAdminReviewsNotice(payload.notice || "");
+                                  }
+                                )
+                                .catch((err) =>
+                                  setAdminReviewsError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Failed to load customer reviews."
+                                  )
+                                )
+                                .finally(() => setAdminReviewsLoading(false));
+                            }}
+                            className={`cursor-pointer rounded-full px-3 py-1 font-label text-[10.5px] uppercase tracking-[0.1em] border ${
+                              adminReviewFilter === tab
+                                ? "bg-[#27211C] text-[#FAF8F2] border-[#27211C]"
+                                : "bg-[#FAF8F2] text-[#4A433D] border-[#D7D1C5] hover:border-[#8D6E42]"
+                            }`}
+                          >
+                            {tab === "all" ? "Published" : "Deleted"}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={adminReviewsLoading}
+                        onClick={() => {
+                          setAdminReviewsLoading(true);
+                          setAdminReviewsError("");
+                          setAdminReviewsNotice("");
+                          void fetch(
+                            `/api/admin/reviews?status=${encodeURIComponent(adminReviewFilter)}`,
+                            { credentials: "same-origin", cache: "no-store" }
+                          )
+                            .then(async (res) => {
+                              if (!res.ok) {
+                                throw new Error("Unable to load customer reviews.");
+                              }
+                              return res.json();
+                            })
+                            .then(
+                              (payload: {
+                                tableReady?: boolean;
+                                reviews?: Array<{
+                                  id: string;
+                                  analysisId?: string | null;
+                                  authorName: string;
+                                  rating: number;
+                                  reviewText: string;
+                                  isVerifiedUser: boolean;
+                                  status: string;
+                                  createdAt: string;
+                                }>;
+                                notice?: string;
+                              }) => {
+                                setAdminReviews(payload.reviews || []);
+                                setAdminReviewsNotice(payload.notice || "");
+                              }
+                            )
+                            .catch((err) =>
+                              setAdminReviewsError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Failed to load customer reviews."
+                              )
+                            )
+                            .finally(() => setAdminReviewsLoading(false));
+                        }}
+                        className="cursor-pointer rounded-full border border-[#0F3D2E]/35 bg-[#FAF8F2] px-4 py-1.5 font-body text-[12.5px] font-medium text-[#0F3D2E] hover:bg-[#EAF2EE] disabled:opacity-60"
+                      >
+                        {adminReviewsLoading
+                          ? "Loading..."
+                          : adminReviews
+                            ? "Refresh"
+                            : "Load Reviews"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {adminReviewsError && (
+                    <p className="font-body text-[13px] text-[#8E2A2A]">
+                      {adminReviewsError}
+                    </p>
+                  )}
+
+                  {adminReviewsNotice && (
+                    <p className="rounded-xl border border-[#C5A477]/50 bg-[#FAF8F2] px-4 py-2.5 font-body text-[13px] text-[#5D584F]">
+                      {adminReviewsNotice}
+                    </p>
+                  )}
+
+                  {adminReviews ? (
+                    adminReviews.length === 0 ? (
+                      <p className="font-body text-[13px] text-[#5D584F]">
+                        No customer reviews found.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        {adminReviews.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-4 flex flex-col gap-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-display text-[17px] font-medium text-[#27211C]">
+                                  {rev.authorName}
+                                </span>
+                                <span className="font-label text-[11px] text-[#B69A69]">
+                                  {"★".repeat(rev.rating)}
+                                  {"☆".repeat(Math.max(0, 5 - rev.rating))} ({rev.rating}/5)
+                                </span>
+                                {rev.isVerifiedUser && (
+                                  <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-2 py-0.5 font-label text-[9.5px] uppercase tracking-[0.08em] text-[#0F3D2E]">
+                                    Verified User
+                                  </span>
+                                )}
+                              </div>
+
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 font-label text-[10px] uppercase tracking-[0.1em] ${
+                                  rev.status === "deleted"
+                                    ? "bg-[#FDF3F2] text-[#8E2A2A]"
+                                    : "bg-[#EAF2EE] text-[#0F3D2E]"
+                                }`}
+                              >
+                                {rev.status === "deleted" ? "Deleted" : "Published"}
+                              </span>
+                            </div>
+
+                            <p className="font-body text-[13.5px] text-[#3A332C] leading-relaxed">
+                              {rev.reviewText || "Rating only (no written comment)."}
+                            </p>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E5DEC9] text-[12px]">
+                              <span className="font-body text-[#6B655D]">
+                                Submitted {formatShortDate(rev.createdAt)}
+                              </span>
+                              {rev.status !== "deleted" && (
+                                <button
+                                  type="button"
+                                  disabled={moderatingReviewId === rev.id}
+                                  onClick={() => {
+                                    setModeratingReviewId(rev.id);
+                                    setAdminReviewsError("");
+                                    void fetch(
+                                      `/api/admin/reviews/${encodeURIComponent(rev.id)}`,
+                                      {
+                                        method: "DELETE",
+                                        credentials: "same-origin",
+                                      }
+                                    )
+                                      .then((res) => {
+                                        if (!res.ok) {
+                                          throw new Error(
+                                            "Unable to delete review."
+                                          );
+                                        }
+                                        setAdminReviews((prev) =>
+                                          prev
+                                            ? prev.filter(
+                                                (item) => item.id !== rev.id
+                                              )
+                                            : prev
+                                        );
+                                        if (typeof window !== "undefined") {
+                                          window.dispatchEvent(
+                                            new CustomEvent(
+                                              "skinbeauty:reviews-updated"
+                                            )
+                                          );
+                                        }
+                                      })
+                                      .catch((err) =>
+                                        setAdminReviewsError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : "Delete failed."
+                                        )
+                                      )
+                                      .finally(() =>
+                                        setModeratingReviewId(null)
+                                      );
+                                  }}
+                                  className="cursor-pointer rounded-full border border-[#D8C5B8] bg-[#FDF3F2] px-3.5 py-1 font-body text-[11.5px] text-[#8E2A2A] hover:bg-[#F9E3E1] disabled:opacity-60"
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    <p className="font-body text-[13px] text-[#5D584F]">
+                      Reviews are published automatically. Click &ldquo;Load Reviews&rdquo; to inspect submitted reviews or delete inappropriate feedback.
+                    </p>
+                  )}
+                </section>
+              )}
             </div>
           )}
 
@@ -1064,7 +2022,26 @@ export function UserDashboardShell({
                     mode === "hair" ? "hair-analysis" : "skin-analysis"
                   )
                 }
-                onAnalysisCompleted={() => {
+                onAnalysisCompleted={(updatedUser) => {
+                  if (updatedUser) {
+                    setDashboard((prev) => ({
+                      ...prev,
+                      user: updatedUser,
+                      stats: {
+                        ...prev.stats,
+                        availableBasicCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.basicCredits,
+                        availableAdvancedCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.advancedCredits,
+                        totalAvailableCredits: updatedUser.unlimitedAccess
+                          ? null
+                          : updatedUser.basicCredits + updatedUser.advancedCredits,
+                        unlimitedAccess: updatedUser.unlimitedAccess,
+                      },
+                    }));
+                  }
                   void refreshDashboard();
                 }}
                 onBackToOverview={() => navigateToSection("overview")}
@@ -1203,6 +2180,52 @@ export function UserDashboardShell({
                                 : "Download PDF"}
                             </button>
                           )}
+                          {item.domain === "skin" && (() => {
+                            const existingForAnalysis =
+                              reviewState.myReviews?.find(
+                                (r) => r.analysisId === item.id
+                              ) ?? null;
+                            if (existingForAnalysis) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingReviewId(existingForAnalysis.id);
+                                    setReviewTargetAnalysisId(item.id);
+                                    setInviteSelectedRating(
+                                      existingForAnalysis.rating
+                                    );
+                                    setReviewDraftText(
+                                      existingForAnalysis.reviewText
+                                    );
+                                    setReviewFormError("");
+                                    setReviewFormNotice("");
+                                    setReviewModalOpen(true);
+                                  }}
+                                  className="cursor-pointer rounded-full border border-[#C5A477]/70 bg-[#FBF6EA] px-3 py-1.5 font-body text-[12px] font-medium text-[#7A5B2B]"
+                                >
+                                  Reviewed ★ {existingForAnalysis.rating}/5
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingReviewId(null);
+                                  setReviewTargetAnalysisId(item.id);
+                                  setInviteSelectedRating(5);
+                                  setReviewDraftText("");
+                                  setReviewFormError("");
+                                  setReviewFormNotice("");
+                                  setReviewModalOpen(true);
+                                }}
+                                className="cursor-pointer rounded-full border border-[#C5A477] bg-[#FFFFFF] px-3 py-1.5 font-body text-[12px] font-medium text-[#7A5B2B] hover:bg-[#FBF6EA]"
+                              >
+                                Leave Review
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         <button
@@ -1256,7 +2279,7 @@ export function UserDashboardShell({
                     No PDF reports available yet
                   </p>
                   <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
-                    Complete an Advanced AI Skin or Hair Analysis to generate an official Skinbeauty4u PDF consultancy report with verification ID.
+                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">Skinbeauty4u</em> PDF consultancy report with verification ID.
                   </p>
                   <button
                     type="button"
@@ -1303,16 +2326,48 @@ export function UserDashboardShell({
                           Preview &amp; Verify
                         </button>
                         {item.hasPdfAccess ? (
-                          <button
-                            type="button"
-                            disabled={downloadingPdfId === item.id}
-                            onClick={() => void handleDownloadPdf(item.id)}
-                            className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
-                          >
-                            {downloadingPdfId === item.id
-                              ? "Preparing PDF..."
-                              : "Download Official PDF Report"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={downloadingPdfId === item.id}
+                              onClick={() => void handleDownloadPdf(item.id)}
+                              className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
+                            >
+                              {downloadingPdfId === item.id
+                                ? "Preparing PDF..."
+                                : "Download Official PDF Report"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                deliveringReportId === `${item.id}:email`
+                              }
+                              onClick={() =>
+                                void handleDeliverReport(item.id, "email")
+                              }
+                              className="cursor-pointer rounded-full border border-[#D7D1C5] bg-white px-4 py-2 font-body text-[12px] text-[#27211C] hover:border-[#0F3D2E]"
+                            >
+                              {deliveringReportId === `${item.id}:email`
+                                ? "Sending Email..."
+                                : "Email Report"}
+                            </button>
+                            {user.whatsappNumber && (
+                              <button
+                                type="button"
+                                disabled={
+                                  deliveringReportId === `${item.id}:whatsapp`
+                                }
+                                onClick={() =>
+                                  void handleDeliverReport(item.id, "whatsapp")
+                                }
+                                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-white px-4 py-2 font-body text-[12px] text-[#5D584F] hover:border-[#C5A477]"
+                              >
+                                {dashboard.whatsappIntegration.configured
+                                  ? "Send via WhatsApp"
+                                  : "WhatsApp (Unavailable)"}
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <button
                             type="button"
@@ -1325,6 +2380,22 @@ export function UserDashboardShell({
                       </div>
                     </div>
                   ))}
+                  {reportDeliveryError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-[#E8C5BF] bg-[#FBECEA] px-4 py-3 font-body text-[13px] text-[#8E352B]"
+                    >
+                      {reportDeliveryError}
+                    </div>
+                  )}
+                  {reportDeliveryNotice && (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-[#B8D0C3] bg-[#EAF2EE] px-4 py-3 font-body text-[13px] text-[#0F3D2E]"
+                    >
+                      {reportDeliveryNotice}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1431,14 +2502,24 @@ export function UserDashboardShell({
                 </section>
               )}
 
-              {/* Existing Plans Overview */}
+              {/* Dynamic Published Plans Overview */}
               {!hasUnlimited && (
                 <section className="flex flex-col gap-3">
-                  <h3 className="font-display text-[22px] text-[#27211C]">
-                    Available Membership Plans
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-display text-[22px] text-[#27211C]">
+                      Available Membership Plans
+                    </h3>
+                    {dashboard.agreedSubscription &&
+                      dashboard.agreedSubscription.grandfathered && (
+                        <span className="inline-flex items-center rounded-full border border-[#B8D0C3] bg-[#EAF2EE] px-3 py-1 font-label text-[10px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                          Agreed Plan Locked: {dashboard.agreedSubscription.planId} (₹
+                          {dashboard.agreedSubscription.agreedMonthlyPriceInr ?? 0}/mo · v
+                          {dashboard.agreedSubscription.agreedPlanVersion ?? 1})
+                        </span>
+                      )}
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {SUBSCRIPTION_PLANS.map((plan) => {
+                    {(dashboard.availablePlans as SubscriptionPlan[]).map((plan) => {
                       const isCurrent = user.plan === plan.id;
                       return (
                         <div
@@ -1469,6 +2550,11 @@ export function UserDashboardShell({
                             <p className="font-display text-[26px] text-[#0F3D2E]">
                               {plan.price}
                             </p>
+                            {plan.yearlyPriceInr != null && (
+                              <p className="font-label text-[10.5px] text-[#7A6448]">
+                                Or ₹{plan.yearlyPriceInr}/year
+                              </p>
+                            )}
                             <p className="font-body text-[12.5px] text-[#5D584F]">
                               {plan.description}
                             </p>
@@ -1574,10 +2660,53 @@ export function UserDashboardShell({
                 </div>
 
                 <dl className="flex flex-col gap-3 pt-3 border-t border-[#EFECE4] font-body text-[13.5px]">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#C5A477]/55 bg-[#FBF8F0] px-3 py-2">
+                    <dt className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
+                      Member ID
+                    </dt>
+                    <dd className="flex items-center gap-2">
+                      <span
+                        data-testid="profile-member-id"
+                        className="font-mono text-[13px] font-semibold text-[#27211C]"
+                      >
+                        {user.memberId || "Pending Sync"}
+                      </span>
+                      {user.memberId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!user.memberId) return;
+                            void navigator.clipboard
+                              ?.writeText(user.memberId)
+                              .then(() => {
+                                setCopiedProfileMemberId(true);
+                                window.setTimeout(
+                                  () => setCopiedProfileMemberId(false),
+                                  2000
+                                );
+                              })
+                              .catch(() => undefined);
+                          }}
+                          className="cursor-pointer rounded-full border border-[#C5A477]/80 bg-[#FFFFFF] px-2.5 py-0.5 font-label text-[9.5px] uppercase tracking-[0.08em] text-[#27211C] hover:border-[#8D6E42]"
+                        >
+                          {copiedProfileMemberId ? "Copied" : "Copy"}
+                        </button>
+                      )}
+                    </dd>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-[#6B655D]">Account Tier</dt>
                     <dd className="font-medium text-[#0F3D2E]">
                       {membershipLabel}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Gender</dt>
+                    <dd
+                      data-testid="profile-verified-gender"
+                      className="font-medium text-[#27211C]"
+                    >
+                      {formatGenderLabel(user.gender)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -1592,10 +2721,298 @@ export function UserDashboardShell({
                       {stats.totalAnalyses}
                     </dd>
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">WhatsApp (Optional)</dt>
+                    <dd className="font-medium text-[#27211C] text-right">
+                      {user.whatsappNumber ? user.whatsappNumber : "Not added"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#6B655D]">Report Delivery</dt>
+                    <dd className="font-medium text-[#0F3D2E] capitalize">
+                      {user.preferredReportDelivery ?? "email"}
+                    </dd>
+                  </div>
                 </dl>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!showMemberIdCard) {
+                      void syncLatestUserProfile();
+                    }
+                    setShowMemberIdCard(true);
+                    document
+                      .getElementById("profile-digital-id-card")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="cursor-pointer mt-1 w-full rounded-full border border-[#C5A477] bg-[#FBF6EA] px-4 py-2 font-body text-[12.5px] font-medium text-[#27211C] hover:bg-[#F3E8CE] transition-colors"
+                >
+                  View Digital ID Card
+                </button>
               </section>
 
-              <section className="lg:col-span-8 rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+              <div className="lg:col-span-8 flex flex-col gap-6">
+                {/* Edit Profile Identity & Optional WhatsApp */}
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+                  <div className="pb-4 border-b border-[#EFECE4]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                      Account Details
+                    </span>
+                    <h3 className="font-display text-[24px] text-[#27211C] mt-0.5">
+                      Edit Profile
+                    </h3>
+                    <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
+                      Update your full name, email address (no confirmation email required), optional WhatsApp number, and preferred report delivery channel. Your permanent Member ID stays unchanged.
+                    </p>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleSaveIdentityProfile(e)}
+                    className="pt-5 grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Full Name
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        value={editFullName}
+                        onChange={(e) => setEditFullName(e.target.value)}
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Email Address
+                      </span>
+                      <input
+                        type="email"
+                        required
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      />
+                    </label>
+
+                    <div
+                      data-testid="edit-profile-gender-group"
+                      className="flex flex-col gap-1.5 md:col-span-2"
+                    >
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Gender (Required for AI Analysis &amp; Member ID Avatar)
+                      </span>
+                      <div className="grid grid-cols-2 gap-3 max-w-md">
+                        {(
+                          [
+                            { value: "male", label: "Male" },
+                            { value: "female", label: "Female" },
+                          ] as const
+                        ).map((option) => {
+                          const selected = editGender === option.value;
+                          return (
+                            <label
+                              key={option.value}
+                              className={`cursor-pointer flex items-center justify-between rounded-xl border px-3.5 py-2.5 font-body text-[13.5px] transition-colors ${
+                                selected
+                                  ? "border-[#292721] bg-[#292721]/5 font-medium text-[#27211C]"
+                                  : "border-[#D7D1C5] bg-[#FAF8F2] text-[#5D584F] hover:border-[#C5A477]"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="editProfileGender"
+                                  value={option.value}
+                                  checked={selected}
+                                  onChange={() => setEditGender(option.value)}
+                                  className="h-4 w-4 accent-[#292721]"
+                                />
+                                <span>{option.label}</span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        WhatsApp Number (Optional)
+                      </span>
+                      <div className="flex gap-2">
+                        <select
+                          aria-label="WhatsApp Country Code"
+                          value={editCountryCode}
+                          onChange={(e) => setEditCountryCode(e.target.value)}
+                          className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-2.5 py-2.5 font-body text-[13px] text-[#27211C]"
+                        >
+                          {COMMON_COUNTRY_CODES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="tel"
+                          value={editWhatsappInput}
+                          onChange={(e) => setEditWhatsappInput(e.target.value)}
+                          placeholder="Optional phone digits or +..."
+                          className="flex-1 min-w-0 rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Preferred Report Delivery
+                      </span>
+                      <select
+                        value={editPreferredDelivery}
+                        onChange={(e) =>
+                          setEditPreferredDelivery(
+                            e.target.value === "whatsapp" ? "whatsapp" : "email"
+                          )
+                        }
+                        className="rounded-xl border border-[#D7D1C5] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+                      >
+                        <option value="email">Email (Active)</option>
+                        <option value="whatsapp">
+                          {dashboard.whatsappIntegration.configured
+                            ? "WhatsApp"
+                            : "WhatsApp (Save Preference — Gateway Pending)"}
+                        </option>
+                      </select>
+                    </label>
+
+                    {!dashboard.whatsappIntegration.configured && (
+                      <p className="md:col-span-2 rounded-xl border border-[#E4D1AA] bg-[#FBF4E6] px-3.5 py-2.5 font-body text-[12.5px] text-[#7A5B2B]">
+                        {dashboard.whatsappIntegration.reason}
+                      </p>
+                    )}
+
+                    {identityError && (
+                      <p
+                        role="alert"
+                        className="md:col-span-2 font-body text-[13px] text-[#8E2A2A]"
+                      >
+                        {identityError}
+                      </p>
+                    )}
+
+                    {identityNotice && (
+                      <p
+                        aria-live="polite"
+                        className="md:col-span-2 font-body text-[13px] text-[#0F3D2E]"
+                      >
+                        {identityNotice}
+                      </p>
+                    )}
+
+                    <div className="md:col-span-2 flex items-center justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingIdentity}
+                        className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#3B352D] disabled:opacity-60"
+                      >
+                        {savingIdentity ? "Saving Details..." : "Save Profile Changes"}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                {/* Secure Password Change */}
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
+                  <div className="pb-4 border-b border-[#EFECE4]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                      Password Security
+                    </span>
+                    <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
+                      Change Password
+                    </h3>
+                    <p className="font-body text-[13px] text-[#5D584F] mt-1">
+                      Passwords are verified and hashed securely on the server without signing out your active session.
+                    </p>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleChangePassword(e)}
+                    className="pt-5 grid grid-cols-1 md:grid-cols-3 gap-4"
+                  >
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Current Password
+                      </span>
+                      <PasswordInput
+                        required
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="Current password"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        New Password
+                      </span>
+                      <PasswordInput
+                        required
+                        minLength={8}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Min 8 chars, letter + number"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="font-label text-[10.5px] uppercase tracking-[0.1em] text-[#5D584F]">
+                        Confirm New Password
+                      </span>
+                      <PasswordInput
+                        required
+                        minLength={8}
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="!rounded-xl !py-2.5 !bg-[#FAF8F2] !text-[13.5px]"
+                      />
+                    </label>
+
+                    {passwordError && (
+                      <p
+                        role="alert"
+                        className="md:col-span-3 font-body text-[13px] text-[#8E2A2A]"
+                      >
+                        {passwordError}
+                      </p>
+                    )}
+
+                    {passwordNotice && (
+                      <p
+                        aria-live="polite"
+                        className="md:col-span-3 font-body text-[13px] text-[#0F3D2E]"
+                      >
+                        {passwordNotice}
+                      </p>
+                    )}
+
+                    <div className="md:col-span-3 flex items-center justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="cursor-pointer rounded-full border border-[#27211C] bg-white text-[#27211C] px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#FAF8F2] disabled:opacity-60"
+                      >
+                        {savingPassword ? "Updating Password..." : "Update Password"}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                <section className="rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-6">
                 <div className="pb-4 border-b border-[#EFECE4]">
                   <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#0F3D2E]">
                     Personal Care Preferences
@@ -1738,6 +3155,53 @@ export function UserDashboardShell({
                     </button>
                   </div>
                 </form>
+                </section>
+              </div>
+
+              {/* Dedicated Digital Member ID Card Section inside My Profile */}
+              <section
+                id="profile-digital-id-card"
+                data-testid="profile-digital-id-section"
+                aria-labelledby="profile-digital-id-heading"
+                className="lg:col-span-12 rounded-2xl border border-[#DFD1B4] bg-gradient-to-br from-[#FBF8F0] via-[#FFFFFF] to-[#F7F1E2] p-5 sm:p-6 flex flex-col gap-5"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1 max-w-[60ch]">
+                    <span className="font-label text-[10px] uppercase tracking-[0.14em] text-[#7A6448]">
+                      Official Membership Credential
+                    </span>
+                    <h3
+                      id="profile-digital-id-heading"
+                      className="font-display text-[24px] sm:text-[26px] text-[#27211C] leading-tight"
+                    >
+                      Digital Member ID Card
+                    </h3>
+                    <p className="font-body text-[13.5px] text-[#5D584F]">
+                      View or download your personalised Skinbeauty4u digital member card featuring your permanent Member ID ({user.memberId || "Pending Sync"}), gender-based avatar, current subscription plan, and active account status.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="view-digital-id-card-btn"
+                    aria-expanded={showMemberIdCard}
+                    onClick={() => {
+                      const nextOpen = !showMemberIdCard;
+                      setShowMemberIdCard(nextOpen);
+                      if (nextOpen) {
+                        void syncLatestUserProfile();
+                      }
+                    }}
+                    className="cursor-pointer shrink-0 rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/70 px-6 py-2.5 font-body text-[13.5px] font-medium hover:bg-[#3A312A] transition-colors"
+                  >
+                    {showMemberIdCard ? "Hide Digital ID Card" : "View Digital ID Card"}
+                  </button>
+                </div>
+
+                {showMemberIdCard && (
+                  <div className="pt-2 max-w-[780px] w-full mx-auto">
+                    <DigitalMemberIdCard user={user} />
+                  </div>
+                )}
               </section>
             </div>
           )}
@@ -1760,6 +3224,13 @@ export function UserDashboardShell({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("profile")}
+                    className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium hover:bg-[#3A352E]"
+                  >
+                    Edit Profile &amp; Password
+                  </button>
                   <Link
                     href="/forgot-password"
                     className="rounded-full border border-[#27211C] bg-[#FFFFFF] px-4 py-2 font-body text-[13px] font-medium text-[#27211C] hover:bg-[#FAF8F2]"
@@ -1987,8 +3458,25 @@ export function UserDashboardShell({
 
             {selectedItem.hasPdfAccess && (
               <DigitalVerificationCard
-                reportId={selectedItem.id}
-                generationDate={selectedItem.createdAt}
+                reportId={
+                  selectedItem.storedAnalysis?.reportVerification?.reportId ??
+                  selectedItem.id
+                }
+                analysisId={selectedItem.id}
+                customerName={
+                  selectedItem.storedAnalysis?.reportVerification?.customerName ??
+                  (user.name || user.email)
+                }
+                generationDate={
+                  selectedItem.storedAnalysis?.reportVerification?.generatedAt ??
+                  selectedItem.createdAt
+                }
+                engineName={
+                  selectedItem.storedAnalysis?.reportVerification?.engineName
+                }
+                verificationCode={
+                  selectedItem.storedAnalysis?.reportVerification?.digitalVerificationRef
+                }
               />
             )}
 
@@ -2020,6 +3508,234 @@ export function UserDashboardShell({
       )}
 
       <AlbaModal dialog={albaDialog} onClose={() => setAlbaDialog(null)} />
+
+      {/* Dashboard Review Submission & Edit Modal */}
+      {reviewModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dashboard-review-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#27211C]/45 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-[540px] rounded-2xl border border-[#C5A477]/80 bg-[#FBF9F3] p-6 sm:p-7 shadow-[0_28px_64px_-16px_rgba(39,33,28,0.42)] flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E5DEC9]">
+              <div>
+                <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
+                  Skinbeauty4u Feedback
+                </span>
+                <h3
+                  id="dashboard-review-modal-title"
+                  className="font-display text-[26px] leading-tight text-[#27211C] mt-0.5"
+                >
+                  {editingReviewId
+                    ? "Edit Your Review"
+                    : "Share Your Experience"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close review modal"
+                onClick={() => setReviewModalOpen(false)}
+                className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-3 py-1 font-body text-[12px] text-[#4A433D] hover:border-[#27211C]"
+              >
+                Close
+              </button>
+            </div>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setReviewFormError("");
+                const trimmed = reviewDraftText.trim();
+                if (trimmed.length > 1500) {
+                  setReviewFormError(
+                    "Review feedback must be 1500 characters or fewer."
+                  );
+                  return;
+                }
+                setReviewSubmitting(true);
+                const endpoint = editingReviewId
+                  ? `/api/reviews/${encodeURIComponent(editingReviewId)}`
+                  : "/api/reviews";
+                void fetch(endpoint, {
+                  method: editingReviewId ? "PATCH" : "POST",
+                  headers: { "Content-Type": "application/json" },
+                  credentials: "same-origin",
+                  body: JSON.stringify({
+                    rating: inviteSelectedRating,
+                    reviewText: trimmed,
+                    ...(editingReviewId || !reviewTargetAnalysisId
+                      ? {}
+                      : { analysisId: reviewTargetAnalysisId }),
+                  }),
+                })
+                  .then(async (res) => {
+                    const data = (await res.json()) as {
+                      error?: string;
+                      message?: string;
+                      review?: {
+                        id: string;
+                        analysisId?: string | null;
+                        authorName: string;
+                        isVerifiedUser: boolean;
+                        rating: number;
+                        reviewText: string;
+                        status: "published" | "approved" | "pending" | "rejected" | "deleted";
+                        createdAt: string;
+                        updatedAt: string;
+                      };
+                    };
+                    if (!res.ok || !data.review) {
+                      throw new Error(
+                        data.error ||
+                          "Unable to save your review right now. Please try again."
+                      );
+                    }
+                    const savedRev = {
+                      ...data.review,
+                      analysisId:
+                        data.review.analysisId ?? reviewTargetAnalysisId ?? null,
+                    };
+                    setReviewState((prev) => {
+                      const prevList = prev.myReviews ?? [];
+                      const nextList = editingReviewId
+                        ? prevList.map((r) =>
+                            r.id === editingReviewId ? savedRev : r
+                          )
+                        : [savedRev, ...prevList];
+                      const nextReviewedIds = Array.from(
+                        new Set(
+                          nextList
+                            .map((r) => r.analysisId)
+                            .filter(
+                              (id): id is string =>
+                                typeof id === "string" && id.length > 0
+                            )
+                        )
+                      );
+                      return {
+                        status: "submitted",
+                        triggeredByAnalysisId: savedRev.analysisId,
+                        ownReview: savedRev,
+                        myReviews: nextList,
+                        reviewedAnalysisIds: nextReviewedIds,
+                      };
+                    });
+                    setReviewFormNotice(
+                      data.message ||
+                        "Thank you! Your review has been published on our homepage."
+                    );
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(
+                        new CustomEvent("skinbeauty:reviews-updated")
+                      );
+                    }
+                    setReviewModalOpen(false);
+                  })
+                  .catch((err) =>
+                    setReviewFormError(
+                      err instanceof Error
+                        ? err.message
+                        : "Unable to submit review right now."
+                    )
+                  )
+                  .finally(() => setReviewSubmitting(false));
+              }}
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                  Star Rating
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const filled = star <= inviteSelectedRating;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        aria-label={`${star} stars`}
+                        onClick={() => setInviteSelectedRating(star)}
+                        className={`cursor-pointer p-1 rounded-full transition-transform hover:scale-110 ${
+                          filled ? "text-[#B69A69]" : "text-[#D4CCB9]"
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill={filled ? "currentColor" : "none"}
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          className="h-6 w-6"
+                        >
+                          <path d="M12 2.75l2.74 5.55 6.13.89-4.43 4.32 1.05 6.1L12 16.73 6.51 19.61l1.05-6.1-4.43-4.32 6.13-.89L12 2.75z" />
+                        </svg>
+                      </button>
+                    );
+                  })}
+                  <span className="ml-2 font-body text-[13px] text-[#5D584F]">
+                    {inviteSelectedRating} / 5
+                  </span>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#5D584F]">
+                    Written Feedback (Optional, max 1500 chars)
+                  </span>
+                  <span className="font-mono text-[11px] text-[#7A6448]">
+                    {reviewDraftText.trim().length} / 1500
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  maxLength={1500}
+                  value={reviewDraftText}
+                  onChange={(e) => setReviewDraftText(e.target.value)}
+                  placeholder="Share how your AI skin analysis and recommendations felt (optional)..."
+                  className="w-full rounded-xl border border-[#D8D0BE] bg-[#FFFFFF] px-4 py-3 font-body text-[14px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
+                />
+              </label>
+
+              {reviewFormError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#8E2A2A]/30 bg-[#FDF3F2] px-4 py-2.5 font-body text-[13px] text-[#8E2A2A]"
+                >
+                  {reviewFormError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="font-body text-[12px] text-[#6B655D]">
+                  Your review is published automatically to our homepage.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewSubmitting}
+                    onClick={() => setReviewModalOpen(false)}
+                    className="cursor-pointer rounded-full border border-[#D7D1C5] bg-[#FFFFFF] px-4 py-2 font-body text-[12.5px] text-[#4A433D] hover:border-[#8D6E42]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reviewSubmitting}
+                    className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/65 px-5 py-2 font-label text-[11px] uppercase tracking-[0.12em] font-medium hover:bg-[#3A312A] disabled:opacity-60"
+                  >
+                    {reviewSubmitting
+                      ? "Saving..."
+                      : editingReviewId
+                        ? "Update Review"
+                        : "Submit Review"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

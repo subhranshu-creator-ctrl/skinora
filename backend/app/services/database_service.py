@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import PROJECT_ROOT, settings
@@ -23,6 +23,7 @@ from app.core.security import (
 from app.db.models import (
     AnalysisHistoryRecord,
     AnalysisImageRecord,
+    CreditTransactionRecord,
     HairAnalysisRecord,
     ModelVersionRecord,
     RecommendationRecord,
@@ -161,6 +162,7 @@ def sync_user_from_nextjs_store(
     """
     claim_email = ""
     claim_name = ""
+    claim_gender: str | None = None
     if isinstance(claims, dict):
         raw_email = claims.get("email")
         if isinstance(raw_email, str):
@@ -170,6 +172,9 @@ def sync_user_from_nextjs_store(
             raw_name = meta.get("full_name") or meta.get("name")
             if isinstance(raw_name, str):
                 claim_name = raw_name.strip()
+            raw_gender = meta.get("gender")
+            if isinstance(raw_gender, str) and raw_gender.strip().lower() in {"male", "female"}:
+                claim_gender = raw_gender.strip().lower()
         if not email_verified:
             email_verified = bool(
                 claims.get("email_confirmed_at")
@@ -208,6 +213,13 @@ def sync_user_from_nextjs_store(
         or f"{external_user_id}@local.skinbeauty"
     )
     full_name = claim_name or store_data.get("name") or "SKINBEAUTY Member"
+    raw_store_gender = store_data.get("gender")
+    store_gender = (
+        raw_store_gender.strip().lower()
+        if isinstance(raw_store_gender, str) and raw_store_gender.strip().lower() in {"male", "female"}
+        else None
+    )
+    resolved_gender = claim_gender or store_gender
     concerns = store_data.get("concerns") or {}
     user_meta = (
         claims.get("user_metadata")
@@ -302,6 +314,7 @@ def sync_user_from_nextjs_store(
             external_user_id=external_user_id,
             email=email,
             full_name=full_name,
+            gender=resolved_gender,
             plan=resolved_plan,
             basic_credits=default_basic,
             advanced_credits=default_adv,
@@ -328,6 +341,9 @@ def sync_user_from_nextjs_store(
                 dirty = True
         if full_name and (store_data or claim_name) and user.full_name != full_name:
             user.full_name = full_name
+            dirty = True
+        if resolved_gender and getattr(user, "gender", None) is None:
+            user.gender = resolved_gender
             dirty = True
         if founder and (
             user.plan != "founder"
@@ -395,12 +411,16 @@ def deduct_user_credit_if_needed(
     *,
     tier: str,
     is_founder: bool,
+    commit: bool = True,
+    analysis_id: str | None = None,
+    idempotency_key: str | None = None,
+    already_charged_via_nextjs: bool = False,
     skip_deduction: bool = False,
 ) -> dict[str, Any]:
     """
-    Deducts 1 tier credit for normal accounts after successful analysis.
-    Never deducts credits for verified Founder/CEO accounts or when Next.js
-    handles the authoritative atomic deduction in Supabase.
+    Atomically deducts 1 tier credit for normal accounts inside the caller's DB transaction
+    and writes a persistent `credit_transactions` ledger record.
+    Never deducts credits for verified Founder/CEO accounts or Next.js-verified charges.
     """
     if is_founder:
         is_ceo = is_ceo_email(user.email)
@@ -414,7 +434,7 @@ def deduct_user_credit_if_needed(
             "plan": "premium" if is_ceo else "founder",
         }
 
-    if skip_deduction:
+    if skip_deduction or already_charged_via_nextjs:
         return {
             "founder_access": False,
             "ceo_access": False,
@@ -425,17 +445,54 @@ def deduct_user_credit_if_needed(
             "plan": user.plan,
         }
 
-    if tier == "advanced":
-        user.advanced_credits = max(0, int(user.advanced_credits) - 1)
+    cost = 1
+    prev_bal = int(user.advanced_credits if tier == "advanced" else user.basic_credits)
+    if prev_bal < cost:
+        raise ValueError("QUOTA_EXHAUSTED")
+
+    credit_col = (
+        UserRecord.advanced_credits if tier == "advanced" else UserRecord.basic_credits
+    )
+    res = db.execute(
+        update(UserRecord)
+        .where(UserRecord.id == user.id, credit_col >= cost)
+        .values(
+            {
+                "advanced_credits"
+                if tier == "advanced"
+                else "basic_credits": credit_col - cost
+            }
+        )
+    )
+    if res.rowcount != 1:
+        raise ValueError("QUOTA_EXHAUSTED")
+
+    db.expire(user)
+    new_bal = int(user.advanced_credits if tier == "advanced" else user.basic_credits)
+    db.add(
+        CreditTransactionRecord(
+            user_id=user.id,
+            analysis_id=analysis_id,
+            idempotency_key=idempotency_key,
+            credit_tier="advanced" if tier == "advanced" else "basic",
+            transaction_type="charge",
+            credit_amount=-cost,
+            previous_balance=prev_bal,
+            new_balance=new_bal,
+            status="completed",
+            reason=f"FastAPI {tier} analysis completed",
+        )
+    )
+    if commit:
+        db.commit()
+        db.refresh(user)
     else:
-        user.basic_credits = max(0, int(user.basic_credits) - 1)
-    db.commit()
-    db.refresh(user)
+        db.flush()
     return {
         "founder_access": False,
         "ceo_access": False,
         "unlimited": False,
-        "credits_deducted": 1,
+        "credits_deducted": cost,
         "basic_credits": int(user.basic_credits),
         "advanced_credits": int(user.advanced_credits),
         "plan": user.plan,
@@ -784,6 +841,7 @@ def save_skin_analysis_record(
     summary: str,
     routine: RoutinePlan,
     phase1_report: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> tuple[SkinAnalysisRecord, RecommendationRecord, AnalysisHistoryRecord]:
     stored_modules: dict[str, Any] = {"modules": module_outputs}
     if phase1_report is not None:
@@ -829,25 +887,30 @@ def save_skin_analysis_record(
         summary=summary,
     )
     db.add(hist_row)
-    db.commit()
-    db.refresh(skin_rec)
+    db.flush()
 
     if isinstance(skin_rec.module_outputs, dict) and isinstance(
         skin_rec.module_outputs.get("phase1_report"), dict
     ):
-        ceo_meta = build_ceo_verification_metadata(
-            skin_rec.id, skin_rec.created_at.isoformat()
+        created_iso = (
+            skin_rec.created_at.isoformat()
+            if skin_rec.created_at is not None
+            else datetime.now(timezone.utc).isoformat()
         )
+        ceo_meta = build_ceo_verification_metadata(skin_rec.id, created_iso)
         updated_modules = dict(skin_rec.module_outputs)
         updated_phase1 = dict(updated_modules["phase1_report"])
         updated_phase1["ceo_verification"] = ceo_meta
         updated_modules["phase1_report"] = updated_phase1
         skin_rec.module_outputs = updated_modules
+
+    if commit:
         db.commit()
         db.refresh(skin_rec)
-
-    db.refresh(rec_row)
-    db.refresh(hist_row)
+        db.refresh(rec_row)
+        db.refresh(hist_row)
+    else:
+        db.flush()
     return skin_rec, rec_row, hist_row
 
 
@@ -866,6 +929,7 @@ def save_hair_analysis_record(
     summary: str,
     routine: RoutinePlan,
     hair_report: dict[str, Any] | None = None,
+    commit: bool = True,
 ) -> tuple[HairAnalysisRecord, RecommendationRecord, AnalysisHistoryRecord]:
     stored_modules: dict[str, Any] = {"modules": module_outputs}
     if hair_report is not None:
@@ -911,10 +975,13 @@ def save_hair_analysis_record(
         summary=summary,
     )
     db.add(hist_row)
-    db.commit()
-    db.refresh(hair_rec)
-    db.refresh(rec_row)
-    db.refresh(hist_row)
+    if commit:
+        db.commit()
+        db.refresh(hair_rec)
+        db.refresh(rec_row)
+        db.refresh(hist_row)
+    else:
+        db.flush()
     return hair_rec, rec_row, hist_row
 
 
@@ -1138,9 +1205,9 @@ def resolve_ceo_signature_asset_path() -> Path | None:
 def build_ceo_verification_metadata(report_id: str, issued_at_iso: str) -> dict[str, Any]:
     sig_path = resolve_ceo_signature_asset_path()
     return {
-        "report_title": "AI-Generated & Digitally Verified Skin Consultancy Report",
-        "issued_by": "Skinbeauty4u AI Assessment System",
-        "authorized_by": "Subhranshu Sekhar",
+        "report_title": "Official AI Report Verification",
+        "issued_by": "Skinbeauty4u AI analysis system",
+        "authorized_by": None,
         "verified_by": "Subhranshu Sekhar",
         "designation": "Chief Executive Officer",
         "organization": "Skinbeauty4u",
@@ -1150,15 +1217,15 @@ def build_ceo_verification_metadata(report_id: str, issued_at_iso: str) -> dict[
         "verification_endpoint": f"/api/reports/verify/{report_id}",
         "signature_asset_available": sig_path is not None,
         "signature_placeholder_notice": (
-            "Authorized CEO signature image verified and embedded."
+            "Official CEO signature image available for leadership message."
             if sig_path is not None
-            else "Official Skinbeauty4u Digital Verification Seal applied (no handwritten signature fabricated)."
+            else "Clean signature placeholder rendered (no handwritten signature fabricated)."
         ),
         "verification_statement": (
-            "This report was generated by the Skinbeauty4u AI Assessment System and issued under "
-            "official Skinbeauty4u company authorization. CEO authorization confirms official company "
-            "issuance and server-verifiable authenticity, not personal medical review or approval of every "
-            "AI-generated observation."
+            "This report has been automatically generated by the Skinbeauty4u AI analysis system "
+            "using the information and images submitted by the user. It provides general skincare "
+            "observations and recommendations and does not constitute a medical diagnosis or "
+            "professional medical approval."
         ),
     }
 
@@ -1213,14 +1280,110 @@ def verify_report_authenticity(
         "code_valid": code_valid,
         "report_title": meta["report_title"],
         "report_id": rec.id,
+        "analysis_id": rec.id,
+        "report_status": "System Generated",
         "domain": domain,
         "tier": rec.tier,
         "issued_at": issued_iso,
         "issued_by": meta["issued_by"],
-        "authorized_by": meta["authorized_by"],
+        "authorized_by": None,
         "verified_by": meta["verified_by"],
         "designation": meta["designation"],
         "organization": meta["organization"],
         "verification_code_prefix": expected[:11] + "...",
         "verification_statement": meta["verification_statement"],
     }
+
+
+def _sync_gender_to_supabase_if_configured(external_user_id: str, gender: str) -> None:
+    """Best-effort server-only sync of `gender` into Supabase `public.user_profiles`."""
+    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supa_url = settings.resolved_supabase_url()
+    if not service_key or not supa_url or not external_user_id:
+        return
+    try:
+        import httpx
+
+        httpx.patch(
+            f"{supa_url}/rest/v1/user_profiles?user_id=eq.{external_user_id}",
+            headers={
+                "apikey": service_key,
+                "Authorization": f"Bearer {service_key}",
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal",
+            },
+            json={"gender": gender},
+            timeout=6.0,
+        )
+    except Exception:
+        pass
+
+
+def register_user_with_gender(
+    db: Session,
+    *,
+    external_user_id: str | None = None,
+    full_name: str,
+    email: str,
+    gender: str,
+    skin_type: str | None = None,
+    primary_goal: str | None = None,
+) -> UserRecord:
+    clean_email = email.strip().lower()
+    clean_gender = gender.strip().lower()
+    if clean_gender not in {"male", "female"}:
+        raise ValueError("INVALID_GENDER")
+
+    existing = db.scalar(select(UserRecord).where(UserRecord.email == clean_email))
+    if existing is not None:
+        if external_user_id and existing.external_user_id != external_user_id:
+            raise PermissionError("EMAIL_ALREADY_REGISTERED")
+        existing.full_name = full_name.strip()
+        existing.gender = clean_gender
+        if skin_type is not None:
+            existing.skin_type = skin_type
+        if primary_goal is not None:
+            existing.primary_goal = primary_goal
+        db.commit()
+        db.refresh(existing)
+        _sync_gender_to_supabase_if_configured(existing.external_user_id, clean_gender)
+        return existing
+
+    ext_id = external_user_id or str(uuid.uuid4())
+    user = UserRecord(
+        external_user_id=ext_id,
+        email=clean_email,
+        full_name=full_name.strip(),
+        gender=clean_gender,
+        plan="free",
+        basic_credits=FREE_BASIC_ALLOWANCE,
+        advanced_credits=FREE_ADVANCED_ALLOWANCE,
+        free_allowance_version=FREE_ALLOWANCE_VERSION,
+        skin_type=skin_type,
+        primary_goal=primary_goal,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    _sync_gender_to_supabase_if_configured(user.external_user_id, clean_gender)
+    return user
+
+
+def update_authenticated_user_gender(
+    db: Session,
+    user: UserRecord,
+    *,
+    gender: str,
+    full_name: str | None = None,
+) -> UserRecord:
+    clean_gender = gender.strip().lower()
+    if clean_gender not in {"male", "female"}:
+        raise ValueError("INVALID_GENDER")
+
+    user.gender = clean_gender
+    if full_name and len(full_name.strip()) >= 2:
+        user.full_name = full_name.strip()
+    db.commit()
+    db.refresh(user)
+    _sync_gender_to_supabase_if_configured(user.external_user_id, clean_gender)
+    return user

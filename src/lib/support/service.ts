@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { checkRateLimit, sanitizeText } from "@/lib/ai/security";
+import { recordLocalSupportEnquiry } from "@/lib/serverStore";
 import {
   SUPPORT_QUERY_CATEGORIES,
   SUPPORT_SUCCESS_MESSAGE,
@@ -240,6 +241,19 @@ export async function processSupportEnquiry(
       contentDigest: digest,
     });
 
+    if (!deps.saveEnquiry) {
+      await recordLocalSupportEnquiry({
+        id: saved.id,
+        userId: context.userId ?? null,
+        name,
+        email,
+        category: categoryRaw,
+        message,
+        status: "received",
+        createdAt: saved.createdAt,
+      }).catch(() => undefined);
+    }
+
     // 2. Deliver notification email to configured administrator via Resend
     try {
       const mailResult = await emailFn({
@@ -253,6 +267,18 @@ export async function processSupportEnquiry(
       });
 
       await updateStatusFn(saved.id, "emailed");
+      if (!deps.saveEnquiry) {
+        await recordLocalSupportEnquiry({
+          id: saved.id,
+          userId: context.userId ?? null,
+          name,
+          email,
+          category: categoryRaw,
+          message,
+          status: "emailed",
+          createdAt: saved.createdAt,
+        }).catch(() => undefined);
+      }
       recentEnquiries.set(digest, now + DUPLICATE_COOLDOWN_MS);
 
       return {

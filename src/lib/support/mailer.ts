@@ -83,7 +83,7 @@ function getVerifiedSenderAddress(): string {
 
   if (!configuredFrom) {
     // Allow Resend's default onboarding sender when custom domain is not configured yet
-    return "SKINBEAUTY Support <onboarding@resend.dev>";
+    return "SKINBEAUTY4U Support <onboarding@resend.dev>";
   }
 
   const emailPart = extractEmailAddress(configuredFrom);
@@ -112,10 +112,10 @@ function formatSubmissionTimestamp(isoTimestamp?: string): string {
 
 function buildAdminEmailContent(payload: SupportEnquiryPayload) {
   const timestamp = formatSubmissionTimestamp(payload.submittedAt);
-  const subject = `[SKINBEAUTY Support · ${payload.category}] Enquiry from ${payload.name}`;
+  const subject = `[SKINBEAUTY4U Support · ${payload.category}] Enquiry from ${payload.name}`;
   const textLines = [
-    "SKINBEAUTY Support Enquiry",
-    "--------------------------",
+    "SKINBEAUTY4U Support Enquiry",
+    "----------------------------",
     `Submitted At: ${timestamp}`,
     ...(payload.enquiryId ? [`Enquiry ID: ${payload.enquiryId}`] : []),
     `Account Type: ${payload.userId ? "Authenticated User" : "Guest"}`,
@@ -130,7 +130,7 @@ function buildAdminEmailContent(payload: SupportEnquiryPayload) {
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #292B25; background: #F5F3ED; padding: 24px;">
       <div style="max-width: 560px; margin: 0 auto; background: #FEFCF6; border: 1px solid #D6C3B3; border-radius: 8px; padding: 24px;">
-        <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY SUPPORT ENQUIRY</p>
+        <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY4U SUPPORT ENQUIRY</p>
         <h2 style="margin: 0 0 16px; font-size: 22px; font-weight: 500;">${escapeHtml(payload.category)}</h2>
         <p style="margin: 4px 0;"><strong>Submitted:</strong> ${escapeHtml(timestamp)}</p>
         ${payload.enquiryId ? `<p style="margin: 4px 0;"><strong>Enquiry ID:</strong> ${escapeHtml(payload.enquiryId)}</p>` : ""}
@@ -148,24 +148,24 @@ function buildAdminEmailContent(payload: SupportEnquiryPayload) {
 
 function buildAcknowledgementEmailContent(payload: SupportEnquiryPayload) {
   const timestamp = formatSubmissionTimestamp(payload.submittedAt);
-  const subject = `We received your SKINBEAUTY enquiry (${payload.category})`;
+  const subject = `We received your SKINBEAUTY4U enquiry (${payload.category})`;
   const text = [
     `Hello ${payload.name},`,
     "",
-    "Thank you for contacting SKINBEAUTY. Your enquiry has been received by our support team.",
+    "Thank you for contacting SKINBEAUTY4U. Your enquiry has been received by our support team.",
     "",
     `Category: ${payload.category}`,
     `Submitted At: ${timestamp}`,
     "",
     "We will review your message and get back to you soon.",
     "",
-    "— SKINBEAUTY Support",
+    "— SKINBEAUTY4U Support",
   ].join("\n");
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #292B25; background: #F5F3ED; padding: 24px;">
       <div style="max-width: 560px; margin: 0 auto; background: #FEFCF6; border: 1px solid #D6C3B3; border-radius: 8px; padding: 24px;">
-        <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY SUPPORT</p>
+        <p style="font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5D5F58; margin: 0 0 8px;">SKINBEAUTY4U SUPPORT</p>
         <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 500;">Thank you for reaching out</h2>
         <p style="margin: 0 0 12px; line-height: 1.6;">Hello ${escapeHtml(payload.name)}, your enquiry under <strong>${escapeHtml(payload.category)}</strong> was received on ${escapeHtml(timestamp)}.</p>
         <p style="margin: 0; line-height: 1.6;">Our support team will get back to you soon.</p>
@@ -249,7 +249,7 @@ async function sendViaSmtp(
   const secure =
     secureEnv === "true" ? true : secureEnv === "false" ? false : port === 465;
   const fromAddress =
-    process.env.SUPPORT_FROM_EMAIL?.trim() || `SKINBEAUTY Support <${user}>`;
+    process.env.SUPPORT_FROM_EMAIL?.trim() || `SKINBEAUTY4U Support <${user}>`;
 
   const transporter = nodemailer.createTransport({
     host,

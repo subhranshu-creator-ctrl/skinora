@@ -154,6 +154,36 @@ def _resolve_auth_secret() -> str:
     return ""
 
 
+def verify_nextjs_charged_analysis(
+    header_value: str | None,
+    expected_external_user_id: str,
+) -> bool:
+    """
+    Verifies a short-lived HMAC token issued exclusively by the Next.js proxy
+    when Next.js/Supabase has already finalized the credit charge for this scan.
+    """
+    if not header_value or not expected_external_user_id:
+        return False
+    parts = header_value.strip().split(":")
+    if len(parts) != 4:
+        return False
+    uid, analysis_id, exp_str, sig = parts
+    if uid != expected_external_user_id or not analysis_id:
+        return False
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    secret = _resolve_auth_secret()
+    if not secret:
+        return False
+    payload = f"{uid}:{analysis_id}:{exp}".encode("utf-8")
+    expected_sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected_sig)
+
+
 def _b64url_decode(data: str) -> bytes:
     padding = "=" * ((4 - len(data) % 4) % 4)
     return base64.urlsafe_b64decode((data + padding).encode("ascii"))

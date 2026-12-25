@@ -5,6 +5,8 @@ import {
   hashPassword,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
+import { sendMemberRegistrationEmail } from "@/lib/memberId/email";
+import { normalizeUserGender } from "@/lib/memberId/gender";
 import {
   createFreePlanUser,
   ensureSupabaseUserRecord,
@@ -19,11 +21,13 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       name?: unknown;
       email?: unknown;
+      gender?: unknown;
       password?: unknown;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const gender = normalizeUserGender(body.gender);
     const password = typeof body.password === "string" ? body.password : "";
 
     if (name.length < 2) {
@@ -36,6 +40,16 @@ export async function POST(request: Request) {
     if (!EMAIL_PATTERN.test(email)) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
+        { status: 400 }
+      );
+    }
+
+    if (!gender) {
+      return NextResponse.json(
+        {
+          error: "Please select your gender (Male or Female).",
+          code: "INVALID_GENDER",
+        },
         { status: 400 }
       );
     }
@@ -60,7 +74,7 @@ export async function POST(request: Request) {
         email,
         password,
         options: {
-          data: { full_name: name },
+          data: { full_name: name, gender },
         },
       });
 
@@ -90,6 +104,7 @@ export async function POST(request: Request) {
           id: data.user.id,
           email: data.user.email ?? email,
           name,
+          gender,
           emailVerified: Boolean(
             data.user.email_confirmed_at || data.user.confirmed_at
           ),
@@ -111,11 +126,28 @@ export async function POST(request: Request) {
     const user = await createFreePlanUser({
       name,
       email,
+      gender,
       passwordHash,
     });
 
+    const emailDelivery = user.memberId
+      ? await sendMemberRegistrationEmail({
+          toEmail: user.email,
+          fullName: user.name,
+          memberId: user.memberId,
+        })
+      : {
+          sent: false,
+          configured: false,
+          provider: null,
+          message: "Member ID welcome email not configured.",
+        };
+
     const token = createSessionToken(user.id);
-    const response = NextResponse.json({ user }, { status: 201 });
+    const response = NextResponse.json(
+      { user, memberId: user.memberId ?? null, emailDelivery },
+      { status: 201 }
+    );
     response.cookies.set(
       SESSION_COOKIE_NAME,
       token,

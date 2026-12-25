@@ -1,7 +1,14 @@
 import crypto from "node:crypto";
 import { createClient as createSupabaseAdminClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
-import { isCeoEmail, isFounderEmail } from "@/lib/founder";
+import {
+  hasVerifiedCeoRole,
+  isCeoEmail,
+  isFounderEmail,
+  type AccountRole,
+  type AccountStatus,
+} from "@/lib/founder";
+import { normalizeUserGender } from "@/lib/memberId/gender";
 import type {
   PublicUser,
   StoredAnalysis,
@@ -15,6 +22,10 @@ interface SupabaseProfileRow {
   id: string;
   email: string;
   full_name: string | null;
+  gender?: string | null;
+  member_id?: string | null;
+  role?: string | null;
+  account_status?: string | null;
   plan: string | null;
   basic_credits: number;
   advanced_credits: number;
@@ -171,9 +182,25 @@ export function mapSupabaseProfileToPublicUser(
   emailVerified: boolean
 ): PublicUser {
   const email = String(row.email || "").trim().toLowerCase();
-  const founder = isFounderEmail(email, emailVerified);
-  const ceo = isCeoEmail(email, emailVerified);
-  const unlimitedAccess = founder || ceo;
+  const accountStatus: AccountStatus =
+    row.account_status === "suspended" ? "suspended" : "active";
+  const isActive = accountStatus === "active";
+  const founder = isActive && isFounderEmail(email, emailVerified);
+  const ceo = hasVerifiedCeoRole({
+    email,
+    emailVerified,
+    role: row.role,
+    accountStatus,
+  });
+  const role: AccountRole =
+    row.role === "ceo" || row.role === "founder" || row.role === "customer"
+      ? row.role
+      : ceo
+        ? "ceo"
+        : founder
+          ? "founder"
+          : "customer";
+  const unlimitedAccess = isActive && (founder || ceo);
 
   const rawPlan = String(row.plan || "free") as SubscriptionPlanId;
   const safePlan: SubscriptionPlanId = founder
@@ -186,9 +213,13 @@ export function mapSupabaseProfileToPublicUser(
 
   return {
     id: row.id,
+    memberId: row.member_id ?? null,
     name: String(row.full_name || email.split("@")[0] || "Member"),
     email,
+    gender: normalizeUserGender(row.gender),
     plan: safePlan,
+    role,
+    accountStatus,
     isFounder: founder,
     isCeo: ceo,
     unlimitedAccess,

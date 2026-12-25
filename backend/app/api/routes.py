@@ -15,6 +15,7 @@ from app.core.security import (
     require_authenticated_identity,
     require_authenticated_user,
     validate_image_magic_bytes,
+    verify_nextjs_charged_analysis,
 )
 from app.registry.model_registry import get_registered_models
 import json
@@ -33,6 +34,9 @@ from app.schemas.api import (
     SkinAnalyzeResponse,
     SkinProfileContext,
     SkinProgressComparison,
+    UserProfileResponse,
+    UserProfileUpdateRequest,
+    UserRegistrationRequest,
 )
 from app.services.auth_service import resolve_authorized_context, resolve_authorized_user
 from app.services.database_service import (
@@ -45,10 +49,17 @@ from app.services.database_service import (
     list_user_history,
     load_owned_image_bytes,
     record_user_consent,
+    register_user_with_gender,
     save_hair_analysis_record,
     save_skin_analysis_record,
     store_private_image,
+    update_authenticated_user_gender,
     verify_report_authenticity,
+)
+from app.services.diagnostics import (
+    get_recent_diagnostic_events,
+    new_request_id,
+    record_diagnostic_event,
 )
 from app.services.hair_service import run_hair_analysis_pipeline
 from app.services.image_processing import validate_and_preprocess_image
@@ -88,6 +99,26 @@ def models_status() -> ModelsStatusResponse:
     )
 
 
+@router.get("/admin/diagnostics")
+def admin_diagnostics(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> dict:
+    user, is_founder = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    if not is_founder:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Founder or CEO privileges required to view engine diagnostics.",
+        )
+    return {
+        "status": "ok",
+        "events": get_recent_diagnostic_events(30),
+    }
+
+
 @router.get("/auth/entitlements")
 def get_auth_entitlements(
     request: Request,
@@ -112,6 +143,89 @@ def get_auth_entitlements(
         "basic_credits": "unlimited" if is_privileged else int(user.basic_credits),
         "advanced_credits": "unlimited" if is_privileged else int(user.advanced_credits),
     }
+
+
+def _to_user_profile_response(user) -> UserProfileResponse:
+    saved_gender = user.gender if getattr(user, "gender", None) in {"male", "female"} else None
+    return UserProfileResponse(
+        id=user.id,
+        external_user_id=user.external_user_id,
+        email=user.email,
+        full_name=user.full_name,
+        gender=saved_gender,  # type: ignore[arg-type]
+        requires_gender_completion=(saved_gender is None),
+        plan=user.plan,
+        basic_credits=int(user.basic_credits),
+        advanced_credits=int(user.advanced_credits),
+        skin_type=user.skin_type,
+        hair_type=user.hair_type,
+        primary_goal=user.primary_goal,
+        created_at=user.created_at.isoformat(),
+    )
+
+
+@router.post("/auth/register", response_model=UserProfileResponse, status_code=status.HTTP_201_CREATED)
+def register_profile(
+    payload: UserRegistrationRequest,
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    try:
+        user = register_user_with_gender(
+            db,
+            full_name=payload.full_name,
+            email=payload.email,
+            gender=payload.gender,
+            skin_type=payload.skin_type,
+            primary_goal=payload.primary_goal,
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email is already registered.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Gender must be either 'male' or 'female'.",
+        ) from exc
+    return _to_user_profile_response(user)
+
+
+@router.get("/profile", response_model=UserProfileResponse)
+def get_authenticated_profile(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    user, _ = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    return _to_user_profile_response(user)
+
+
+@router.patch("/profile", response_model=UserProfileResponse)
+def update_authenticated_profile(
+    payload: UserProfileUpdateRequest,
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+    db: Session = Depends(get_db),
+) -> UserProfileResponse:
+    user, _ = resolve_authorized_context(
+        db, identity, claims=getattr(request.state, "auth_claims", None)
+    )
+    try:
+        updated = update_authenticated_user_gender(
+            db,
+            user,
+            gender=payload.gender,
+            full_name=payload.full_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Gender must be either 'male' or 'female'.",
+        ) from exc
+    return _to_user_profile_response(updated)
 
 
 @router.post("/consents")
@@ -192,8 +306,12 @@ async def analyze_skin(
             },
         )
 
+    nextjs_skin_charged = verify_nextjs_charged_analysis(
+        request.headers.get("x-nextjs-verified-analysis"),
+        identity.external_user_id,
+    )
     has_credit, remaining_credit = check_user_credit_or_bypass(
-        user, tier=tier, is_founder=is_founder
+        user, tier=tier, is_founder=is_founder or nextjs_skin_charged
     )
     if not has_credit:
         raise HTTPException(
@@ -233,7 +351,12 @@ async def analyze_skin(
         or (parsed_profile_raw.get("skin_type") if isinstance(parsed_profile_raw.get("skin_type"), str) else None)
         or user.skin_type
     )
+    # Retrieve gender ONLY from the authenticated backend UserRecord — never trust request body/JSON overrides
+    trusted_gender = (
+        user.gender if getattr(user, "gender", None) in {"male", "female"} else None
+    )
     profile_ctx = SkinProfileContext(
+        gender=trusted_gender,  # type: ignore[arg-type]
         age_range=parsed_profile_raw.get("age_range") if isinstance(parsed_profile_raw.get("age_range"), str) else None,
         skin_type=effective_skin_type,
         sensitivity=parsed_profile_raw.get("sensitivity") if isinstance(parsed_profile_raw.get("sensitivity"), str) else None,
@@ -313,27 +436,70 @@ async def analyze_skin(
         "vision_status": vision_status_dump,
     }
 
-    skin_rec, _, _ = save_skin_analysis_record(
-        db,
-        user_id=user.id,
-        image_id=stored_img.id,
-        tier=tier,
-        quality_metrics=pre.quality.model_dump(),
-        face_regions=pre.face_regions,
-        colorimetry_cielab=pre.cielab_metrics,
-        module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
-        detected_concerns=pipeline_out["detected_concerns"],
-        confidence_summary=pipeline_out["confidence_summary"],
-        summary=pipeline_out["summary"],
-        routine=routine,
-        phase1_report=phase1_report,
-    )
-    credit_info = deduct_user_credit_if_needed(
-        db,
-        user,
-        tier=tier,
-        is_founder=is_founder,
-        skip_deduction=is_verified_nextjs_credit_authority(request),
+    try:
+        skin_rec, _, _ = save_skin_analysis_record(
+            db,
+            user_id=user.id,
+            image_id=stored_img.id,
+            tier=tier,
+            quality_metrics=pre.quality.model_dump(),
+            face_regions=pre.face_regions,
+            colorimetry_cielab=pre.cielab_metrics,
+            module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
+            detected_concerns=pipeline_out["detected_concerns"],
+            confidence_summary=pipeline_out["confidence_summary"],
+            summary=pipeline_out["summary"],
+            routine=routine,
+            phase1_report=phase1_report,
+            commit=False,
+        )
+        credit_info = deduct_user_credit_if_needed(
+            db,
+            user,
+            tier=tier,
+            is_founder=is_founder,
+            commit=False,
+            analysis_id=skin_rec.id,
+            already_charged_via_nextjs=nextjs_skin_charged
+            or is_verified_nextjs_credit_authority(request),
+        )
+        db.commit()
+        db.refresh(skin_rec)
+        if not is_founder:
+            db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        record_diagnostic_event(
+            request_id=new_request_id(),
+            route="/api/skin/analyze",
+            stage="persistence",
+            duration_ms=0,
+            ok=False,
+            http_status=500,
+            error_code="DB_PERSISTENCE_FAILED",
+            error_category="database_error",
+            safe_message=f"Skin analysis DB transaction rolled back cleanly: {type(exc).__name__}",
+            db_status="error",
+            credit_tx_status="not_deducted_on_error",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to save analysis report atomically. No credit was deducted.",
+        ) from exc
+
+    record_diagnostic_event(
+        request_id=new_request_id(),
+        route="/api/skin/analyze",
+        stage="completed",
+        duration_ms=0,
+        ok=vision_status_dump.get("status") != "api_error",
+        http_status=200,
+        error_code="OK" if vision_status_dump.get("available") else str(vision_status_dump.get("status") or "CV_ONLY"),
+        error_category="none",
+        safe_message=str(vision_status_dump.get("notice") or "Skin analysis completed."),
+        model=vision_status_dump.get("model_used"),
+        db_status="ok",
+        credit_tx_status="skipped_unlimited" if is_founder else "deducted",
     )
     stored_phase1 = (
         skin_rec.module_outputs.get("phase1_report")
@@ -436,8 +602,12 @@ async def analyze_hair(
             },
         )
 
+    nextjs_hair_charged = verify_nextjs_charged_analysis(
+        request.headers.get("x-nextjs-verified-analysis"),
+        identity.external_user_id,
+    )
     has_credit, remaining_credit = check_user_credit_or_bypass(
-        user, tier=tier, is_founder=is_founder
+        user, tier=tier, is_founder=is_founder or nextjs_hair_charged
     )
     if not has_credit:
         raise HTTPException(
@@ -506,27 +676,70 @@ async def analyze_hair(
         "progress_comparison": hair_progress,
     }
 
-    hair_rec, _, _ = save_hair_analysis_record(
-        db,
-        user_id=user.id,
-        image_id=stored_img.id,
-        tier=tier,
-        capture_mode=capture_mode,
-        density_allowed=pipeline_out["density_allowed"],
-        quality_metrics=pre.quality.model_dump(),
-        module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
-        detected_concerns=pipeline_out["detected_concerns"],
-        confidence_summary=pipeline_out["confidence_summary"],
-        summary=pipeline_out["summary"],
-        routine=routine,
-        hair_report=hair_report,
-    )
-    credit_info = deduct_user_credit_if_needed(
-        db,
-        user,
-        tier=tier,
-        is_founder=is_founder,
-        skip_deduction=is_verified_nextjs_credit_authority(request),
+    try:
+        hair_rec, _, _ = save_hair_analysis_record(
+            db,
+            user_id=user.id,
+            image_id=stored_img.id,
+            tier=tier,
+            capture_mode=capture_mode,
+            density_allowed=pipeline_out["density_allowed"],
+            quality_metrics=pre.quality.model_dump(),
+            module_outputs=[m.model_dump() for m in pipeline_out["module_outputs"]],
+            detected_concerns=pipeline_out["detected_concerns"],
+            confidence_summary=pipeline_out["confidence_summary"],
+            summary=pipeline_out["summary"],
+            routine=routine,
+            hair_report=hair_report,
+            commit=False,
+        )
+        credit_info = deduct_user_credit_if_needed(
+            db,
+            user,
+            tier=tier,
+            is_founder=is_founder,
+            commit=False,
+            analysis_id=hair_rec.id,
+            already_charged_via_nextjs=nextjs_hair_charged
+            or is_verified_nextjs_credit_authority(request),
+        )
+        db.commit()
+        db.refresh(hair_rec)
+        if not is_founder:
+            db.refresh(user)
+    except Exception as exc:
+        db.rollback()
+        record_diagnostic_event(
+            request_id=new_request_id(),
+            route="/api/hair/analyze",
+            stage="persistence",
+            duration_ms=0,
+            ok=False,
+            http_status=500,
+            error_code="DB_PERSISTENCE_FAILED",
+            error_category="database_error",
+            safe_message=f"Hair analysis DB transaction rolled back cleanly: {type(exc).__name__}",
+            db_status="error",
+            credit_tx_status="not_deducted_on_error",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to save hair analysis report atomically. No credit was deducted.",
+        ) from exc
+
+    record_diagnostic_event(
+        request_id=new_request_id(),
+        route="/api/hair/analyze",
+        stage="completed",
+        duration_ms=0,
+        ok=True,
+        http_status=200,
+        error_code="OK" if vision_status_dump.get("available") else str(vision_status_dump.get("status") or "CV_ONLY"),
+        error_category="none",
+        safe_message=str(vision_status_dump.get("notice") or "Hair analysis completed."),
+        model=vision_status_dump.get("model_used"),
+        db_status="ok",
+        credit_tx_status="skipped_unlimited" if is_founder else "deducted",
     )
 
     return HairAnalyzeResponse(

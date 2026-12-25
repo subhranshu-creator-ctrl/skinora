@@ -1,12 +1,21 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/server";
+import { syncAuthUserToSupabaseTables } from "@/lib/users/supabaseSync";
 
-function sanitizeNext(raw: string | null, fallback = "/dashboard"): string {
-  if (raw && raw.startsWith("/") && !raw.startsWith("//")) {
-    return raw;
+async function syncCallbackLogin(supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>) {
+  await Promise.resolve(supabase.rpc("record_successful_login")).catch(
+    () => undefined
+  );
+  const { data: userRes } = await supabase.auth
+    .getUser()
+    .catch(() => ({ data: { user: null } }));
+  if (userRes?.user) {
+    await syncAuthUserToSupabaseTables(userRes.user, {
+      recordLoginNow: true,
+    }).catch(() => undefined);
   }
-  return fallback;
 }
 
 export async function GET(request: Request) {
@@ -16,7 +25,7 @@ export async function GET(request: Request) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const fallbackNext =
     type === "recovery" ? "/reset-password" : "/dashboard";
-  const nextPath = sanitizeNext(searchParams.get("next"), fallbackNext);
+  const nextPath = sanitizeNextPath(searchParams.get("next"), fallbackNext);
 
   const supabase = await createClient();
   if (!supabase) {
@@ -28,6 +37,7 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      await syncCallbackLogin(supabase);
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }
@@ -38,6 +48,7 @@ export async function GET(request: Request) {
       token_hash: tokenHash,
     });
     if (!error) {
+      await syncCallbackLogin(supabase);
       return NextResponse.redirect(`${origin}${nextPath}`);
     }
   }

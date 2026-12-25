@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
@@ -17,8 +19,11 @@ export function AboutPageClient() {
         <article className="w-full max-w-[820px] mx-auto px-6 sm:px-10 py-14 sm:py-20 lg:py-24 flex flex-col gap-12">
           <header className="flex flex-col gap-4 pb-8 border-b border-outline-variant/60">
             <h1 className="font-display text-[38px] sm:text-[46px] lg:text-[52px] leading-[1.08] tracking-[-0.01em] text-on-surface">
-              About Skinbeauty4u
+              About <em className="italic font-medium">Skinbeauty4u</em>
             </h1>
+            <p className="font-tagline uppercase text-[11px] tracking-[0.2em] text-[#7A6448]">
+              YOUR SKIN, YOUR HAIR, OUR SCIENCE
+            </p>
           </header>
 
           <section
@@ -29,19 +34,63 @@ export function AboutPageClient() {
               id="about-ceo-heading"
               className="font-display text-[26px] sm:text-[32px] leading-[1.18] tracking-[-0.01em] text-on-surface"
             >
-              Meet Our CEO
+              Meet the People Behind Skinbeauty4u
             </h2>
+
+            <div className="rounded-2xl border border-[#C5A477]/55 bg-[#FAF8F2] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+              <div className="shrink-0 h-24 w-24 sm:h-28 sm:w-28 rounded-full p-1.5 bg-gradient-to-br from-[#F4EDE0] via-[#FAF8F2] to-[#E9DBC3] border border-[#C5A477]/75 shadow-sm overflow-hidden mx-auto sm:mx-0">
+                <div className="relative w-full h-full overflow-hidden rounded-full">
+                  <Image
+                    src="/images/subhranshu-sekhar.jpg"
+                    alt="Subhranshu Sekhar Panda — Co-Founder and CEO of Skinbeauty4u"
+                    fill
+                    sizes="(max-width: 640px) 96px, 112px"
+                    className="object-cover object-center scale-[1.13]"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5 text-center sm:text-left">
+                <h3 className="font-display text-[24px] sm:text-[26px] leading-tight text-on-surface font-medium">
+                  Subhranshu Sekhar Panda
+                </h3>
+                <p className="font-label text-[12px] uppercase tracking-[0.14em] text-[#7A6448]">
+                  Co-Founder and CEO
+                </p>
+                <p className="font-body text-[14px] text-on-surface-variant leading-relaxed">
+                  Co-Founder and CEO of{" "}
+                  <em className="font-display italic text-[1.06em] text-on-surface">
+                    Skinbeauty4u
+                  </em>
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/cofounder"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#27211C] text-[#FAF8F2] px-5 py-2 font-body text-[13px] font-medium hover:bg-[#3A352E] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C]"
+                  >
+                    <span>Leadership Profile</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
+              </div>
+            </div>
 
             <p className="text-on-surface">
               Hi! I&apos;m{" "}
               <strong className="font-semibold text-on-surface">
-                Subhranshu Sekhar, the Chief Executive Officer (CEO) of
-                Skinbeauty4u.
+                Subhranshu Sekhar Panda, Co-Founder and CEO of{" "}
+                <em className="font-display italic font-medium text-[1.08em]">
+                  Skinbeauty4u
+                </em>
+                .
               </strong>
             </p>
 
             <p>
-              We started Skinbeauty4u with a simple vision: to make personalised
+              We started{" "}
+              <em className="font-display italic text-[1.08em] text-on-surface">
+                Skinbeauty4u
+              </em>{" "}
+              with a simple vision: to make personalised
               skincare guidance more accessible, convenient, and understandable
               for everyone.
             </p>
@@ -54,7 +103,11 @@ export function AboutPageClient() {
             </p>
 
             <p>
-              We created Skinbeauty4u to bring technology and skincare together.
+              We created{" "}
+              <em className="font-display italic text-[1.08em] text-on-surface">
+                Skinbeauty4u
+              </em>{" "}
+              to bring technology and skincare together.
               Through our platform, users can explore AI-assisted skin analysis,
               understand visible skin concerns, receive personalised skincare
               guidance, and track their skin journey over time — all from the
@@ -69,7 +122,10 @@ export function AboutPageClient() {
 
             <p className="text-on-surface border-l-2 border-[#C5A477] pl-5 sm:pl-6 py-1.5">
               <strong className="font-semibold text-on-surface">
-                Skinbeauty4u is more than a skincare platform; it is our journey
+                <em className="font-display italic font-medium text-[1.08em]">
+                  Skinbeauty4u
+                </em>{" "}
+                is more than a skincare platform; it is our journey
                 towards making smarter, more accessible skincare a reality for
                 everyone.
               </strong>
@@ -135,7 +191,11 @@ export function AboutPageClient() {
 
             <p className="pt-4 text-on-surface">
               <strong className="font-semibold text-on-surface">
-                Back to Skinbeauty4u:
+                Back to{" "}
+                <em className="font-display italic font-medium text-[1.06em]">
+                  Skinbeauty4u
+                </em>
+                :
               </strong>{" "}
               <a
                 href="https://skinbeauty4u.in"

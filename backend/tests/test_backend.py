@@ -1132,7 +1132,7 @@ def test_12_gemini_vision_malformed_and_api_failure_and_hair_scores(monkeypatch)
         "consultation_summary": "Visible lengths suggest focusing on moisture retention and low-friction detangling.",
     }
 
-    def _smart_gemini_post(url, json=None, timeout=None):
+    def _smart_gemini_post(url, json=None, timeout=None, headers=None):
         prompt_text = json["contents"][0]["parts"][1]["text"]
         chosen = hair_vision_json if "hair & scalp consultant" in prompt_text.lower() else skin_vision_json
         return _FakeResp(
@@ -1284,15 +1284,15 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
     # 3. Digital verification metadata stored consistently on response + DB detail
     ceo = body["ceo_verification"]
     assert ceo is not None
-    assert ceo["report_title"] == "AI-Generated & Digitally Verified Skin Consultancy Report"
-    assert ceo["issued_by"] == "Skinbeauty4u AI Assessment System"
-    assert ceo["authorized_by"] == "Subhranshu Sekhar"
+    assert ceo["report_title"] == "Official AI Report Verification"
+    assert ceo["issued_by"] == "Skinbeauty4u AI analysis system"
+    assert ceo["authorized_by"] is None
     assert ceo["verified_by"] == "Subhranshu Sekhar"
     assert ceo["designation"] == "Chief Executive Officer"
     assert ceo["organization"] == "Skinbeauty4u"
     assert ceo["report_id"] == body["analysis_id"]
     assert ceo["verification_code"].startswith("SB4U-")
-    assert ceo["signature_asset_available"] is False
+    assert ceo["signature_asset_available"] is True
 
     # 4. Multi-page PDF export includes cover, photo thumbnail, and CEO verification page
     pdf_res = client.get(f"/api/analysis/{body['analysis_id']}/pdf", headers=headers)
@@ -1320,10 +1320,11 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
     v_body = v_ok.json()
     assert v_body["verified"] is True
     assert v_body["code_valid"] is True
-    assert v_body["report_title"] == "AI-Generated & Digitally Verified Skin Consultancy Report"
-    assert v_body["issued_by"] == "Skinbeauty4u AI Assessment System"
-    assert v_body["authorized_by"] == "Subhranshu Sekhar"
+    assert v_body["report_title"] == "Official AI Report Verification"
+    assert v_body["issued_by"] == "Skinbeauty4u AI analysis system"
+    assert v_body["authorized_by"] is None
     assert v_body["verified_by"] == "Subhranshu Sekhar"
+    assert v_body["report_status"] == "System Generated"
     assert "email" not in v_body
 
     v_bad = client.get(f"/api/reports/verify/{body['analysis_id']}?code=SB4U-INVALIDCODE000")

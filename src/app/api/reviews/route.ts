@@ -1,19 +1,24 @@
 import { NextResponse } from "next/server";
+import { getClientIp, MAX_TEXT_JSON_BYTES, readJsonBodyWithLimit } from "@/lib/ai/security";
+import { checkRateLimit } from "@/lib/ai/security";
 import { getSessionUser } from "@/lib/auth";
 import {
-  listReviewsOverview,
+  encodeInvitationCookie,
+  getInvitationCookieOptions,
+  markReviewInvitationSubmittedForUser,
+  REVIEW_INVITATION_COOKIE,
+} from "@/lib/reviews/invitations";
+import {
+  createPublishedReviewForUser,
+  fetchPublicReviewsPayload,
   ReviewServiceError,
-  upsertReviewForAuthenticatedUser,
-} from "@/lib/reviews";
-import { getSupabaseConfig } from "@/lib/supabase/config";
+} from "@/lib/reviews/service";
 
 export async function GET() {
   try {
-    const fallbackUser = getSupabaseConfig().configured
-      ? null
-      : await getSessionUser();
-    const overview = await listReviewsOverview(fallbackUser);
-    return NextResponse.json(overview, {
+    const sessionUser = await getSessionUser();
+    const payload = await fetchPublicReviewsPayload(sessionUser?.id ?? null);
+    return NextResponse.json(payload, {
       status: 200,
       headers: { "Cache-Control": "no-store" },
     });
@@ -21,67 +26,76 @@ export async function GET() {
     if (err instanceof ReviewServiceError) {
       return NextResponse.json(
         { error: err.message, code: err.code },
-        { status: err.status, headers: { "Cache-Control": "no-store" } }
+        { status: err.status }
       );
     }
     return NextResponse.json(
-      { error: "Unable to load community reviews right now." },
-      { status: 500, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-}
-
-async function handleUpsert(request: Request) {
-  try {
-    const body = (await request.json().catch(() => null)) as {
-      rating?: unknown;
-      reviewText?: unknown;
-      review_text?: unknown;
-    } | null;
-
-    if (!body || typeof body !== "object") {
-      return NextResponse.json(
-        { error: "Invalid review request payload.", code: "INVALID_BODY" },
-        { status: 400, headers: { "Cache-Control": "no-store" } }
-      );
-    }
-
-    const fallbackUser = getSupabaseConfig().configured
-      ? null
-      : await getSessionUser();
-
-    const result = await upsertReviewForAuthenticatedUser({
-      rating: body.rating,
-      reviewText: body.reviewText !== undefined ? body.reviewText : body.review_text,
-      fallbackUser,
-    });
-
-    return NextResponse.json(result, {
-      status: result.action === "created" ? 201 : 200,
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (err) {
-    if (err instanceof ReviewServiceError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: err.status, headers: { "Cache-Control": "no-store" } }
-      );
-    }
-    return NextResponse.json(
-      { error: "Unable to save your review right now." },
-      { status: 500, headers: { "Cache-Control": "no-store" } }
+      { error: "Unable to load customer reviews right now." },
+      { status: 500 }
     );
   }
 }
 
 export async function POST(request: Request) {
-  return handleUpsert(request);
-}
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
+    return NextResponse.json(
+      { error: "Please sign in to submit a review.", code: "UNAUTHORIZED" },
+      { status: 401 }
+    );
+  }
 
-export async function PUT(request: Request) {
-  return handleUpsert(request);
-}
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(`reviews:submit:${sessionUser.id}:${ip}`, 8, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many review requests right now. Please wait a minute and try again." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
 
-export async function PATCH(request: Request) {
-  return handleUpsert(request);
+  const bodyResult = await readJsonBodyWithLimit<{
+    rating?: unknown;
+    reviewText?: unknown;
+    analysisId?: unknown;
+  }>(request, MAX_TEXT_JSON_BYTES);
+  if (!bodyResult.ok) {
+    return NextResponse.json(
+      { error: bodyResult.error, code: "BAD_REQUEST" },
+      { status: bodyResult.status }
+    );
+  }
+
+  try {
+    const review = await createPublishedReviewForUser({
+      rating: bodyResult.data.rating,
+      reviewText: bodyResult.data.reviewText,
+      analysisId: bodyResult.data.analysisId,
+    });
+    await markReviewInvitationSubmittedForUser(sessionUser.id);
+    const response = NextResponse.json(
+      {
+        review,
+        message: "Thank you for sharing your experience! Your review is now live.",
+      },
+      { status: 201 }
+    );
+    response.cookies.set(
+      REVIEW_INVITATION_COOKIE,
+      encodeInvitationCookie(sessionUser.id, "submitted", null),
+      getInvitationCookieOptions()
+    );
+    return response;
+  } catch (err) {
+    if (err instanceof ReviewServiceError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status }
+      );
+    }
+    return NextResponse.json(
+      { error: "Unable to submit your review right now." },
+      { status: 500 }
+    );
+  }
 }

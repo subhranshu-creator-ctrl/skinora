@@ -1,0 +1,754 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+
+const projectRoot = process.cwd();
+const tmpInvDir = fs.mkdtempSync(path.join(os.tmpdir(), "sb4u-rev-inv-"));
+process.env.SKINBEAUTY_DATA_DIR = tmpInvDir;
+
+// Shared in-memory Supabase DB state for end-to-end automatic review workflow testing
+globalThis.__sb4uRevDb = {
+  enabled: false,
+  currentAuthUser: null,
+  profiles: [],
+  analysisRecords: [],
+  userReviews: [],
+  auditLogs: [],
+};
+
+globalThis.__sb4uRevCookies = {};
+
+globalThis.__sb4uBuildMockSupabase = () => {
+  const db = globalThis.__sb4uRevDb;
+
+  class QueryBuilder {
+    constructor(table) {
+      this.table = table;
+      this.op = "select";
+      this.filters = [];
+      this.payload = null;
+      this.orExpr = null;
+      this.singleMode = false;
+      this.maybeSingleMode = false;
+      this.orderCol = null;
+      this.orderAsc = true;
+      this.limitCount = null;
+    }
+    select() {
+      if (this.op === "select") this.op = "select";
+      return this;
+    }
+    insert(row) {
+      this.op = "insert";
+      this.payload = row;
+      return this;
+    }
+    update(patch) {
+      this.op = "update";
+      this.payload = patch;
+      return this;
+    }
+    upsert(row) {
+      this.op = "upsert";
+      this.payload = row;
+      return this;
+    }
+    delete() {
+      this.op = "delete";
+      return this;
+    }
+    eq(col, val) {
+      this.filters.push((r) => r[col] === val);
+      return this;
+    }
+    neq(col, val) {
+      this.filters.push((r) => r[col] !== val);
+      return this;
+    }
+    in(col, vals) {
+      this.filters.push((r) => vals.includes(r[col]));
+      return this;
+    }
+    is(col, val) {
+      this.filters.push((r) => (r[col] ?? null) === val);
+      return this;
+    }
+    or(expr) {
+      this.orExpr = expr;
+      return this;
+    }
+    order(col, opts) {
+      this.orderCol = col;
+      this.orderAsc = opts?.ascending !== false;
+      return this;
+    }
+    limit(n) {
+      this.limitCount = n;
+      return this;
+    }
+    single() {
+      this.singleMode = true;
+      return this._exec();
+    }
+    maybeSingle() {
+      this.maybeSingleMode = true;
+      return this._exec();
+    }
+    then(resolve, reject) {
+      return this._exec().then(resolve, reject);
+    }
+    async _exec() {
+      const store =
+        this.table === "user_reviews"
+          ? db.userReviews
+          : this.table === "analysis_records"
+            ? db.analysisRecords
+            : this.table === "user_profiles"
+              ? db.profiles
+              : [];
+
+      const matches = (r) => {
+        for (const fn of this.filters) {
+          if (!fn(r)) return false;
+        }
+        if (this.orExpr === "status.eq.deleted,deleted_at.not.is.null") {
+          if (!(r.status === "deleted" || r.deleted_at != null)) return false;
+        }
+        return true;
+      };
+
+      if (this.op === "insert") {
+        const now = new Date().toISOString();
+        const row = {
+          id:
+            this.payload.id ??
+            crypto.randomUUID(),
+          moderated_at: null,
+          deleted_at: null,
+          deleted_by: null,
+          deletion_reason: null,
+          created_at: now,
+          updated_at: now,
+          ...this.payload,
+        };
+        if (
+          this.table === "user_reviews" &&
+          row.analysis_id &&
+          db.userReviews.some(
+            (r) =>
+              r.user_id === row.user_id &&
+              r.analysis_id === row.analysis_id &&
+              !r.deleted_at &&
+              r.status !== "deleted"
+          )
+        ) {
+          return {
+            data: null,
+            error: {
+              code: "23505",
+              message: "duplicate key value violates unique constraint",
+            },
+          };
+        }
+        store.push(row);
+        return { data: this.singleMode ? row : [row], error: null };
+      }
+
+      if (this.op === "update") {
+        const updated = [];
+        for (const r of store) {
+          if (matches(r)) {
+            Object.assign(r, this.payload, {
+              updated_at: new Date().toISOString(),
+            });
+            updated.push({ ...r });
+          }
+        }
+        if (this.singleMode) {
+          if (!updated.length) {
+            return { data: null, error: { code: "PGRST116", message: "Not found" } };
+          }
+          return { data: updated[0], error: null };
+        }
+        return { data: updated, error: null };
+      }
+
+      if (this.op === "delete") {
+        const removed = [];
+        for (let i = store.length - 1; i >= 0; i -= 1) {
+          if (matches(store[i])) {
+            removed.push(store[i]);
+            store.splice(i, 1);
+          }
+        }
+        return { data: removed, error: null };
+      }
+
+      let res = store.filter(matches).map((r) => ({ ...r }));
+      if (this.orderCol) {
+        res.sort((a, b) =>
+          this.orderAsc
+            ? String(a[this.orderCol]).localeCompare(String(b[this.orderCol]))
+            : String(b[this.orderCol]).localeCompare(String(a[this.orderCol]))
+        );
+      }
+      if (typeof this.limitCount === "number") {
+        res = res.slice(0, this.limitCount);
+      }
+      if (this.singleMode) {
+        if (!res.length) {
+          return { data: null, error: { code: "PGRST116", message: "Not found" } };
+        }
+        return { data: res[0], error: null };
+      }
+      if (this.maybeSingleMode) {
+        return { data: res[0] ?? null, error: null };
+      }
+      return { data: res, error: null };
+    }
+  }
+
+  return {
+    auth: {
+      async getUser() {
+        return {
+          data: { user: db.currentAuthUser },
+          error: db.currentAuthUser ? null : { message: "No user" },
+        };
+      },
+    },
+    from(table) {
+      return new QueryBuilder(table);
+    },
+    async rpc(fnName, params) {
+      if (fnName === "ceo_delete_review") {
+        const actor = db.currentAuthUser;
+        if (
+          !actor ||
+          !["skinbeauty.support@gmail.com", "jenakanhucharan20@gmail.com"].includes(
+            String(actor.email || "").toLowerCase()
+          )
+        ) {
+          return { data: null, error: { code: "42501", message: "Unauthorized" } };
+        }
+        const target = db.userReviews.find(
+          (r) => r.id === params.p_review_id && !r.deleted_at
+        );
+        if (!target) return { data: false, error: null };
+        target.status = "deleted";
+        target.deleted_at = new Date().toISOString();
+        target.deleted_by = actor.id;
+        target.deletion_reason = params.p_reason || "Removed by authorized official";
+        db.auditLogs.push({
+          actor_user_id: actor.id,
+          actor_email: actor.email,
+          action_type: "review_deleted",
+          target_id: target.id,
+          reason: target.deletion_reason,
+        });
+        return { data: true, error: null };
+      }
+      if (fnName === "is_skinbeauty_ceo") {
+        const actor = db.currentAuthUser;
+        return {
+          data:
+            Boolean(actor) &&
+            String(actor.email || "").toLowerCase() ===
+              "skinbeauty.support@gmail.com",
+          error: null,
+        };
+      }
+      return { data: null, error: { code: "PGRST202", message: "Missing RPC" } };
+    },
+  };
+};
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@/lib/supabase/server") {
+      return {
+        url: "data:text/javascript,export async function createClient(){return globalThis.__sb4uRevDb?.enabled ? globalThis.__sb4uBuildMockSupabase() : null;}",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "@supabase/supabase-js") {
+      return {
+        url: "data:text/javascript,export function createClient(){return globalThis.__sb4uBuildMockSupabase();}",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "next/server") {
+      return {
+        url: "data:text/javascript,export const NextResponse={json:(data,init)=>{const r=new Response(JSON.stringify(data),{status:init?.status??200,headers:{'content-type':'application/json',...(init?.headers??{})}});r.cookies={set:(name,val)=>{if(typeof name==='string'){globalThis.__sb4uRevCookies[name]=val;}else if(name&&name.name){globalThis.__sb4uRevCookies[name.name]=name.value;}},delete:(name)=>{delete globalThis.__sb4uRevCookies[name];}};return r;}};",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "next/headers") {
+      return {
+        url: "data:text/javascript,export async function cookies(){return {get:(n)=>globalThis.__sb4uRevCookies[n]?{value:globalThis.__sb4uRevCookies[n]}:undefined,set:(n,v)=>{globalThis.__sb4uRevCookies[n]=v;},delete:(n)=>{delete globalThis.__sb4uRevCookies[n];}};}",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "server-only") {
+      return { url: "data:text/javascript,export {};", shortCircuit: true };
+    }
+    if (specifier.startsWith("@/")) {
+      const targetNoExt = path.join(projectRoot, "src", specifier.slice(2));
+      return { url: pathToFileURL(targetNoExt + ".ts").href, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+test.after(async () => {
+  await fsp.rm(tmpInvDir, { recursive: true, force: true }).catch(() => undefined);
+});
+
+const {
+  validateReviewSubmissionInput,
+  computeAverageStarRating,
+  isValidReviewId,
+  ReviewServiceError,
+} = await import("../src/lib/reviews/service.ts");
+const {
+  triggerReviewInvitationOnAnalysisSuccess,
+  dismissReviewInvitationForUser,
+  markReviewInvitationSubmittedForUser,
+  resolveDashboardReviewState,
+} = await import("../src/lib/reviews/invitations.ts");
+const storeMod = await import("../src/lib/serverStore.ts");
+const authMod = await import("../src/lib/auth.ts");
+const founderMod = await import("../src/lib/founder.ts");
+const { sanitizeNextPath, buildSignInRedirectHref } = await import(
+  "../src/lib/safeRedirect.ts"
+);
+
+const reviewsApiRoute = await import("../src/app/api/reviews/route.ts");
+const reviewByIdApiRoute = await import("../src/app/api/reviews/[id]/route.ts");
+const ceoReviewsApiRoute = await import("../src/app/api/ceo/reviews/route.ts");
+
+test("Review validation enforces 1-5 integer stars, allows optional written feedback, and rejects excessively long or invalid input", () => {
+  const validWithText = validateReviewSubmissionInput({
+    rating: 5,
+    reviewText: "Really appreciated how clear the skincare guidance was.",
+  });
+  assert.equal(validWithText.rating, 5);
+  assert.equal(
+    validWithText.reviewText,
+    "Really appreciated how clear the skincare guidance was."
+  );
+
+  // Optional written feedback
+  const validRatingOnly = validateReviewSubmissionInput({
+    rating: 5,
+    reviewText: "",
+  });
+  assert.equal(validRatingOnly.rating, 5);
+  assert.equal(validRatingOnly.reviewText, "");
+
+  const validOmittedText = validateReviewSubmissionInput({ rating: 4 });
+  assert.equal(validOmittedText.rating, 4);
+  assert.equal(validOmittedText.reviewText, "");
+
+  for (const badRating of [0, 6, 3.5, "abc", null, undefined]) {
+    assert.throws(
+      () =>
+        validateReviewSubmissionInput({
+          rating: badRating,
+          reviewText: "Valid review message with enough length.",
+        }),
+      (err) => err instanceof ReviewServiceError && err.code === "INVALID_RATING"
+    );
+  }
+
+  assert.throws(
+    () =>
+      validateReviewSubmissionInput({
+        rating: 4,
+        reviewText: "x".repeat(1501),
+      }),
+    (err) => err instanceof ReviewServiceError && err.code === "REVIEW_TOO_LONG"
+  );
+
+  assert.throws(
+    () =>
+      validateReviewSubmissionInput({
+        rating: 5,
+        reviewText: "<script>alert(1)</script>",
+      }),
+    (err) => err instanceof ReviewServiceError && err.code === "INVALID_REVIEW_TEXT"
+  );
+});
+
+test("Aggregate rating computes accurately from published reviews only without fake seeds", () => {
+  assert.equal(computeAverageStarRating([]), null);
+  assert.equal(
+    computeAverageStarRating([{ rating: 5 }, { rating: 4 }, { rating: 5 }]),
+    4.7
+  );
+  assert.equal(computeAverageStarRating([{ rating: 3 }, { rating: 4 }]), 3.5);
+});
+
+test("Review ID validation and /reviews auth redirect preserve destination safely", () => {
+  assert.equal(isValidReviewId("550e8400-e29b-41d4-a716-446655440000"), true);
+  assert.equal(isValidReviewId("not-a-uuid"), false);
+  assert.equal(sanitizeNextPath("/reviews"), "/reviews");
+  assert.equal(
+    buildSignInRedirectHref("/reviews"),
+    "/signin?next=%2Freviews"
+  );
+});
+
+test("Supabase automatic review migrations define analysis_id, unique constraint, auto-publish trigger, and soft deletion RPC", () => {
+  const autoSql = fs.readFileSync(
+    path.join(projectRoot, "supabase/migrations/20261225_automatic_reviews_system.sql"),
+    "utf8"
+  );
+  for (const token of [
+    "ADD COLUMN IF NOT EXISTS analysis_id TEXT NULL",
+    "ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ NULL",
+    "uq_user_reviews_user_analysis_active",
+    "NEW.status := 'published'",
+    "ceo_delete_review(",
+    "public.is_skinbeauty_admin()",
+  ]) {
+    assert.equal(autoSql.includes(token), true, `Missing auto-review SQL clause: ${token}`);
+  }
+});
+
+test("Dashboard review invitation lifecycle is idempotent and respects dismissal/submission", async () => {
+  globalThis.__sb4uRevDb.enabled = false;
+  const u1 = await storeMod.createFreePlanUser({
+    name: "Fresh Member",
+    email: `fresh_${Date.now()}@example.com`,
+    passwordHash: "hash",
+  });
+  const initialState = await resolveDashboardReviewState(u1.id, false);
+  assert.equal(initialState.status, "none");
+
+  const firstTrigger = await triggerReviewInvitationOnAnalysisSuccess(u1.id, "analysis-001");
+  assert.equal(firstTrigger, "pending");
+  const afterAnalysisState = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterAnalysisState.status, "pending");
+
+  await dismissReviewInvitationForUser(u1.id);
+  const afterDismiss = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterDismiss.status, "dismissed");
+
+  await markReviewInvitationSubmittedForUser(u1.id);
+  const afterSubmit = await resolveDashboardReviewState(u1.id, true);
+  assert.equal(afterSubmit.status, "submitted");
+});
+
+test("Sliding footer reviews carousel renders below Consultancy Form without fake data or approval requirements", () => {
+  const homeSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/HomepageShell.tsx"),
+    "utf8"
+  );
+  const consultIdx = homeSrc.indexOf("<ConsultSection");
+  const footerIdx = homeSrc.indexOf("<Footer");
+  assert.equal(consultIdx > 0, true);
+  assert.equal(footerIdx > consultIdx, true);
+
+  const footerSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/Footer.tsx"),
+    "utf8"
+  );
+  assert.equal(footerSrc.includes("CustomerReviewsCarousel"), true);
+  assert.equal(footerSrc.includes("showReviewsCarousel = true"), true);
+
+  const carouselSrc = fs.readFileSync(
+    path.join(projectRoot, "src/components/CustomerReviewsCarousel.tsx"),
+    "utf8"
+  );
+  for (const token of [
+    "Real Member Experiences",
+    "Loved by Our Customers",
+    "Your experience inspires us to make skincare more personal.",
+    "Be the first to share your",
+    "skinbeauty:reviews-updated",
+    "getPrefersReducedMotion",
+    "/api/reviews",
+  ]) {
+    assert.equal(carouselSrc.includes(token), true, `Missing carousel token: ${token}`);
+  }
+});
+
+test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicate prevention, and CEO deletion", async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-sb4u.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mock_key";
+  globalThis.__sb4uRevDb.enabled = true;
+  globalThis.__sb4uRevDb.userReviews = [];
+  globalThis.__sb4uRevDb.analysisRecords = [];
+  globalThis.__sb4uRevDb.auditLogs = [];
+  globalThis.__sb4uRevDb.profiles = [];
+
+  try {
+    // 1. Registered regular user WITHOUT completed skin analysis
+    const cust = await storeMod.ensureSupabaseUserRecord({
+      id: "user-rev-e2e-1",
+      name: "Priya Sharma",
+      email: "priya.sharma@example.com",
+      emailVerified: true,
+      authoritativeAccount: {
+        plan: "free",
+        basicCredits: 2,
+        advancedCredits: 2,
+        role: "customer",
+        accountStatus: "active",
+      },
+    });
+    globalThis.__sb4uRevDb.profiles.push({
+      user_id: cust.id,
+      full_name: cust.name,
+    });
+    globalThis.__sb4uRevDb.currentAuthUser = {
+      id: cust.id,
+      email: cust.email,
+      email_confirmed_at: new Date().toISOString(),
+      user_metadata: { full_name: cust.name },
+    };
+    globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
+      authMod.createSessionToken(cust.id);
+
+    // 1. Registered user WITHOUT completed skin analysis CAN submit one account review,
+    //    cannot submit a duplicate general review, CAN edit their own review, and CANNOT delete reviews
+    const generalPostRes = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rating: 5,
+          reviewText: "Smooth experience even before scanning!",
+        }),
+      })
+    );
+    assert.equal(generalPostRes.status, 201);
+    const generalPostBody = await generalPostRes.json();
+    assert.equal(generalPostBody.review.status, "published");
+    assert.equal(generalPostBody.review.authorName, "Priya Sharma");
+
+    // Duplicate account review without analysisId must be blocked (409)
+    const generalDupRes = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rating: 4,
+          reviewText: "Trying to post a second general account review.",
+        }),
+      })
+    );
+    assert.equal(generalDupRes.status, 409);
+    const generalDupBody = await generalDupRes.json();
+    assert.equal(generalDupBody.code, "DUPLICATE_ACCOUNT_REVIEW");
+
+    // Author can edit their own review
+    const editRes = await reviewByIdApiRoute.PATCH(
+      new Request(`http://localhost/api/reviews/${generalPostBody.review.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rating: 4,
+          reviewText: "Updated review text after using my routine!",
+        }),
+      }),
+      { params: Promise.resolve({ id: generalPostBody.review.id }) }
+    );
+    assert.equal(editRes.status, 200);
+    const editBody = await editRes.json();
+    assert.equal(editBody.review.rating, 4);
+    assert.equal(
+      editBody.review.reviewText,
+      "Updated review text after using my routine!"
+    );
+
+    // Ordinary user CANNOT delete even their own review (403)
+    const ordSelfDeleteRes = await reviewByIdApiRoute.DELETE(
+      new Request(`http://localhost/api/reviews/${generalPostBody.review.id}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: generalPostBody.review.id }) }
+    );
+    assert.equal(ordSelfDeleteRes.status, 403);
+
+    // Remove the general review from mock store cleanly via CEO for per-analysis assertions below
+    globalThis.__sb4uRevDb.userReviews = [];
+
+    // 2. Complete first skin analysis & submit 5-star review
+    const analysis1Id = "11111111-1111-4111-8111-111111111111";
+    globalThis.__sb4uRevDb.analysisRecords.push({
+      id: analysis1Id,
+      user_id: cust.id,
+      focus: "facial-skin",
+      tier: "basic",
+      created_at: new Date().toISOString(),
+    });
+
+    const post1Res = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          analysisId: analysis1Id,
+          rating: 5,
+          reviewText: "Very clear skin insights and helpful morning routine!",
+        }),
+      })
+    );
+    assert.equal(post1Res.status, 201);
+    const post1Data = await post1Res.json();
+    assert.equal(post1Data.review.status, "published");
+    assert.equal(post1Data.review.rating, 5);
+    assert.equal(post1Data.review.authorName, "Priya Sharma");
+
+    // 3 & 5. Immediately visible on public homepage GET /api/reviews without admin approval
+    delete globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME];
+    globalThis.__sb4uRevDb.currentAuthUser = null;
+    const publicRes1 = await reviewsApiRoute.GET();
+    assert.equal(publicRes1.status, 200);
+    const publicData1 = await publicRes1.json();
+    assert.equal(publicData1.reviews.length, 1);
+    assert.equal(publicData1.reviews[0].rating, 5);
+    assert.equal(publicData1.reviews[0].authorName, "Priya Sharma");
+    assert.equal(publicData1.averageRating, 5);
+
+    // 4 & 6. Duplicate review for analysis1Id must fail (409), while second skin analysis succeeds with optional feedback
+    globalThis.__sb4uRevDb.currentAuthUser = {
+      id: cust.id,
+      email: cust.email,
+      email_confirmed_at: new Date().toISOString(),
+      user_metadata: { full_name: cust.name },
+    };
+    globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
+      authMod.createSessionToken(cust.id);
+
+    const dupRes = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          analysisId: analysis1Id,
+          rating: 4,
+          reviewText: "Trying to duplicate review on same analysis.",
+        }),
+      })
+    );
+    assert.equal(dupRes.status, 409);
+
+    const analysis2Id = "22222222-2222-4222-8222-222222222222";
+    globalThis.__sb4uRevDb.analysisRecords.push({
+      id: analysis2Id,
+      user_id: cust.id,
+      focus: "facial-skin",
+      tier: "advanced",
+      created_at: new Date().toISOString(),
+    });
+    const post2Res = await reviewsApiRoute.POST(
+      new Request("http://localhost/api/reviews", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          analysisId: analysis2Id,
+          rating: 4,
+          reviewText: "", // Optional written feedback
+        }),
+      })
+    );
+    assert.equal(post2Res.status, 201);
+
+    // 10. Ordinary user CANNOT access or delete via CEO Review Management API
+    const ordGetCeo = await ceoReviewsApiRoute.GET(
+      new Request("http://localhost/api/ceo/reviews")
+    );
+    assert.equal(ordGetCeo.status, 403);
+    const ordDelCeo = await ceoReviewsApiRoute.PATCH(
+      new Request("http://localhost/api/ceo/reviews", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          reviewId: post1Data.review.id,
+          action: "delete",
+        }),
+      })
+    );
+    assert.equal(ordDelCeo.status, 403);
+
+    // 8 & 9. CEO deletes the first review -> disappears from public homepage & logs audit record
+    const ceoUser = await storeMod.ensureSupabaseUserRecord({
+      id: "ceo-reviewer-admin",
+      name: "Subhranshu Sekhar",
+      email: founderMod.CEO_EMAIL,
+      emailVerified: true,
+      authoritativeAccount: {
+        plan: "premium",
+        basicCredits: 999999,
+        advancedCredits: 999999,
+        role: "ceo",
+        accountStatus: "active",
+      },
+    });
+    globalThis.__sb4uRevDb.currentAuthUser = {
+      id: ceoUser.id,
+      email: ceoUser.email,
+      email_confirmed_at: new Date().toISOString(),
+      user_metadata: { full_name: ceoUser.name },
+    };
+    globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
+      authMod.createSessionToken(ceoUser.id);
+
+    const ceoListRes = await ceoReviewsApiRoute.GET(
+      new Request("http://localhost/api/ceo/reviews")
+    );
+    assert.equal(ceoListRes.status, 200);
+    const ceoListData = await ceoListRes.json();
+    assert.equal(ceoListData.reviews.length, 2);
+
+    const ceoDeleteRes = await ceoReviewsApiRoute.PATCH(
+      new Request("http://localhost/api/ceo/reviews", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          reviewId: post1Data.review.id,
+          action: "delete",
+          reason: "Spam test cleanup",
+        }),
+      })
+    );
+    assert.equal(ceoDeleteRes.status, 200);
+    assert.equal(globalThis.__sb4uRevDb.auditLogs.length, 1);
+    assert.equal(globalThis.__sb4uRevDb.auditLogs[0].action_type, "review_deleted");
+
+    // Verify deleted review is gone publicly while second review stays published
+    const publicRes2 = await reviewsApiRoute.GET();
+    const publicData2 = await publicRes2.json();
+    assert.equal(publicRes2.status ?? 200, 200);
+    assert.equal(publicData2.reviews.length, 1);
+    assert.equal(publicData2.reviews[0].rating, 4);
+
+    // Complete user_reviews migration verification
+    const completeSql = fs.readFileSync(
+      path.join(projectRoot, "supabase/migrations/20261226_user_reviews_complete.sql"),
+      "utf8"
+    );
+    for (const token of [
+      "CREATE TABLE IF NOT EXISTS public.user_reviews",
+      "uq_user_reviews_user_general_active",
+      "uq_user_reviews_user_analysis_active",
+      "CREATE POLICY \"CEO deletes reviews\"",
+      "public.is_skinbeauty_ceo()",
+      "ceo_delete_review(",
+    ]) {
+      assert.equal(completeSql.includes(token), true, `Missing complete migration token: ${token}`);
+    }
+  } finally {
+    globalThis.__sb4uRevDb.enabled = false;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  }
+});

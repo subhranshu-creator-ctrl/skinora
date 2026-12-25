@@ -6,8 +6,14 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import {
+  isValidMemberId,
+  looksLikeMemberIdInput,
+} from "@/lib/memberId/generator";
+import {
   ensureSupabaseUserRecord,
   findUserByEmail,
+  findUserByMemberId,
+  recordLocalUserLogin,
   toPublicUser,
 } from "@/lib/serverStore";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -18,17 +24,27 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
+      identifier?: unknown;
       email?: unknown;
       password?: unknown;
     };
 
-    const email =
-      typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const rawIdentifier =
+      typeof body.identifier === "string"
+        ? body.identifier.trim()
+        : typeof body.email === "string"
+          ? body.email.trim()
+          : "";
     const password = typeof body.password === "string" ? body.password : "";
 
-    if (!EMAIL_PATTERN.test(email) || !password) {
+    const isMemberId = looksLikeMemberIdInput(rawIdentifier);
+    if (
+      !password ||
+      (!isMemberId && !EMAIL_PATTERN.test(rawIdentifier.toLowerCase())) ||
+      (isMemberId && !isValidMemberId(rawIdentifier))
+    ) {
       return NextResponse.json(
-        { error: "Please enter both a valid email and password." },
+        { error: "Please enter a valid Email or Member ID and password." },
         { status: 400 }
       );
     }
@@ -42,14 +58,28 @@ export async function POST(request: Request) {
         );
       }
 
+      const memberUser = isMemberId
+        ? await findUserByMemberId(rawIdentifier)
+        : null;
+      const emailToSignIn = isMemberId
+        ? memberUser?.email?.toLowerCase() ?? ""
+        : rawIdentifier.toLowerCase();
+
+      if (!emailToSignIn) {
+        return NextResponse.json(
+          { error: "Invalid credentials." },
+          { status: 401 }
+        );
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: emailToSignIn,
         password,
       });
 
       if (error || !data.user) {
         return NextResponse.json(
-          { error: error?.message || "Invalid email or password." },
+          { error: error?.message || "Invalid credentials." },
           { status: 401 }
         );
       }
@@ -59,12 +89,17 @@ export async function POST(request: Request) {
           ? data.user.user_metadata.full_name
           : typeof data.user.user_metadata?.name === "string"
             ? data.user.user_metadata.name
-            : email.split("@")[0] ?? "Member";
+            : emailToSignIn.split("@")[0] ?? "Member";
 
       const user = await ensureSupabaseUserRecord({
         id: data.user.id,
-        email: data.user.email ?? email,
+        email: data.user.email ?? emailToSignIn,
         name: metaName,
+        gender:
+          data.user.user_metadata?.gender === "male" ||
+          data.user.user_metadata?.gender === "female"
+            ? data.user.user_metadata.gender
+            : undefined,
         emailVerified: Boolean(
           data.user.email_confirmed_at || data.user.confirmed_at
         ),
@@ -72,14 +107,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ user }, { status: 200 });
     }
 
-    const stored = await findUserByEmail(email);
+    const stored = isMemberId
+      ? await findUserByMemberId(rawIdentifier)
+      : await findUserByEmail(rawIdentifier.toLowerCase());
     if (!stored || !verifyPassword(password, stored.passwordHash)) {
       return NextResponse.json(
-        { error: "Invalid email or password." },
+        { error: "Invalid credentials." },
         { status: 401 }
       );
     }
 
+    await recordLocalUserLogin(stored.id).catch(() => undefined);
     const user = toPublicUser(stored);
     const token = createSessionToken(user.id);
     const response = NextResponse.json({ user }, { status: 200 });

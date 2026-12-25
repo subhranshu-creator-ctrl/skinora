@@ -1,11 +1,26 @@
-import type { AnalysisFocusId } from "@/data/alba";
+import type { AnalysisFocusId, SubscriptionPlan } from "@/data/alba";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
+import { listSupabaseAnalysesForUser } from "@/lib/credits/service";
+import {
+  getPublishedPricingPlans,
+  getUserAgreedSubscription,
+} from "@/lib/pricing/service";
+import {
+  resolveDashboardReviewState,
+  type DashboardReviewState,
+} from "@/lib/reviews/invitations";
 import {
   listAnalysesForUser,
+  listUserPaymentRecordsLocal,
   type PublicUser,
   type StoredAnalysis,
+  type StoredSubscriptionRecord,
 } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getWhatsAppDeliveryStatus,
+  type WhatsAppIntegrationStatus,
+} from "@/lib/whatsapp/service";
 
 export interface DashboardAnalysisItem {
   id: string;
@@ -61,12 +76,16 @@ export interface DashboardPayload {
   history: DashboardAnalysisItem[];
   supportEnquiries: DashboardSupportEnquiry[];
   paymentHistory: DashboardPaymentRecord[];
+  availablePlans: SubscriptionPlan[];
+  agreedSubscription: StoredSubscriptionRecord | null;
+  whatsappIntegration: WhatsAppIntegrationStatus;
   backendStatus: "online" | "unavailable";
   consultancyOffer: {
     title: string;
     priceInr: number;
     description: string;
   };
+  reviewState: DashboardReviewState;
 }
 
 interface FastApiHistoryRow {
@@ -183,15 +202,19 @@ function mapStoredAnalysisToItem(
 export async function getDashboardDataForUser(
   user: PublicUser
 ): Promise<DashboardPayload> {
-  const [localAnalyses, fastApiOutcome, supabaseEnquiries] = await Promise.all([
-    listAnalysesForUser(user.id),
-    fetchFastApiHistorySafe(),
-    fetchUserSupportEnquiriesSafe(user.id),
-  ]);
+  const [localAnalyses, supabaseAnalyses, fastApiOutcome, supabaseEnquiries] =
+    await Promise.all([
+      listAnalysesForUser(user.id),
+      listSupabaseAnalysesForUser(user.id),
+      fetchFastApiHistorySafe(),
+      fetchUserSupportEnquiriesSafe(user.id),
+    ]);
 
   const byId = new Map<string, DashboardAnalysisItem>();
-  for (const stored of localAnalyses) {
-    byId.set(stored.id, mapStoredAnalysisToItem(stored, user));
+  for (const stored of [...supabaseAnalyses, ...localAnalyses]) {
+    if (!byId.has(stored.id)) {
+      byId.set(stored.id, mapStoredAnalysisToItem(stored, user));
+    }
   }
 
   for (const row of fastApiOutcome.rows) {
@@ -228,8 +251,27 @@ export async function getDashboardDataForUser(
     b.createdAt.localeCompare(a.createdAt)
   );
 
-  const totalSkinAnalyses = history.filter((item) => item.domain === "skin").length;
-  const totalHairAnalyses = history.filter((item) => item.domain === "hair").length;
+  const [
+    totalSkinAnalyses,
+    totalHairAnalyses,
+    pricingRes,
+    agreedSubscription,
+    paymentHistory,
+  ] = await Promise.all([
+    Promise.resolve(history.filter((item) => item.domain === "skin").length),
+    Promise.resolve(history.filter((item) => item.domain === "hair").length),
+    getPublishedPricingPlans({ includeInactive: false }),
+    getUserAgreedSubscription(user.id).catch(() => null),
+    fetchUserPaymentHistorySafe(user.id),
+  ]);
+  const skinAnalysisIds = history
+    .filter((item) => item.domain === "skin")
+    .map((item) => item.id);
+  const reviewState = await resolveDashboardReviewState(
+    user.id,
+    totalSkinAnalyses > 0,
+    skinAnalysisIds
+  );
 
   return {
     user,
@@ -248,7 +290,10 @@ export async function getDashboardDataForUser(
     },
     history,
     supportEnquiries: supabaseEnquiries,
-    paymentHistory: [],
+    paymentHistory,
+    availablePlans: pricingRes.plans,
+    agreedSubscription,
+    whatsappIntegration: getWhatsAppDeliveryStatus(),
     backendStatus: fastApiOutcome.reachable ? "online" : "unavailable",
     consultancyOffer: {
       title: "1-on-1 Personalised Skin Consultancy Report",
@@ -256,6 +301,7 @@ export async function getDashboardDataForUser(
       description:
         "One-time personalised dermatological-grade cosmetic consultation report and custom care routine preparation.",
     },
+    reviewState,
   };
 }
 
@@ -312,4 +358,42 @@ async function fetchUserSupportEnquiriesSafe(
   } catch {
     return [];
   }
+}
+
+async function fetchUserPaymentHistorySafe(
+  userId: string
+): Promise<DashboardPaymentRecord[]> {
+  try {
+    const supabase = await createClient();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("payment_records")
+        .select("id, plan_id, payment_type, amount_inr, verification_status, reference_code, billing_cycle, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data.map((r) => ({
+          id: String(r.id),
+          description: `${String(r.plan_id).toUpperCase()} (${String(r.billing_cycle ?? "monthly")})`,
+          amountInr: Number(r.amount_inr ?? 0),
+          status: String(r.verification_status ?? "pending_manual_verification"),
+          createdAt: String(r.created_at ?? ""),
+          reference: r.reference_code ? String(r.reference_code) : null,
+        }));
+      }
+    }
+  } catch {
+    // Fall back cleanly
+  }
+
+  const local = await listUserPaymentRecordsLocal(userId).catch(() => []);
+  return local.map((r) => ({
+    id: r.id,
+    description: `${String(r.planId).toUpperCase()} (${r.billingCycle ?? "monthly"})`,
+    amountInr: r.amountInr,
+    status: r.verificationStatus,
+    createdAt: r.createdAt,
+    reference: r.referenceCode,
+  }));
 }

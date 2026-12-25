@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { cookies } from "next/headers";
+import { ensureAuthoritativeCreditAccount } from "@/lib/credits/service";
+import { normalizeUserGender } from "@/lib/memberId/gender";
+import { isValidMemberId, normalizeMemberId } from "@/lib/memberId/generator";
+import { ensureMemberIdForAuthenticatedUser } from "@/lib/memberId/service";
 import {
-  ensureSupabaseUserRecord,
   findUserById,
   toPublicUser,
   type PublicUser,
@@ -52,6 +55,19 @@ export function signInternalProxyValue(value: string): string {
     .createHmac("sha256", getSessionSecret())
     .update(value)
     .digest("base64url");
+}
+
+export function signVerifiedAnalysisHeader(
+  userId: string,
+  analysisId: string
+): string {
+  const exp = Math.floor(Date.now() / 1000) + 120;
+  const payload = `${userId}:${analysisId}:${exp}`;
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload, "utf8")
+    .digest("hex");
+  return `${payload}:${sig}`;
 }
 
 export function hashPassword(password: string): string {
@@ -158,12 +174,88 @@ export async function getSessionUser(): Promise<PublicUser | null> {
 
     const emailVerified = Boolean(user.email_confirmed_at || user.confirmed_at);
 
-    return ensureSupabaseUserRecord({
-      id: user.id,
+    const { user: authoritativeUser } = await ensureAuthoritativeCreditAccount({
+      userId: user.id,
       email: user.email ?? "",
       name: metaName,
       emailVerified,
     });
+
+    const metaWa =
+      typeof user.user_metadata?.whatsapp_number === "string" &&
+      user.user_metadata.whatsapp_number.trim()
+        ? user.user_metadata.whatsapp_number.trim()
+        : null;
+    const metaPref: "email" | "whatsapp" =
+      user.user_metadata?.preferred_report_delivery === "whatsapp"
+        ? "whatsapp"
+        : "email";
+
+    const metaGender = normalizeUserGender(user.user_metadata?.gender);
+    let hydratedUser: PublicUser = {
+      ...authoritativeUser,
+      gender: metaGender ?? authoritativeUser.gender ?? null,
+      whatsappNumber: metaWa ?? authoritativeUser.whatsappNumber ?? null,
+      whatsappVerified: Boolean(authoritativeUser.whatsappVerified),
+      preferredReportDelivery:
+        metaPref ?? authoritativeUser.preferredReportDelivery ?? "email",
+    };
+
+    try {
+      const { data: profileData, error: profileErr } = await supabase.rpc(
+        "get_own_user_profile"
+      );
+      if (!profileErr && profileData && typeof profileData === "object") {
+        const p = profileData as Record<string, unknown>;
+        hydratedUser = {
+          ...hydratedUser,
+          memberId:
+            typeof p.memberId === "string" && isValidMemberId(p.memberId)
+              ? normalizeMemberId(p.memberId)
+              : hydratedUser.memberId ?? null,
+          gender:
+            normalizeUserGender(p.gender) ?? hydratedUser.gender ?? null,
+          name:
+            typeof p.fullName === "string" && p.fullName.trim()
+              ? p.fullName.trim()
+              : hydratedUser.name,
+          email:
+            typeof p.email === "string" && p.email.trim()
+              ? p.email.trim().toLowerCase()
+              : hydratedUser.email,
+          whatsappNumber:
+            typeof p.whatsappNumber === "string" && p.whatsappNumber.trim()
+              ? p.whatsappNumber.trim()
+              : null,
+          whatsappVerified: Boolean(p.whatsappVerified),
+          preferredReportDelivery:
+            p.preferredReportDelivery === "whatsapp" ? "whatsapp" : "email",
+          createdAt:
+            typeof p.registeredAt === "string" && p.registeredAt.trim()
+              ? p.registeredAt
+              : hydratedUser.createdAt,
+        };
+      }
+    } catch {
+      // Optional before profile migration is applied
+    }
+
+    if (!hydratedUser.memberId) {
+      const ensuredMember = await ensureMemberIdForAuthenticatedUser({
+        userId: user.id,
+        email: hydratedUser.email,
+        fullName: hydratedUser.name,
+        supabaseClient: supabase,
+      }).catch(() => ({ memberId: null, registeredAt: null }));
+      if (ensuredMember.memberId) {
+        hydratedUser.memberId = ensuredMember.memberId;
+      }
+      if (ensuredMember.registeredAt) {
+        hydratedUser.createdAt = ensuredMember.registeredAt;
+      }
+    }
+
+    return hydratedUser;
   }
 
   // Fallback when Supabase environment variables are not configured yet

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { SUBSCRIPTION_PLANS } from "@/data/alba";
+import type { SubscriptionPlan } from "@/data/alba";
 import { getSessionUser } from "@/lib/auth";
+import { getPublishedPricingPlans } from "@/lib/pricing/service";
 import {
   listAnalysesForUser,
   type PublicUser,
@@ -100,14 +101,19 @@ function buildPersonalizedContext(
 
 function buildSystemInstruction(
   user: PublicUser | null,
-  analyses: StoredAnalysis[]
+  analyses: StoredAnalysis[],
+  livePlans: SubscriptionPlan[]
 ): string {
-  const planSummary = SUBSCRIPTION_PLANS.map(
-    (p) => `${p.name} (${p.price})`
-  ).join(", ");
+  const planSummary = livePlans
+    .map((p) =>
+      p.yearlyPriceInr != null
+        ? `${p.name} (₹${p.monthlyPriceInr ?? p.priceAmount}/mo or ₹${p.yearlyPriceInr}/yr)`
+        : `${p.name} (${p.price})`
+    )
+    .join(", ");
 
   return [
-    "You are ARIA, the personal AI beauty companion for SKINBEAUTY (AURASÉRA).",
+    "You are ARIA, the personal AI beauty companion for SKINBEAUTY4U (YOUR SKIN, YOUR HAIR, OUR SCIENCE).",
     "Tone & Style: Warm, calm, refined, concise, editorial luxury beauty advisor. Keep replies helpful and uncluttered (typically 2–4 concise sentences or brief bullet points).",
     "",
     "CORE CAPABILITIES:",
@@ -189,11 +195,16 @@ export async function POST(request: Request) {
 
   // Strictly resolve the current signed-in user from the signed HTTP-only cookie
   const sessionUser = await getSessionUser();
-  const userAnalyses = sessionUser
-    ? await listAnalysesForUser(sessionUser.id)
-    : [];
+  const [userAnalyses, pricingRes] = await Promise.all([
+    sessionUser ? listAnalysesForUser(sessionUser.id) : Promise.resolve([]),
+    getPublishedPricingPlans({ includeInactive: false }),
+  ]);
 
-  const systemInstruction = buildSystemInstruction(sessionUser, userAnalyses);
+  const systemInstruction = buildSystemInstruction(
+    sessionUser,
+    userAnalyses,
+    pricingRes.plans
+  );
 
   const contents = [
     ...history.map((turn) => ({

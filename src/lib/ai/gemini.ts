@@ -13,9 +13,10 @@ export class AiServiceError extends Error {
 }
 
 const PREFERRED_MODELS = [
-  "gemini-3.1-flash-lite-preview",
   "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3.8-flash",
   "gemini-flash-latest",
   "gemini-2.5-flash",
   "gemini-2.0-flash",
@@ -24,7 +25,7 @@ const PREFERRED_MODELS = [
 let cachedModel: { name: string; expiresAt: number } | null = null;
 
 function getApiKey(): string {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key = (process.env.GEMINI_API_KEY || "").replace(/^\uFEFF/, "").trim();
   if (!key) {
     throw new AiServiceError(
       "AI service is not configured on the server yet.",
