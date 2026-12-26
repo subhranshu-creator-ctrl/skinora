@@ -220,6 +220,24 @@ function isMissingUpgradeColumnError(
   );
 }
 
+function formatPermissionError(
+  error: { code?: string; message?: string } | null
+): ReviewServiceError {
+  const msg = (error?.message || "").toLowerCase();
+  if (msg.includes("permission denied for table")) {
+    return new ReviewServiceError(
+      "Database table permissions for user_reviews need updating in Supabase.",
+      503,
+      "REVIEWS_PERMISSION_UNCONFIGURED"
+    );
+  }
+  return new ReviewServiceError(
+    "You do not have permission to perform this review action.",
+    403,
+    "FORBIDDEN"
+  );
+}
+
 function mapSupabaseError(
   error: { code?: string; message?: string },
   fallbackMessage: string
@@ -243,11 +261,7 @@ function mapSupabaseError(
     );
   }
   if (error.code === "42501") {
-    return new ReviewServiceError(
-      "You do not have permission to perform this review action.",
-      403,
-      "FORBIDDEN"
-    );
+    return formatPermissionError(error);
   }
   return new ReviewServiceError(fallbackMessage, 502, "SUPABASE_QUERY_ERROR");
 }
@@ -325,6 +339,11 @@ async function getAuthenticatedSupabaseClient(): Promise<{
   };
 }
 
+// Public queries NEVER select private columns (user_id, moderated_at, deleted_at, deleted_by, deletion_reason)
+const SELECT_PUBLIC_FULL_COLS =
+  "id, analysis_id, author_name, is_verified_user, rating, review_text, status, created_at, updated_at";
+const SELECT_PUBLIC_BASE_COLS =
+  "id, author_name, is_verified_user, rating, review_text, status, created_at, updated_at";
 const SELECT_LEGACY_COLS =
   "id, user_id, author_name, is_verified_user, rating, review_text, status, moderated_at, created_at, updated_at";
 const SELECT_FULL_COLS =
@@ -360,19 +379,33 @@ async function resolveReviewTargetAnalysis(params: {
       ? params.requestedAnalysisId.trim()
       : "";
 
-  const { data: existingReviews, error: existingErr } = await params.client
+  let existingRows: {
+    id: string;
+    analysis_id?: string | null;
+    status?: string;
+    deleted_at?: string | null;
+  }[] = [];
+
+  const existingFull = await params.client
     .from("user_reviews")
     .select("id, analysis_id, status, deleted_at")
     .eq("user_id", params.authUserId);
 
-  const activeReviews = existingErr
-    ? []
-    : ((existingReviews ?? []) as {
-        id: string;
-        analysis_id?: string | null;
-        status?: string;
-        deleted_at?: string | null;
-      }[]).filter((r) => !r.deleted_at && r.status !== "deleted");
+  if (!existingFull.error && Array.isArray(existingFull.data)) {
+    existingRows = existingFull.data as typeof existingRows;
+  } else if (existingFull.error && isMissingUpgradeColumnError(existingFull.error)) {
+    const existingLegacy = await params.client
+      .from("user_reviews")
+      .select("id, status")
+      .eq("user_id", params.authUserId);
+    if (!existingLegacy.error && Array.isArray(existingLegacy.data)) {
+      existingRows = existingLegacy.data as typeof existingRows;
+    }
+  }
+
+  const activeReviews = existingRows.filter(
+    (r) => !r.deleted_at && r.status !== "deleted"
+  );
 
   // Case 1: Specific skin analysis review requested
   if (requestedId) {
@@ -443,16 +476,19 @@ export async function fetchPublicReviewsPayload(
 
   const fullQuery = await anonClient
     .from("user_reviews")
-    .select(SELECT_FULL_COLS)
+    .select(SELECT_PUBLIC_FULL_COLS)
     .in("status", ["published", "approved"])
-    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(100);
 
-  if (fullQuery.error && isMissingUpgradeColumnError(fullQuery.error)) {
+  if (
+    fullQuery.error &&
+    (isMissingUpgradeColumnError(fullQuery.error) ||
+      fullQuery.error.code === "42501")
+  ) {
     const legacyQuery = await anonClient
       .from("user_reviews")
-      .select(SELECT_LEGACY_COLS)
+      .select(SELECT_PUBLIC_BASE_COLS)
       .in("status", ["published", "approved"])
       .order("created_at", { ascending: false })
       .limit(100);
@@ -489,25 +525,35 @@ export async function fetchPublicReviewsPayload(
     try {
       const cookieClient = await createCookieSupabaseClient();
       if (cookieClient) {
-        const ownFull = await cookieClient
-          .from("user_reviews")
-          .select(SELECT_FULL_COLS)
-          .eq("user_id", authenticatedUserId)
-          .is("deleted_at", null)
-          .neq("status", "deleted")
-          .order("created_at", { ascending: false })
-          .limit(50);
-        if (!ownFull.error && Array.isArray(ownFull.data)) {
-          myReviews = (ownFull.data as RawReviewRow[]).map(toOwnReview);
-        } else if (ownFull.error && isMissingUpgradeColumnError(ownFull.error)) {
-          const ownLegacy = await cookieClient
+        const { data: authCheck } = await cookieClient.auth.getUser();
+        const verifiedUid = authCheck?.user?.id ?? null;
+        if (verifiedUid) {
+          const ownFull = await cookieClient
             .from("user_reviews")
-            .select(SELECT_LEGACY_COLS)
-            .eq("user_id", authenticatedUserId)
+            .select(SELECT_PUBLIC_FULL_COLS)
+            .eq("user_id", verifiedUid)
+            .is("deleted_at", null)
+            .neq("status", "deleted")
             .order("created_at", { ascending: false })
             .limit(50);
-          if (Array.isArray(ownLegacy.data)) {
-            myReviews = (ownLegacy.data as RawReviewRow[]).map(toOwnReview);
+          if (!ownFull.error && Array.isArray(ownFull.data)) {
+            myReviews = (ownFull.data as RawReviewRow[]).map(toOwnReview);
+          } else if (
+            ownFull.error &&
+            (isMissingUpgradeColumnError(ownFull.error) ||
+              ownFull.error.code === "42501")
+          ) {
+            const ownLegacy = await cookieClient
+              .from("user_reviews")
+              .select(SELECT_PUBLIC_BASE_COLS)
+              .eq("user_id", verifiedUid)
+              .order("created_at", { ascending: false })
+              .limit(50);
+            if (Array.isArray(ownLegacy.data)) {
+              myReviews = (ownLegacy.data as RawReviewRow[])
+                .filter((r) => !r.deleted_at && r.status !== "deleted")
+                .map(toOwnReview);
+            }
           }
         }
       }
@@ -557,14 +603,14 @@ export async function createPublishedReviewForUser(input: {
       review_text: validated.reviewText,
       status: "published",
     })
-    .select(SELECT_FULL_COLS)
+    .select(SELECT_PUBLIC_FULL_COLS)
     .single();
 
   if (!error && data) {
     return toOwnReview(data as RawReviewRow);
   }
 
-  // Fallback when DB has legacy schema (no analysis_id or requires status='approved')
+  // Fallback when DB has legacy schema (no analysis_id, missing column grants, or requires approved/pending status)
   if (
     error &&
     (isMissingUpgradeColumnError(error) || error.code === "42501" || error.code === "23514")
@@ -573,27 +619,29 @@ export async function createPublishedReviewForUser(input: {
       validated.reviewText.length >= 10
         ? validated.reviewText
         : `${validated.rating}/5 rating submitted for skin analysis.`;
-    const attemptApproved = await client
-      .from("user_reviews")
-      .insert({
-        user_id: authUserId,
-        author_name: authorName,
-        is_verified_user: emailVerified,
-        rating: validated.rating,
-        review_text: legacyText,
-        status: "approved",
-      })
-      .select(SELECT_LEGACY_COLS)
-      .single();
+    for (const fallbackStatus of ["approved", "pending"] as const) {
+      const attempt = await client
+        .from("user_reviews")
+        .insert({
+          user_id: authUserId,
+          author_name: authorName,
+          is_verified_user: emailVerified,
+          rating: validated.rating,
+          review_text: legacyText,
+          status: fallbackStatus,
+        })
+        .select(SELECT_PUBLIC_BASE_COLS)
+        .single();
 
-    if (!attemptApproved.error && attemptApproved.data) {
-      return toOwnReview(attemptApproved.data as RawReviewRow);
-    }
-    if (attemptApproved.error) {
-      throw mapSupabaseError(
-        attemptApproved.error,
-        "Unable to submit your review right now."
-      );
+      if (!attempt.error && attempt.data) {
+        return toOwnReview(attempt.data as RawReviewRow);
+      }
+      if (attempt.error && attempt.error.code !== "42501" && attempt.error.code !== "23514") {
+        throw mapSupabaseError(
+          attempt.error,
+          "Unable to submit your review right now."
+        );
+      }
     }
   }
 
@@ -620,31 +668,43 @@ export async function updateOwnReviewForUser(
     .eq("id", reviewId)
     .eq("user_id", authUserId)
     .is("deleted_at", null)
-    .select(SELECT_FULL_COLS)
+    .select(SELECT_PUBLIC_FULL_COLS)
     .single();
 
-  if (error && isMissingUpgradeColumnError(error)) {
-    const legacyUpdate = await client
-      .from("user_reviews")
-      .update({
-        rating: validated.rating,
-        review_text:
-          validated.reviewText.length >= 10
-            ? validated.reviewText
-            : `${validated.rating}/5 rating submitted for skin analysis.`,
-        status: "approved",
-      })
-      .eq("id", reviewId)
-      .eq("user_id", authUserId)
-      .select(SELECT_LEGACY_COLS)
-      .single();
-    if (!legacyUpdate.error && legacyUpdate.data) {
-      return toOwnReview(legacyUpdate.data as RawReviewRow);
+  if (
+    error &&
+    (isMissingUpgradeColumnError(error) || error.code === "42501" || error.code === "23514")
+  ) {
+    const legacyText =
+      validated.reviewText.length >= 10
+        ? validated.reviewText
+        : `${validated.rating}/5 rating submitted for skin analysis.`;
+    for (const fallbackStatus of ["approved", "pending"] as const) {
+      const legacyUpdate = await client
+        .from("user_reviews")
+        .update({
+          rating: validated.rating,
+          review_text: legacyText,
+          status: fallbackStatus,
+        })
+        .eq("id", reviewId)
+        .eq("user_id", authUserId)
+        .select(SELECT_PUBLIC_BASE_COLS)
+        .single();
+      if (!legacyUpdate.error && legacyUpdate.data) {
+        return toOwnReview(legacyUpdate.data as RawReviewRow);
+      }
+      if (
+        legacyUpdate.error &&
+        legacyUpdate.error.code !== "42501" &&
+        legacyUpdate.error.code !== "23514"
+      ) {
+        throw mapSupabaseError(
+          legacyUpdate.error,
+          "Unable to update your review right now."
+        );
+      }
     }
-    throw mapSupabaseError(
-      legacyUpdate.error ?? {},
-      "Unable to update your review right now."
-    );
   }
 
   if (error || !data) {

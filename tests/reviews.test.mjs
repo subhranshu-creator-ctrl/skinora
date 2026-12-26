@@ -31,6 +31,7 @@ globalThis.__sb4uBuildMockSupabase = () => {
       this.table = table;
       this.op = "select";
       this.filters = [];
+      this.selectCols = "*";
       this.payload = null;
       this.orExpr = null;
       this.singleMode = false;
@@ -39,8 +40,9 @@ globalThis.__sb4uBuildMockSupabase = () => {
       this.orderAsc = true;
       this.limitCount = null;
     }
-    select() {
+    select(cols = "*") {
       if (this.op === "select") this.op = "select";
+      this.selectCols = cols;
       return this;
     }
     insert(row) {
@@ -189,6 +191,38 @@ globalThis.__sb4uBuildMockSupabase = () => {
         return { data: removed, error: null };
       }
 
+      if (
+        this.table === "user_reviews" &&
+        db.strictAnonColumnGrants &&
+        !db.currentAuthUser &&
+        (/\buser_id\b/.test(this.selectCols) ||
+          /\bmoderated_at\b/.test(this.selectCols) ||
+          /\bmoderated_by\b/.test(this.selectCols) ||
+          /\bdeleted_at\b/.test(this.selectCols))
+      ) {
+        return {
+          data: null,
+          error: {
+            code: "42501",
+            message: "permission denied for table user_reviews",
+          },
+        };
+      }
+
+      if (
+        this.table === "user_reviews" &&
+        db.missingUpgradeCols &&
+        /\banalysis_id\b/.test(this.selectCols)
+      ) {
+        return {
+          data: null,
+          error: {
+            code: "42703",
+            message: "column user_reviews.analysis_id does not exist",
+          },
+        };
+      }
+
       let res = store.filter(matches).map((r) => ({ ...r }));
       if (this.orderCol) {
         res.sort((a, b) =>
@@ -226,6 +260,32 @@ globalThis.__sb4uBuildMockSupabase = () => {
       return new QueryBuilder(table);
     },
     async rpc(fnName, params) {
+      if (fnName === "ensure_user_profile") {
+        const actor = db.currentAuthUser;
+        if (!actor) {
+          return { data: null, error: { code: "42501", message: "AUTHENTICATION_REQUIRED" } };
+        }
+        const email = String(actor.email || "").trim().toLowerCase();
+        const isCeo = email === "skinbeauty.support@gmail.com";
+        return {
+          data: {
+            id: actor.id,
+            email,
+            full_name: params?.p_full_name || actor.user_metadata?.full_name || "Member",
+            plan: isCeo ? "premium" : "free",
+            basic_credits: isCeo ? 999999 : 2,
+            advanced_credits: isCeo ? 999999 : 2,
+            free_allowance_version: 2,
+            concerns: null,
+            skin_type: null,
+            hair_type: null,
+            primary_goal: null,
+            concern_notes: null,
+            created_at: new Date().toISOString(),
+          },
+          error: null,
+        };
+      }
       if (fnName === "ceo_delete_review") {
         const actor = db.currentAuthUser;
         if (
@@ -490,6 +550,12 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
 
   try {
     // 1. Registered regular user WITHOUT completed skin analysis
+    globalThis.__sb4uRevDb.currentAuthUser = {
+      id: "user-rev-e2e-1",
+      email: "priya.sharma@example.com",
+      email_confirmed_at: new Date().toISOString(),
+      user_metadata: { full_name: "Priya Sharma" },
+    };
     const cust = await storeMod.ensureSupabaseUserRecord({
       id: "user-rev-e2e-1",
       name: "Priya Sharma",
@@ -507,12 +573,6 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
       user_id: cust.id,
       full_name: cust.name,
     });
-    globalThis.__sb4uRevDb.currentAuthUser = {
-      id: cust.id,
-      email: cust.email,
-      email_confirmed_at: new Date().toISOString(),
-      user_metadata: { full_name: cust.name },
-    };
     globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
       authMod.createSessionToken(cust.id);
 
@@ -680,6 +740,12 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
     assert.equal(ordDelCeo.status, 403);
 
     // 8 & 9. CEO deletes the first review -> disappears from public homepage & logs audit record
+    globalThis.__sb4uRevDb.currentAuthUser = {
+      id: "ceo-reviewer-admin",
+      email: founderMod.CEO_EMAIL,
+      email_confirmed_at: new Date().toISOString(),
+      user_metadata: { full_name: "Subhranshu Sekhar" },
+    };
     const ceoUser = await storeMod.ensureSupabaseUserRecord({
       id: "ceo-reviewer-admin",
       name: "Subhranshu Sekhar",
@@ -693,12 +759,6 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
         accountStatus: "active",
       },
     });
-    globalThis.__sb4uRevDb.currentAuthUser = {
-      id: ceoUser.id,
-      email: ceoUser.email,
-      email_confirmed_at: new Date().toISOString(),
-      user_metadata: { full_name: ceoUser.name },
-    };
     globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
       authMod.createSessionToken(ceoUser.id);
 
@@ -743,10 +803,61 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
       "CREATE POLICY \"CEO deletes reviews\"",
       "public.is_skinbeauty_ceo()",
       "ceo_delete_review(",
+      "GRANT SELECT (",
     ]) {
       assert.equal(completeSql.includes(token), true, `Missing complete migration token: ${token}`);
     }
   } finally {
+    globalThis.__sb4uRevDb.enabled = false;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  }
+});
+
+test("Public reviews avoid 42501 permission denied even when Supabase anon role lacks user_id/moderated_at grants and analysis_id column", async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-sb4u.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mock_key";
+  globalThis.__sb4uRevDb.enabled = true;
+  globalThis.__sb4uRevDb.strictAnonColumnGrants = true;
+  globalThis.__sb4uRevDb.missingUpgradeCols = true;
+  globalThis.__sb4uRevDb.currentAuthUser = null;
+  globalThis.__sb4uRevDb.userReviews = [
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      user_id: "owner-1",
+      author_name: "Ananya Verma",
+      is_verified_user: true,
+      rating: 5,
+      review_text: "Approved public feedback visible cleanly to visitors.",
+      status: "approved",
+      created_at: "2026-12-25T10:00:00.000Z",
+      updated_at: "2026-12-25T10:00:00.000Z",
+    },
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      user_id: "owner-2",
+      author_name: "Hidden Pending",
+      is_verified_user: false,
+      rating: 2,
+      review_text: "Pending review should never leak to anonymous visitors.",
+      status: "pending",
+      created_at: "2026-12-25T11:00:00.000Z",
+      updated_at: "2026-12-25T11:00:00.000Z",
+    },
+  ];
+
+  try {
+    delete globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME];
+    const res = await reviewsApiRoute.GET();
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.tableReady, true);
+    assert.equal(body.reviews.length, 1);
+    assert.equal(body.reviews[0].authorName, "Ananya Verma");
+    assert.equal("user_id" in body.reviews[0], false);
+  } finally {
+    globalThis.__sb4uRevDb.strictAnonColumnGrants = false;
+    globalThis.__sb4uRevDb.missingUpgradeCols = false;
     globalThis.__sb4uRevDb.enabled = false;
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
