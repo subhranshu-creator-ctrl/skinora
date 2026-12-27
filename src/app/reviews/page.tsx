@@ -3,7 +3,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { ReviewsPageClient } from "@/components/ReviewsPageClient";
 import { getSessionUser } from "@/lib/auth";
-import { fetchPublicReviewsPayload } from "@/lib/reviews/service";
+import {
+  fetchPublicReviewsPayload,
+  ReviewServiceError,
+  type PublicReviewsPayload,
+} from "@/lib/reviews/service";
 
 export const metadata: Metadata = {
   title: "Customer Reviews — Skinbeauty4u",
@@ -17,7 +21,22 @@ export const metadata: Metadata = {
 async function ReviewsContent() {
   await connection();
   const sessionUser = await getSessionUser();
-  const initialData = await fetchPublicReviewsPayload(sessionUser?.id ?? null);
+  let initialData: PublicReviewsPayload;
+  try {
+    initialData = await fetchPublicReviewsPayload(sessionUser?.id ?? null);
+  } catch (err) {
+    initialData = {
+      averageRating: null,
+      totalApprovedReviews: 0,
+      reviews: [],
+      myReviews: [],
+      tableReady: false,
+      notice:
+        err instanceof ReviewServiceError
+          ? err.message
+          : "Customer reviews are temporarily unavailable. Please try again shortly.",
+    };
+  }
 
   return (
     <ReviewsPageClient

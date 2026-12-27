@@ -207,7 +207,8 @@ CREATE TRIGGER trg_user_reviews_sync_metadata
 -- 6. Strict Row Level Security (RLS)
 ALTER TABLE public.user_reviews ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.user_reviews FROM anon, authenticated;
+REVOKE ALL ON public.user_reviews FROM PUBLIC, anon, authenticated;
+-- Public visitors (anon) receive SELECT strictly on safe display columns (never user_id/moderated_by/deleted_by)
 GRANT SELECT (id, author_name, is_verified_user, rating, review_text, analysis_id, status, created_at, updated_at) ON public.user_reviews TO anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_reviews TO authenticated;
 
