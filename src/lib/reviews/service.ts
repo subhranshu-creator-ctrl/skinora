@@ -232,8 +232,10 @@ function mapSupabaseError(
     );
   }
   if (error.code === "23505") {
+    const msg = (error.message || "").toLowerCase();
     const isAccountDup =
-      (error.message || "").toLowerCase().includes("uq_user_reviews_user_general_active");
+      msg.includes("uq_user_reviews_user_general_active") ||
+      msg.includes("user_reviews_user_id_unique");
     return new ReviewServiceError(
       isAccountDup
         ? "You have already submitted a review for your account. You can edit your existing review anytime."
@@ -339,7 +341,7 @@ async function resolveAuthorDisplayName(
     const { data } = await client
       .from("user_profiles")
       .select("full_name")
-      .eq("user_id", authUserId)
+      .eq("id", authUserId)
       .maybeSingle();
     if (data && typeof data.full_name === "string") {
       return formatDisplayName(data.full_name);
@@ -360,29 +362,73 @@ async function resolveReviewTargetAnalysis(params: {
       ? params.requestedAnalysisId.trim()
       : "";
 
-  const { data: existingReviews, error: existingErr } = await params.client
+  if (requestedId && !isValidReviewId(requestedId)) {
+    throw new ReviewServiceError(
+      "The selected skin analysis was not found under your account.",
+      403,
+      "ANALYSIS_NOT_ELIGIBLE"
+    );
+  }
+
+  let legacyReviewSchema = false;
+  let existingRows: {
+    id: string;
+    analysis_id?: string | null;
+    status?: string;
+    deleted_at?: string | null;
+  }[] = [];
+
+  const fullExisting = await params.client
     .from("user_reviews")
     .select("id, analysis_id, status, deleted_at")
     .eq("user_id", params.authUserId);
 
-  const activeReviews = existingErr
-    ? []
-    : ((existingReviews ?? []) as {
-        id: string;
-        analysis_id?: string | null;
-        status?: string;
-        deleted_at?: string | null;
-      }[]).filter((r) => !r.deleted_at && r.status !== "deleted");
+  if (fullExisting.error && isMissingUpgradeColumnError(fullExisting.error)) {
+    legacyReviewSchema = true;
+    const legacyExisting = await params.client
+      .from("user_reviews")
+      .select("id, status")
+      .eq("user_id", params.authUserId);
+    if (!legacyExisting.error && Array.isArray(legacyExisting.data)) {
+      existingRows = legacyExisting.data as typeof existingRows;
+    }
+  } else if (!fullExisting.error && Array.isArray(fullExisting.data)) {
+    existingRows = fullExisting.data as typeof existingRows;
+  }
+
+  const activeReviews = existingRows.filter(
+    (r) => !r.deleted_at && r.status !== "deleted"
+  );
 
   // Case 1: Specific skin analysis review requested
   if (requestedId) {
-    const { data: skinRecord, error: analysisErr } = await params.client
-      .from("analysis_records")
-      .select("id, focus")
+    let { data: skinRecord, error: analysisErr } = await params.client
+      .from("user_analyses")
+      .select("id, user_id, analysis_type, focus, status")
       .eq("id", requestedId)
       .eq("user_id", params.authUserId)
       .neq("focus", "hair-and-scalp")
       .maybeSingle();
+
+    if (analysisErr && isMissingTableError(analysisErr)) {
+      const legacyTableRes = await params.client
+        .from("analysis_records")
+        .select("id, focus")
+        .eq("id", requestedId)
+        .eq("user_id", params.authUserId)
+        .neq("focus", "hair-and-scalp")
+        .maybeSingle();
+      skinRecord = legacyTableRes.data
+        ? {
+            id: legacyTableRes.data.id,
+            user_id: params.authUserId,
+            analysis_type: "skin",
+            focus: legacyTableRes.data.focus,
+            status: "completed",
+          }
+        : null;
+      analysisErr = legacyTableRes.error;
+    }
 
     if (analysisErr && !isMissingTableError(analysisErr)) {
       throw mapSupabaseError(
@@ -391,12 +437,37 @@ async function resolveReviewTargetAnalysis(params: {
       );
     }
 
-    if (!skinRecord) {
+    const recordStatus =
+      skinRecord && typeof skinRecord.status === "string"
+        ? skinRecord.status
+        : "completed";
+    const recordType =
+      skinRecord && typeof skinRecord.analysis_type === "string"
+        ? skinRecord.analysis_type
+        : "skin";
+
+    if (
+      !skinRecord ||
+      recordStatus !== "completed" ||
+      recordType === "hair" ||
+      skinRecord.focus === "hair-and-scalp"
+    ) {
       throw new ReviewServiceError(
         "The selected skin analysis was not found under your account.",
         403,
         "ANALYSIS_NOT_ELIGIBLE"
       );
+    }
+
+    if (legacyReviewSchema) {
+      if (activeReviews.length > 0) {
+        throw new ReviewServiceError(
+          "You have already submitted a review for your account. You can edit your existing review anytime.",
+          409,
+          "DUPLICATE_ACCOUNT_REVIEW"
+        );
+      }
+      return requestedId;
     }
 
     if (activeReviews.some((r) => r.analysis_id === requestedId)) {
@@ -410,7 +481,9 @@ async function resolveReviewTargetAnalysis(params: {
   }
 
   // Case 2: Account-level review submitted without requiring AI skin analysis (1 general review per user)
-  const hasGeneralAccountReview = activeReviews.some((r) => !r.analysis_id);
+  const hasGeneralAccountReview = legacyReviewSchema
+    ? activeReviews.length > 0
+    : activeReviews.some((r) => !r.analysis_id);
   if (hasGeneralAccountReview) {
     throw new ReviewServiceError(
       "You have already submitted a review for your account. You can edit your existing review anytime.",
