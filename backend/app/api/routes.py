@@ -852,11 +852,16 @@ def download_analysis_pdf(
         user.full_name or user.email,
         user_image_bytes=user_image_bytes,
     )
+    download_filename = (
+        "Skinbeauty4u_Hair_Analysis_Report.pdf"
+        if detail.get("domain") == "hair"
+        else "Skinbeauty4u_Skin_Analysis_Report.pdf"
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="skinbeauty-assessment-report-{analysis_id[:8]}.pdf"',
+            "Content-Disposition": f'attachment; filename="{download_filename}"',
             "Cache-Control": "no-store",
         },
     )

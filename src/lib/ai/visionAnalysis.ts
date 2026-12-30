@@ -2,14 +2,16 @@ import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
 import type { UserConcerns } from "@/lib/serverStore";
 
 export const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
-const GEMINI_TIMEOUT_MS = 28_000;
+const GEMINI_TIMEOUT_MS = 20_000;
+const GEMINI_OVERALL_BUDGET_MS = 46_000;
+const MAX_VISION_RETRIES = 3;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 const DEFAULT_VISION_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
   "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-flash-latest",
 ];
 
 export type SupportedVisionMimeType = "image/jpeg" | "image/png" | "image/webp";
@@ -310,7 +312,8 @@ export async function runGeminiVisionAnalysis(
 
   const fetchFn = deps?.fetchImpl ?? fetch;
   const timeoutMs = deps?.timeoutMs ?? GEMINI_TIMEOUT_MS;
-  const retryDelayMs = deps?.retryDelayMs ?? 450;
+  const baseRetryDelayMs = deps?.retryDelayMs ?? 700;
+  const startedAtMs = Date.now();
 
   const markerCount = params.tier === "advanced" ? 5 : 3;
   const concernContext = params.concerns
@@ -356,15 +359,25 @@ export async function runGeminiVisionAnalysis(
   );
 
   for (const model of models) {
-    // Allow 1 transient retry per model on 429/5xx/network hiccup before moving on
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // Allow up to MAX_VISION_RETRIES (3) exponential-backoff retries per model on 429/5xx/network hiccups
+    for (let attempt = 0; attempt <= MAX_VISION_RETRIES; attempt++) {
+      const remainingMs = GEMINI_OVERALL_BUDGET_MS - (Date.now() - startedAtMs);
+      if (remainingMs < 3_500 && attempt > 0) {
+        break;
+      }
+      const attemptTimeoutMs = Math.max(4_000, Math.min(timeoutMs, remainingMs - 1_000));
+      const backoffMs = Math.min(baseRetryDelayMs * Math.pow(2, attempt), 5_000);
+
       try {
         const res = await fetchFn(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(timeoutMs),
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            signal: AbortSignal.timeout(attemptTimeoutMs),
             body: JSON.stringify({
               contents: [
                 {
@@ -394,8 +407,10 @@ export async function runGeminiVisionAnalysis(
           console.error("[api/analysis] Gemini upstream HTTP error", {
             model,
             attempt: attempt + 1,
+            maxAttempts: MAX_VISION_RETRIES + 1,
             status: res.status,
             mimeType: params.mimeType,
+            elapsedMs: Date.now() - startedAtMs,
           });
 
           if (res.status === 404) {
@@ -404,9 +419,9 @@ export async function runGeminiVisionAnalysis(
           }
 
           lastError = mapHttpError(res.status, errText);
-          if (TRANSIENT_HTTP_STATUSES.has(res.status) && attempt === 0) {
-            if (retryDelayMs > 0) {
-              await new Promise((r) => setTimeout(r, retryDelayMs));
+          if (TRANSIENT_HTTP_STATUSES.has(res.status) && attempt < MAX_VISION_RETRIES) {
+            if (baseRetryDelayMs > 0) {
+              await new Promise((r) => setTimeout(r, backoffMs));
             }
             continue;
           }
@@ -426,6 +441,7 @@ export async function runGeminiVisionAnalysis(
         if (!rawText) {
           console.error("[api/analysis] Gemini empty candidate", {
             model,
+            attempt: attempt + 1,
             finishReason: json.candidates?.[0]?.finishReason,
           });
           lastError = new VisionAnalysisError(
@@ -433,7 +449,7 @@ export async function runGeminiVisionAnalysis(
             502,
             "GEMINI_EMPTY_RESPONSE"
           );
-          if (attempt === 0) continue;
+          if (attempt < MAX_VISION_RETRIES) continue;
           break;
         }
 
@@ -453,23 +469,24 @@ export async function runGeminiVisionAnalysis(
           attempt: attempt + 1,
           errorName: err instanceof Error ? err.name : "Unknown",
           isTimeout,
+          elapsedMs: Date.now() - startedAtMs,
         });
 
         lastError = isTimeout
           ? new VisionAnalysisError(
-              "The AI analysis timed out while processing this image. Please try again. No analysis credit was deducted.",
+              "The AI analysis timed out after automatic retries while processing this image. Please try again — no analysis credit was deducted.",
               504,
               "AI_TIMEOUT"
             )
           : new VisionAnalysisError(
-              "The AI analysis engine could not process this image right now. No analysis credit was deducted.",
+              "The AI analysis service is temporarily unavailable after automatic retries. Please try again shortly — no analysis credit was deducted.",
               502,
               "ANALYSIS_FAILED"
             );
 
-        if (attempt === 0 && !isTimeout) {
-          if (retryDelayMs > 0) {
-            await new Promise((r) => setTimeout(r, retryDelayMs));
+        if (attempt < MAX_VISION_RETRIES) {
+          if (baseRetryDelayMs > 0) {
+            await new Promise((r) => setTimeout(r, backoffMs));
           }
           continue;
         }

@@ -30,6 +30,7 @@ import {
 } from "@/lib/credits/service";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import { buildReportVerificationRecord } from "@/lib/officialPdf";
+import { sendPushNotificationToUser } from "@/lib/push/server";
 import {
   encodeInvitationCookie,
   getInvitationCookieOptions,
@@ -448,16 +449,30 @@ export async function POST(request: Request) {
 
       try {
         stageRef.current = "gemini_request";
-        const visionResult = await runGeminiVisionAnalysis({
-          base64Data: inspected.base64Data,
-          mimeType: inspected.mimeType,
-          tier,
-          focus,
-          categories,
-          gender: trustedGender,
-          concerns: runtimeConcerns,
-          qualitySummary,
-        });
+        console.info(
+          "[SKINBEAUTY_ANALYSIS_REQUEST]",
+          JSON.stringify({
+            requestId,
+            tier,
+            focus,
+            imageBytes: imageMeta?.byteSize ?? 0,
+            width: imageMeta?.width ?? 0,
+            height: imageMeta?.height ?? 0,
+          })
+        );
+        const visionResult = await runGeminiVisionAnalysis(
+          {
+            base64Data: inspected.base64Data,
+            mimeType: inspected.mimeType,
+            tier,
+            focus,
+            categories,
+            gender: trustedGender,
+            concerns: runtimeConcerns,
+            qualitySummary,
+          },
+          { requestId }
+        );
 
         modelUsed = visionResult.modelUsed;
         geminiHttpStatus = visionResult.geminiHttpStatus;
@@ -628,6 +643,18 @@ export async function POST(request: Request) {
         sessionUser.id,
         result.analysis.id
       );
+    }
+
+    if (!result.idempotentReplay) {
+      void sendPushNotificationToUser(sessionUser.id, {
+        title: "Your Skinbeauty4u Report Is Ready",
+        body:
+          focus === "hair-and-scalp"
+            ? "Your personalised AI hair assessment has finished and is saved to your dashboard."
+            : "Your personalised AI skin assessment has finished and is saved to your dashboard.",
+        url: "/dashboard?tab=reports",
+        tag: `sb4u-analysis-${result.analysis.id}`,
+      }).catch(() => {});
     }
 
     recordDiagnosticEvent({

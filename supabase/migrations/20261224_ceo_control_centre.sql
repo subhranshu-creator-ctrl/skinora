@@ -6,12 +6,32 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Extend user_credit_accounts with explicit role and account_status columns
 ALTER TABLE public.user_credit_accounts
-  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer'
-    CHECK (role IN ('customer', 'founder', 'ceo'));
+  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer',
+  ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active';
 
-ALTER TABLE public.user_credit_accounts
-  ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active'
-    CHECK (account_status IN ('active', 'suspended'));
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_credit_accounts'::regclass
+      AND conname = 'user_credit_accounts_role_check'
+  ) THEN
+    ALTER TABLE public.user_credit_accounts
+      ADD CONSTRAINT user_credit_accounts_role_check
+      CHECK (role IN ('customer', 'founder', 'ceo'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_credit_accounts'::regclass
+      AND conname = 'user_credit_accounts_account_status_check'
+  ) THEN
+    ALTER TABLE public.user_credit_accounts
+      ADD CONSTRAINT user_credit_accounts_account_status_check
+      CHECK (account_status IN ('active', 'suspended'));
+  END IF;
+END
+$$;
 
 -- Ensure existing authorized CEO & Founder identities have authoritative roles provisioned
 INSERT INTO public.user_credit_accounts (
@@ -30,8 +50,8 @@ SELECT
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
     ELSE 'free'
   END,
-  2,
-  2,
+  999999,
+  999999,
   2,
   CASE
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'ceo'
@@ -52,6 +72,8 @@ SET
     WHEN EXCLUDED.role = 'founder' THEN 'founder'
     ELSE public.user_credit_accounts.plan
   END,
+  basic_credits = GREATEST(public.user_credit_accounts.basic_credits, 999999),
+  advanced_credits = GREATEST(public.user_credit_accounts.advanced_credits, 999999),
   updated_at = NOW();
 
 -- 2. Strict server-verified CEO identity + role + active status check
@@ -112,6 +134,39 @@ CREATE POLICY "CEO can update contact enquiries"
   TO authenticated
   USING (public.is_skinbeauty_ceo())
   WITH CHECK (public.is_skinbeauty_ceo());
+
+-- Ensure CEO policy also covers user_profiles, user_analyses, credit_grants cleanly
+DO $$
+BEGIN
+  IF to_regclass('public.user_profiles') IS NOT NULL THEN
+    ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS "CEO reads all profiles" ON public.user_profiles;
+    CREATE POLICY "CEO reads all profiles"
+      ON public.user_profiles
+      FOR SELECT
+      TO authenticated
+      USING (public.is_skinbeauty_ceo());
+  END IF;
+
+  IF to_regclass('public.user_analyses') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "CEO reads all user analyses" ON public.user_analyses;
+    CREATE POLICY "CEO reads all user analyses"
+      ON public.user_analyses
+      FOR SELECT
+      TO authenticated
+      USING (public.is_skinbeauty_ceo());
+  END IF;
+
+  IF to_regclass('public.credit_grants') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "CEO reads all credit grants" ON public.credit_grants;
+    CREATE POLICY "CEO reads all credit grants"
+      ON public.credit_grants
+      FOR SELECT
+      TO authenticated
+      USING (public.is_skinbeauty_ceo());
+  END IF;
+END
+$$;
 
 -- Grant CEO SELECT access on existing user-scoped tables via RLS
 DROP POLICY IF EXISTS "CEO reads all credit accounts" ON public.user_credit_accounts;

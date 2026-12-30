@@ -16,11 +16,12 @@ const PREFERRED_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
   "gemini-3.1-flash-lite-preview",
-  "gemini-3.8-flash",
   "gemini-flash-latest",
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
 ];
+
+const MAX_GEMINI_RETRIES = 3;
+const GEMINI_REQUEST_TIMEOUT_MS = 22_000;
+const RETRYABLE_SDK_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 let cachedModel: { name: string; expiresAt: number } | null = null;
 
@@ -48,13 +49,11 @@ function normalizeModelName(name: string): string {
 export async function resolveSupportedModel(
   client: GoogleGenAI
 ): Promise<string[]> {
-  const override = process.env.GEMINI_MODEL?.trim();
-  if (override) {
-    return [normalizeModelName(override)];
-  }
+  const overrideRaw = process.env.GEMINI_MODEL?.trim();
+  const override = overrideRaw ? normalizeModelName(overrideRaw) : "";
 
   const now = Date.now();
-  if (cachedModel && cachedModel.expiresAt > now) {
+  if (!override && cachedModel && cachedModel.expiresAt > now) {
     return [
       cachedModel.name,
       ...PREFERRED_MODELS.filter((m) => m !== cachedModel?.name),
@@ -83,20 +82,28 @@ export async function resolveSupportedModel(
         !m.includes("8b") &&
         !prioritized.includes(m)
     );
-    const ordered = Array.from(new Set([...prioritized, ...fallbackAvailable]));
+    const baseList = Array.from(new Set([...prioritized, ...fallbackAvailable]));
+    const ordered = override
+      ? Array.from(new Set([override, ...baseList, ...PREFERRED_MODELS]))
+      : baseList;
     if (ordered.length > 0) {
-      cachedModel = { name: ordered[0], expiresAt: now + 10 * 60 * 1000 };
+      if (!override) {
+        cachedModel = { name: ordered[0], expiresAt: now + 10 * 60 * 1000 };
+      }
       return ordered;
     }
   } catch (err) {
     // If listing fails due to auth/quota, map immediately instead of masking
     const mapped = mapGeminiError(err);
-    if (mapped.status === 401 || mapped.status === 403 || mapped.status === 429) {
+    if (mapped.status === 401 || mapped.status === 403) {
       throw mapped;
     }
+    console.warn("[SKINBEAUTY_GEMINI] models.list fallback triggered:", mapped.code);
   }
 
-  return PREFERRED_MODELS;
+  return override
+    ? Array.from(new Set([override, ...PREFERRED_MODELS]))
+    : PREFERRED_MODELS;
 }
 
 export function mapGeminiError(err: unknown): AiServiceError {
@@ -170,47 +177,100 @@ export async function generateWithVerifiedModel(
 
   let lastError: unknown;
   for (const model of candidates) {
-    try {
-      const response = await client.models.generateContent({
-        ...params,
-        model,
-      });
-      const text = response.text?.trim();
-      if (!text) {
-        throw new AiServiceError(
-          "The AI model returned an empty response. Please try again.",
-          502,
-          "EMPTY_RESPONSE"
-        );
-      }
-      cachedModel = { name: model, expiresAt: Date.now() + 10 * 60 * 1000 };
-      return { text, modelUsed: model };
-    } catch (err) {
-      lastError = err;
-      const status =
-        typeof err === "object" && err !== null && "status" in err
-          ? Number((err as { status?: unknown }).status)
-          : undefined;
-      const msg = err instanceof Error ? err.message.toLowerCase() : "";
-
-      // Retry next candidate when a model ID is deprecated or temporarily unavailable (404 / 5xx)
-      if (
-        status === 404 ||
-        status === 500 ||
-        status === 502 ||
-        status === 503 ||
-        status === 504 ||
-        msg.includes("not found") ||
-        msg.includes("is not supported") ||
-        msg.includes("unavailable") ||
-        msg.includes("high demand")
-      ) {
-        if (cachedModel?.name === model) {
-          cachedModel = null;
+    for (let attempt = 0; attempt <= MAX_GEMINI_RETRIES; attempt++) {
+      const startedAt = Date.now();
+      try {
+        const response = await client.models.generateContent({
+          ...params,
+          model,
+          config: {
+            ...params.config,
+            httpOptions: {
+              ...(params.config?.httpOptions ?? {}),
+              timeout: GEMINI_REQUEST_TIMEOUT_MS,
+            },
+          },
+        });
+        const text = response.text?.trim();
+        if (!text) {
+          throw new AiServiceError(
+            "The AI model returned an empty response. Please try again.",
+            502,
+            "EMPTY_RESPONSE"
+          );
         }
-        continue;
+        cachedModel = { name: model, expiresAt: Date.now() + 10 * 60 * 1000 };
+        console.info(
+          "[SKINBEAUTY_GEMINI]",
+          JSON.stringify({
+            model,
+            attempt: attempt + 1,
+            ok: true,
+            durationMs: Date.now() - startedAt,
+          })
+        );
+        return { text, modelUsed: model };
+      } catch (err) {
+        lastError = err;
+        const status =
+          typeof err === "object" && err !== null && "status" in err
+            ? Number((err as { status?: unknown }).status)
+            : undefined;
+        const msg = err instanceof Error ? err.message.toLowerCase() : "";
+
+        const isNotFound =
+          status === 404 ||
+          msg.includes("not found") ||
+          msg.includes("is not supported") ||
+          msg.includes("no longer available");
+
+        const isTransient =
+          RETRYABLE_SDK_STATUSES.has(status ?? -1) ||
+          msg.includes("unavailable") ||
+          msg.includes("high demand") ||
+          msg.includes("rate limit") ||
+          msg.includes("resource_exhausted") ||
+          msg.includes("deadline_exceeded") ||
+          msg.includes("timed out") ||
+          msg.includes("timeout") ||
+          msg.includes("fetch failed") ||
+          msg.includes("econnreset");
+
+        console.warn(
+          "[SKINBEAUTY_GEMINI]",
+          JSON.stringify({
+            model,
+            attempt: attempt + 1,
+            maxAttempts: MAX_GEMINI_RETRIES + 1,
+            status: status ?? null,
+            isNotFound,
+            isTransient,
+            durationMs: Date.now() - startedAt,
+            reason: msg.slice(0, 160),
+          })
+        );
+
+        if (isNotFound) {
+          if (cachedModel?.name === model) {
+            cachedModel = null;
+          }
+          break; // Immediately advance to next fallback model
+        }
+
+        if (isTransient) {
+          if (cachedModel?.name === model) {
+            cachedModel = null;
+          }
+          if (attempt < MAX_GEMINI_RETRIES) {
+            const backoffMs = Math.min(700 * Math.pow(2, attempt), 5000);
+            await new Promise((r) => setTimeout(r, backoffMs));
+            continue;
+          }
+          break; // Retries exhausted for this model; move to next candidate
+        }
+
+        throw mapGeminiError(err);
       }
-      throw mapGeminiError(err);
     }
   }
 

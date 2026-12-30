@@ -3,13 +3,17 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { AlbaModal } from "@/components/AlbaModal";
 import { ConsultSection } from "@/components/ConsultSection";
 import { DigitalMemberIdCard } from "@/components/DigitalMemberIdCard";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
+import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { PasswordInput } from "@/components/PasswordInput";
+import { PushNotificationsSettingsCard } from "@/components/PushNotificationsSettingsCard";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
+import { downloadOfficialReportPdf } from "@/lib/pdfDownload";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
 import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
 import type {
@@ -479,51 +483,26 @@ export function UserDashboardShell({
     }
   }, [router]);
 
-  const handleDownloadPdf = async (reportId: string) => {
-    if (downloadingPdfId) return;
+  const pdfDownloadLockRef = useRef(false);
+
+  const handleDownloadPdf = async (reportId: string, domain: "skin" | "hair" = "skin") => {
+    if (pdfDownloadLockRef.current) return;
+    pdfDownloadLockRef.current = true;
     setDownloadingPdfId(reportId);
     setPdfActionError("");
     setPdfActionMessage("");
 
     try {
-      const res = await fetch(`/api/analysis/${encodeURIComponent(reportId)}/pdf`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        const errPayload = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          detail?: string;
-        };
-        setPdfActionError(
-          errPayload.error ||
-            errPayload.detail ||
-            "Unable to download this PDF report."
-        );
-        return;
-      }
-
-      const blob = await res.blob();
-      const disposition = res.headers.get("content-disposition") || "";
-      const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
-      const filename =
-        filenameMatch?.[1] ||
-        `skinbeauty-assessment-report-${reportId.slice(0, 8)}.pdf`;
-
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = filename;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-      setPdfActionMessage("Official PDF report downloaded.");
-    } catch {
+      const result = await downloadOfficialReportPdf({ reportId, domain });
+      setPdfActionMessage(`Official PDF report downloaded (${result.filename}).`);
+    } catch (err) {
       setPdfActionError(
-        "Network error while fetching your PDF report. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Unable to download this PDF report right now. Please try again."
       );
     } finally {
+      pdfDownloadLockRef.current = false;
       setDownloadingPdfId(null);
     }
   };
@@ -1520,16 +1499,13 @@ export function UserDashboardShell({
                           Inspect Full Details
                         </button>
                         {latestAnalysis.hasPdfAccess && (
-                          <button
-                            type="button"
-                            disabled={downloadingPdfId === latestAnalysis.id}
-                            onClick={() => void handleDownloadPdf(latestAnalysis.id)}
-                            className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-4 py-2 font-body text-[13px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
-                          >
-                            {downloadingPdfId === latestAnalysis.id
-                              ? "Preparing PDF..."
-                              : "Download Official PDF Report"}
-                          </button>
+                          <DownloadPdfButton
+                            variant="emerald"
+                            loading={downloadingPdfId === latestAnalysis.id}
+                            onClick={() =>
+                              void handleDownloadPdf(latestAnalysis.id, latestAnalysis.domain)
+                            }
+                          />
                         )}
                       </div>
                     </div>
@@ -2344,16 +2320,11 @@ export function UserDashboardShell({
                         </button>
                         {item.hasPdfAccess ? (
                           <>
-                            <button
-                              type="button"
-                              disabled={downloadingPdfId === item.id}
-                              onClick={() => void handleDownloadPdf(item.id)}
-                              className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2 font-body text-[12.5px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
-                            >
-                              {downloadingPdfId === item.id
-                                ? "Preparing PDF..."
-                                : "Download Official PDF Report"}
-                            </button>
+                            <DownloadPdfButton
+                              variant="emerald"
+                              loading={downloadingPdfId === item.id}
+                              onClick={() => void handleDownloadPdf(item.id, item.domain)}
+                            />
                             <button
                               type="button"
                               disabled={
@@ -3294,6 +3265,9 @@ export function UserDashboardShell({
                   </Link>
                 </div>
               </section>
+
+              <PwaInstallButton variant="settings" />
+              <PushNotificationsSettingsCard />
             </div>
           )}
 
@@ -3500,16 +3474,13 @@ export function UserDashboardShell({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E4DFD4]">
               <div className="flex flex-wrap items-center gap-2.5">
                 {selectedItem.hasPdfAccess && (
-                  <button
-                    type="button"
-                    disabled={downloadingPdfId === selectedItem.id}
-                    onClick={() => void handleDownloadPdf(selectedItem.id)}
-                    className="cursor-pointer rounded-full bg-[#0F3D2E] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium hover:bg-[#174F3D] disabled:opacity-60"
-                  >
-                    {downloadingPdfId === selectedItem.id
-                      ? "Preparing PDF..."
-                      : "Download Official PDF Report"}
-                  </button>
+                  <DownloadPdfButton
+                    variant="emerald"
+                    loading={downloadingPdfId === selectedItem.id}
+                    onClick={() =>
+                      void handleDownloadPdf(selectedItem.id, selectedItem.domain)
+                    }
+                  />
                 )}
               </div>
               <button

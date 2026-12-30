@@ -87,7 +87,8 @@ SET
   ),
   email_verified = (public.user_profiles.email_verified OR EXCLUDED.email_verified),
   account_status = COALESCE(EXCLUDED.account_status, public.user_profiles.account_status),
-  subscription_plan = COALESCE(EXCLUDED.subscription_plan, public.user_profiles.subscription_plan),
+  subscription_plan = COALESCE(NULLIF(BTRIM(EXCLUDED.subscription_plan), ''), public.user_profiles.subscription_plan),
+  plan = COALESCE(NULLIF(BTRIM(EXCLUDED.subscription_plan), ''), public.user_profiles.plan),
   updated_at = NOW();
 
 -- 2. Automatic Registration Trigger on auth.users AFTER INSERT
@@ -189,7 +190,7 @@ BEGIN
   )
   ON CONFLICT (user_id) DO UPDATE
   SET
-    full_name = EXCLUDED.full_name,
+    full_name = COALESCE(NULLIF(BTRIM(public.user_profiles.full_name), ''), EXCLUDED.full_name),
     email = EXCLUDED.email,
     email_verified = (public.user_profiles.email_verified OR EXCLUDED.email_verified),
     updated_at = NOW();

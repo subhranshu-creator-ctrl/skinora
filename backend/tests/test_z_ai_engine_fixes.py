@@ -134,6 +134,38 @@ def test_gemini_vision_retries_on_429_and_404_fallback_and_stops_on_401():
     assert parsed is not None
     assert parsed.consultation_summary == "Summary text."
 
+    # Verify max 3 exponential-backoff retries on 503/500/504 in FastAPI Gemini helper
+    retry_calls = []
+    sleeps = []
+
+    def fake_503_then_200(url, json=None, headers=None, timeout=None):  # noqa: A002
+        retry_calls.append(url)
+        req = httpx.Request("POST", url)
+        if len(retry_calls) == 1:
+            return httpx.Response(503, request=req)
+        if len(retry_calls) == 2:
+            return httpx.Response(500, request=req)
+        if len(retry_calls) == 3:
+            return httpx.Response(504, request=req)
+        return httpx.Response(
+            200,
+            request=req,
+            json={"candidates": [{"content": {"parts": [{"text": valid_json_text}]}}]},
+        )
+
+    with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-test-key"}), patch(
+        "httpx.post", side_effect=fake_503_then_200
+    ), patch("time.sleep", side_effect=lambda s: sleeps.append(s)):
+        text, meta = _call_gemini_multimodal(
+            prompt="Inspect", image_b64="AAAA", response_schema={}
+        )
+        assert text is not None
+        assert meta.available is True
+        assert meta.model_used == "gemini-3.5-flash-lite"
+        assert len(retry_calls) == 4
+        assert len(sleeps) == 3
+        assert sleeps[0] < sleeps[1] < sleeps[2]
+
 
 def test_atomic_db_rollback_preserves_credit_and_diagnostics_rbac():
     cookie = _make_session_cookie("py_atomic_credit_user")

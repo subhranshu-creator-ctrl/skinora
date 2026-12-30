@@ -5,9 +5,10 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE IF NOT EXISTS public.user_profiles (
-  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name TEXT NOT NULL CHECK (char_length(btrim(full_name)) BETWEEN 2 AND 100),
-  email TEXT NOT NULL,
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
   whatsapp_number TEXT NULL CHECK (whatsapp_number IS NULL OR whatsapp_number ~ '^\+[1-9][0-9]{6,14}$'),
   whatsapp_verified BOOLEAN NOT NULL DEFAULT FALSE,
   preferred_report_delivery TEXT NOT NULL DEFAULT 'email'
@@ -16,8 +17,57 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Compatibility upgrade if 20261219 created public.user_profiles with `id` PK before `user_id` existed
+ALTER TABLE public.user_profiles
+  ADD COLUMN IF NOT EXISTS user_id UUID,
+  ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NULL,
+  ADD COLUMN IF NOT EXISTS whatsapp_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS preferred_report_delivery TEXT NOT NULL DEFAULT 'email';
+
+UPDATE public.user_profiles
+SET user_id = id
+WHERE user_id IS NULL AND id IS NOT NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.user_profiles WHERE user_id IS NULL) THEN
+    ALTER TABLE public.user_profiles ALTER COLUMN user_id SET NOT NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND tablename = 'user_profiles'
+      AND indexdef ~* 'CREATE UNIQUE INDEX .* ON public\.user_profiles USING .* \(user_id\)'
+  ) THEN
+    CREATE UNIQUE INDEX uq_user_profiles_user_id ON public.user_profiles (user_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_profiles'::regclass
+      AND conname = 'user_profiles_whatsapp_number_check'
+  ) THEN
+    ALTER TABLE public.user_profiles
+      ADD CONSTRAINT user_profiles_whatsapp_number_check
+      CHECK (whatsapp_number IS NULL OR whatsapp_number ~ '^\+[1-9][0-9]{6,14}$');
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.user_profiles'::regclass
+      AND conname = 'user_profiles_preferred_report_delivery_check'
+  ) THEN
+    ALTER TABLE public.user_profiles
+      ADD CONSTRAINT user_profiles_preferred_report_delivery_check
+      CHECK (preferred_report_delivery IN ('email', 'whatsapp'));
+  END IF;
+END
+$$;
+
 -- Seed user_profiles from existing auth.users cleanly
 INSERT INTO public.user_profiles (
+  id,
   user_id,
   full_name,
   email,
@@ -26,6 +76,7 @@ INSERT INTO public.user_profiles (
   preferred_report_delivery
 )
 SELECT
+  u.id,
   u.id,
   COALESCE(
     NULLIF(BTRIM(u.raw_user_meta_data ->> 'full_name'), ''),
@@ -53,14 +104,20 @@ CREATE POLICY "Users read own profile"
   ON public.user_profiles
   FOR SELECT
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING (auth.uid() = COALESCE(user_id, id));
 
-DROP POLICY IF EXISTS "CEO reads all profiles" ON public.user_profiles;
-CREATE POLICY "CEO reads all profiles"
-  ON public.user_profiles
-  FOR SELECT
-  TO authenticated
-  USING (public.is_skinbeauty_ceo());
+DO $$
+BEGIN
+  IF to_regprocedure('public.is_skinbeauty_ceo()') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "CEO reads all profiles" ON public.user_profiles;
+    CREATE POLICY "CEO reads all profiles"
+      ON public.user_profiles
+      FOR SELECT
+      TO authenticated
+      USING (public.is_skinbeauty_ceo());
+  END IF;
+END
+$$;
 
 -- Safe profile lookup RPC for the authenticated user
 CREATE OR REPLACE FUNCTION public.get_own_user_profile()

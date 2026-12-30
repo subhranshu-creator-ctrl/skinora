@@ -531,3 +531,130 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
   assert.equal(aboutSrc.includes("Subhranshu Sekhar Panda"), true);
   assert.equal(aboutSrc.includes("Co-Founder and CEO"), true);
 });
+
+test("Gemini vision engine enforces max 3 exponential-backoff retries across 429/500/502/503/504 and preserves credits on failure", async () => {
+  const qualitySummary = computeImageQualitySummary({ width: 640, height: 480 }, null);
+  const recordedSleeps = [];
+  let transientAttempts = 0;
+
+  const recovered = await runGeminiVisionAnalysis(
+    {
+      base64Data: "AAAA",
+      mimeType: "image/jpeg",
+      tier: "basic",
+      focus: "facial-skin",
+      categories: [],
+      gender: "female",
+      concerns: null,
+      qualitySummary,
+    },
+    {
+      apiKeyOverride: "test-key-1234",
+      modelsOverride: ["gemini-2.5-flash", "gemini-3.5-flash-lite"],
+      sleepImpl: async (ms) => {
+        recordedSleeps.push(ms);
+      },
+      fetchImpl: async (url) => {
+        if (String(url).includes("gemini-2.5-flash")) {
+          return new Response(
+            JSON.stringify({ error: { code: 404, status: "NOT_FOUND" } }),
+            { status: 404 }
+          );
+        }
+        transientAttempts += 1;
+        if (transientAttempts === 1) {
+          return new Response(JSON.stringify({ error: { status: "UNAVAILABLE" } }), { status: 503 });
+        }
+        if (transientAttempts === 2) {
+          return new Response(JSON.stringify({ error: { status: "INTERNAL" } }), { status: 500 });
+        }
+        if (transientAttempts === 3) {
+          return new Response(JSON.stringify({ error: { status: "BAD_GATEWAY" } }), { status: 502 });
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: JSON.stringify(VALID_AI_PAYLOAD) }] } },
+            ],
+          }),
+          { status: 200 }
+        );
+      },
+    }
+  );
+
+  assert.equal(recovered.modelUsed, "gemini-3.5-flash-lite");
+  assert.equal(recovered.retryCount, 3, "Must allow up to 3 automatic retries on transient failures");
+  assert.equal(recordedSleeps.length, 3);
+  assert.ok(recordedSleeps[1] > recordedSleeps[0] * 0.8, "Backoff delays should grow exponentially");
+  assert.ok(recordedSleeps[2] > recordedSleeps[1] * 0.8, "Backoff delays should grow exponentially");
+
+  // Persistent 503 across all attempts on a single model must stop cleanly at 1 + 3 = 4 calls with friendly message
+  let failAttempts = 0;
+  await assert.rejects(
+    () =>
+      runGeminiVisionAnalysis(
+        {
+          base64Data: "AAAA",
+          mimeType: "image/jpeg",
+          tier: "basic",
+          focus: "facial-skin",
+          categories: [],
+          gender: "male",
+          concerns: null,
+          qualitySummary,
+        },
+        {
+          apiKeyOverride: "test-key-1234",
+          modelsOverride: ["gemini-3.5-flash-lite"],
+          sleepImpl: async () => {},
+          fetchImpl: async () => {
+            failAttempts += 1;
+            return new Response(JSON.stringify({ error: { status: "UNAVAILABLE" } }), { status: 503 });
+          },
+        }
+      ),
+    (err) =>
+      err instanceof GeminiAnalysisError &&
+      err.code === "AI_UPSTREAM_UNAVAILABLE" &&
+      err.retryCount === 3 &&
+      err.message.toLowerCase().includes("no credit was deducted")
+  );
+  assert.equal(failAttempts, 4, "1 initial attempt + max 3 retries = 4 total calls");
+});
+
+test("PDF download utility uses Skinbeauty4u filenames, validates PDF magic bytes, and Report UI provides non-vibrating slides", async () => {
+  const { buildOfficialPdfFilename } = await import("../src/lib/pdfDownload.ts");
+  assert.equal(buildOfficialPdfFilename("skin"), "Skinbeauty4u_Skin_Analysis_Report.pdf");
+  assert.equal(buildOfficialPdfFilename("hair"), "Skinbeauty4u_Hair_Analysis_Report.pdf");
+
+  const reportSrc = await fs.readFile(
+    path.join(process.cwd(), "src/components/SkinIntelligenceReport.tsx"),
+    "utf8"
+  );
+  assert.equal(reportSrc.includes("REPORT_SLIDES"), true, "Report must organize content into clean slides");
+  assert.equal(reportSrc.includes("DownloadPdfButton"), true);
+  assert.equal(
+    (reportSrc.match(/Surface Shine Assessment/g) || []).length,
+    1,
+    "Duplicate Surface Shine blocks must be removed"
+  );
+  assert.equal(
+    (reportSrc.match(/Detailed Skin Observations/g) || []).length,
+    1,
+    "Duplicate Detailed Observations blocks must be removed"
+  );
+
+  const btnSrc = await fs.readFile(
+    path.join(process.cwd(), "src/components/DownloadPdfButton.tsx"),
+    "utf8"
+  );
+  assert.equal(btnSrc.includes("btn-3d-tactile"), false, "Download button must not use 3D perspective bounce CSS");
+  assert.equal(btnSrc.includes("Preparing PDF..."), true);
+
+  const dashSrc = await fs.readFile(
+    path.join(process.cwd(), "src/components/AiAnalysisDashboard.tsx"),
+    "utf8"
+  );
+  assert.equal(dashSrc.includes("pdfDownloadLockRef.current"), true, "Must guard rapid clicks synchronously");
+});

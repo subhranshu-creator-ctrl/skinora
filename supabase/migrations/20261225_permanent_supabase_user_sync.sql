@@ -9,6 +9,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- Ensure required profile & lifecycle columns exist cleanly (idempotent across earlier migration states)
 ALTER TABLE public.user_profiles
+  ADD COLUMN IF NOT EXISTS user_id UUID,
+  ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'free',
+  ADD COLUMN IF NOT EXISTS basic_credits INTEGER NOT NULL DEFAULT 2,
+  ADD COLUMN IF NOT EXISTS advanced_credits INTEGER NOT NULL DEFAULT 2,
+  ADD COLUMN IF NOT EXISTS free_allowance_version INTEGER NOT NULL DEFAULT 2,
   ADD COLUMN IF NOT EXISTS member_id TEXT NULL,
   ADD COLUMN IF NOT EXISTS gender TEXT NULL,
   ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active',
@@ -32,7 +37,12 @@ ALTER TABLE public.user_credit_accounts
   ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer',
   ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active';
 
--- Backfill/recover ALL existing auth.users into public.user_credit_accounts without touching existing credits/plans
+-- Backfill user_id from id on user_profiles if any row only had legacy id
+UPDATE public.user_profiles
+SET user_id = id
+WHERE user_id IS NULL AND id IS NOT NULL;
+
+-- Backfill/recover ALL existing auth.users into public.user_credit_accounts without resetting existing user_profiles credits/plans
 INSERT INTO public.user_credit_accounts (
   user_id,
   plan,
@@ -40,31 +50,36 @@ INSERT INTO public.user_credit_accounts (
   advanced_credits,
   free_allowance_version,
   role,
-  account_status
+  account_status,
+  created_at,
+  updated_at
 )
 SELECT
   u.id,
   CASE
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
-    ELSE 'free'
+    ELSE COALESCE(NULLIF(BTRIM(p.plan), ''), NULLIF(BTRIM(p.subscription_plan), ''), 'free')
   END,
   CASE
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
-    ELSE 2
+    ELSE GREATEST(0, COALESCE(p.basic_credits, 2))
   END,
   CASE
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
-    ELSE 2
+    ELSE GREATEST(0, COALESCE(p.advanced_credits, 2))
   END,
-  2,
+  COALESCE(p.free_allowance_version, 2),
   CASE
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
     WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'ceo'
     ELSE 'customer'
   END,
-  'active'
+  COALESCE(NULLIF(BTRIM(p.account_status), ''), 'active'),
+  COALESCE(p.created_at, u.created_at, NOW()),
+  NOW()
 FROM auth.users u
+LEFT JOIN public.user_profiles p ON COALESCE(p.user_id, p.id) = u.id
 WHERE u.email IS NOT NULL
 ON CONFLICT (user_id) DO UPDATE
 SET
@@ -75,15 +90,20 @@ SET
   END,
   updated_at = NOW();
 
--- Backfill/recover ALL existing auth.users into public.user_profiles safely (today's disappeared users included)
+-- Backfill/recover ALL existing auth.users into public.user_profiles safely (preserving existing credits, plans & Member IDs)
 INSERT INTO public.user_profiles (
+  id,
   user_id,
   member_id,
   full_name,
   email,
   gender,
   account_status,
+  plan,
   subscription_plan,
+  basic_credits,
+  advanced_credits,
+  free_allowance_version,
   registered_at,
   last_login_at,
   last_activity_at,
@@ -93,6 +113,7 @@ INSERT INTO public.user_profiles (
   updated_at
 )
 SELECT
+  u.id,
   u.id,
   NULL, -- trigger tr_user_profiles_enforce_member_id allocates unique SB4U-XXXXXX cleanly
   COALESCE(
@@ -109,13 +130,24 @@ SELECT
   END,
   COALESCE(a.account_status, 'active'),
   COALESCE(
-    a.plan,
+    NULLIF(BTRIM(a.plan), ''),
     CASE
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
       ELSE 'free'
     END
   ),
+  COALESCE(
+    NULLIF(BTRIM(a.plan), ''),
+    CASE
+      WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
+      WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
+      ELSE 'free'
+    END
+  ),
+  COALESCE(a.basic_credits, 2),
+  COALESCE(a.advanced_credits, 2),
+  COALESCE(a.free_allowance_version, 2),
   COALESCE(u.created_at, NOW()),
   u.last_sign_in_at,
   COALESCE(u.last_sign_in_at, u.created_at, NOW()),
@@ -135,7 +167,7 @@ SET
   last_login_at = COALESCE(public.user_profiles.last_login_at, EXCLUDED.last_login_at),
   email_verified = (public.user_profiles.email_verified OR EXCLUDED.email_verified),
   account_status = COALESCE(EXCLUDED.account_status, public.user_profiles.account_status),
-  subscription_plan = COALESCE(EXCLUDED.subscription_plan, public.user_profiles.subscription_plan),
+  subscription_plan = COALESCE(NULLIF(BTRIM(public.user_profiles.plan), ''), EXCLUDED.subscription_plan, public.user_profiles.subscription_plan),
   updated_at = NOW();
 
 -- Ensure Member ID generation exists for any profile row still NULL
@@ -150,7 +182,7 @@ CREATE POLICY "Users read own profile"
   ON public.user_profiles
   FOR SELECT
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING (auth.uid() = COALESCE(user_id, id));
 
 DROP POLICY IF EXISTS "CEO reads all profiles" ON public.user_profiles;
 CREATE POLICY "CEO reads all profiles"
@@ -161,7 +193,7 @@ CREATE POLICY "CEO reads all profiles"
 
 -- Self-healing CEO list RPC:
 -- 1) Verifies CEO authorization via is_skinbeauty_ceo()
--- 2) Auto-recovers any auth.users missing user_credit_accounts / user_profiles
+-- 2) Auto-recovers any auth.users missing user_credit_accounts / user_profiles (preserving any existing credits)
 -- 3) Returns ALL registered users permanently ordered by registration date/time DESC (newest first)
 CREATE OR REPLACE FUNCTION public.ceo_list_users()
 RETURNS JSONB
@@ -177,36 +209,50 @@ BEGIN
   END IF;
 
   INSERT INTO public.user_credit_accounts (
-    user_id, plan, basic_credits, advanced_credits, free_allowance_version, role, account_status
+    user_id, plan, basic_credits, advanced_credits, free_allowance_version, role, account_status, created_at, updated_at
   )
   SELECT
     u.id,
     CASE
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
-      ELSE 'free'
+      ELSE COALESCE(NULLIF(BTRIM(p.plan), ''), NULLIF(BTRIM(p.subscription_plan), ''), 'free')
     END,
-    CASE WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999 ELSE 2 END,
-    CASE WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999 ELSE 2 END,
-    2,
+    CASE
+      WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+      ELSE GREATEST(0, COALESCE(p.basic_credits, 2))
+    END,
+    CASE
+      WHEN LOWER(TRIM(COALESCE(u.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+      ELSE GREATEST(0, COALESCE(p.advanced_credits, 2))
+    END,
+    COALESCE(p.free_allowance_version, 2),
     CASE
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
       WHEN LOWER(TRIM(COALESCE(u.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'ceo'
       ELSE 'customer'
     END,
-    'active'
+    COALESCE(NULLIF(BTRIM(p.account_status), ''), 'active'),
+    COALESCE(p.created_at, u.created_at, NOW()),
+    NOW()
   FROM auth.users u
+  LEFT JOIN public.user_profiles p ON COALESCE(p.user_id, p.id) = u.id
   WHERE u.email IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM public.user_credit_accounts a WHERE a.user_id = u.id)
   ON CONFLICT (user_id) DO NOTHING;
 
   INSERT INTO public.user_profiles (
+    id,
     user_id,
     full_name,
     email,
     gender,
     account_status,
+    plan,
     subscription_plan,
+    basic_credits,
+    advanced_credits,
+    free_allowance_version,
     registered_at,
     last_login_at,
     last_activity_at,
@@ -216,6 +262,7 @@ BEGIN
     updated_at
   )
   SELECT
+    u.id,
     u.id,
     COALESCE(
       NULLIF(BTRIM(u.raw_user_meta_data ->> 'full_name'), ''),
@@ -231,6 +278,10 @@ BEGIN
     END,
     COALESCE(a.account_status, 'active'),
     COALESCE(a.plan, 'free'),
+    COALESCE(a.plan, 'free'),
+    COALESCE(a.basic_credits, 2),
+    COALESCE(a.advanced_credits, 2),
+    COALESCE(a.free_allowance_version, 2),
     COALESCE(u.created_at, NOW()),
     u.last_sign_in_at,
     COALESCE(u.last_sign_in_at, u.created_at, NOW()),
@@ -241,7 +292,7 @@ BEGIN
   FROM auth.users u
   LEFT JOIN public.user_credit_accounts a ON a.user_id = u.id
   WHERE u.email IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM public.user_profiles p WHERE p.user_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM public.user_profiles p WHERE COALESCE(p.user_id, p.id) = u.id)
   ON CONFLICT (user_id) DO NOTHING;
 
   SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb)
@@ -283,7 +334,7 @@ BEGIN
       (SELECT COUNT(*) FROM public.analysis_records ar WHERE ar.user_id = u.id) AS total_analyses,
       (SELECT MAX(ar.created_at) FROM public.analysis_records ar WHERE ar.user_id = u.id) AS last_analysis_at
     FROM auth.users u
-    LEFT JOIN public.user_profiles p ON p.user_id = u.id
+    LEFT JOIN public.user_profiles p ON COALESCE(p.user_id, p.id) = u.id
     LEFT JOIN public.user_credit_accounts a ON a.user_id = u.id
     WHERE u.email IS NOT NULL
     ORDER BY COALESCE(p.registered_at, u.created_at) DESC, u.created_at DESC

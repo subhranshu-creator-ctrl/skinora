@@ -20,12 +20,10 @@ OFFICIAL_GEMINI_VISION_MODELS: tuple[str, ...] = (
     "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
     "gemini-3.1-flash-lite-preview",
-    "gemini-3.8-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
 )
+MAX_GEMINI_TRANSIENT_RETRIES = 3
+RETRYABLE_GEMINI_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
 
 class GeminiCharacteristicItem(BaseModel):
@@ -334,12 +332,14 @@ def _call_gemini_multimodal(
     prompt: str,
     image_b64: str,
     response_schema: dict[str, Any],
-    timeout_seconds: float = 28.0,
+    timeout_seconds: float = 20.0,
+    overall_budget_seconds: float = 36.0,
 ) -> tuple[str | None, GeminiVisionMeta]:
     import time
 
     api_key = os.environ.get("GEMINI_API_KEY", "").lstrip("\ufeff").strip()
     if not api_key:
+        logger.warning("Gemini Vision call skipped: GEMINI_API_KEY is not configured")
         return None, GeminiVisionMeta(
             available=False,
             model_used=None,
@@ -365,47 +365,115 @@ def _call_gemini_multimodal(
         },
     }
 
+    started_at = time.monotonic()
     last_status = "api_error"
+    total_retries = 0
     for model in _candidate_models():
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         headers = {
             "Content-Type": "application/json",
             "x-goog-api-key": api_key,
         }
-        for attempt in range(3):
+        for attempt in range(MAX_GEMINI_TRANSIENT_RETRIES + 1):
+            remaining = overall_budget_seconds - (time.monotonic() - started_at)
+            if remaining < 3.0 and attempt > 0:
+                logger.warning(
+                    "Gemini Vision deadline budget reached before attempt=%s model=%s total_retries=%s",
+                    attempt + 1,
+                    model,
+                    total_retries,
+                )
+                break
+
+            req_timeout = max(4.0, min(timeout_seconds, remaining - 0.5))
+            attempt_start = time.monotonic()
             try:
-                res = httpx.post(url, json=payload, headers=headers, timeout=timeout_seconds)
+                res = httpx.post(url, json=payload, headers=headers, timeout=req_timeout)
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+
                 if res.status_code == 404:
+                    logger.warning(
+                        "Gemini Vision model unavailable (404) model=%s elapsed_ms=%s; advancing to fallback",
+                        model,
+                        elapsed_ms,
+                    )
                     break
+
                 if res.status_code in (400, 401, 403):
-                    logger.warning("Gemini Vision non-retryable HTTP %s on model=%s", res.status_code, model)
+                    logger.warning(
+                        "Gemini Vision non-retryable HTTP %s on model=%s elapsed_ms=%s",
+                        res.status_code,
+                        model,
+                        elapsed_ms,
+                    )
                     return None, GeminiVisionMeta(
                         available=False,
                         model_used=model,
                         status="api_error",
                         notice="Gemini Vision provider rejected the request credentials or format; displaying deterministic CV telemetry only.",
                     )
-                if res.status_code in {429, 500, 502, 503, 504}:
-                    last_status = "api_error"
-                    if attempt < 2:
-                        headers_obj = getattr(res, "headers", None)
-                        retry_hdr = headers_obj.get("retry-after") if headers_obj else None
-                        try:
-                            wait_s = min(6.0, max(0.5, float(retry_hdr))) if retry_hdr else min(4.0, 0.6 * (2**attempt))
-                        except ValueError:
-                            wait_s = min(4.0, 0.6 * (2**attempt))
+
+                if res.status_code in RETRYABLE_GEMINI_STATUS_CODES:
+                    last_status = "timeout" if res.status_code == 504 else "api_error"
+                    headers_obj = getattr(res, "headers", None)
+                    retry_hdr = headers_obj.get("retry-after") if headers_obj else None
+                    try:
+                        wait_s = (
+                            min(6.0, max(0.5, float(retry_hdr)))
+                            if (res.status_code == 429 and retry_hdr)
+                            else min(5.0, 0.75 * (2**attempt))
+                        )
+                    except ValueError:
+                        wait_s = min(5.0, 0.75 * (2**attempt))
+
+                    logger.warning(
+                        "Gemini Vision retryable HTTP %s model=%s attempt=%s/%s elapsed_ms=%s wait_s=%.2f",
+                        res.status_code,
+                        model,
+                        attempt + 1,
+                        MAX_GEMINI_TRANSIENT_RETRIES + 1,
+                        elapsed_ms,
+                        wait_s if attempt < MAX_GEMINI_TRANSIENT_RETRIES else 0.0,
+                    )
+                    if attempt < MAX_GEMINI_TRANSIENT_RETRIES and (overall_budget_seconds - (time.monotonic() - started_at)) > wait_s + 2.5:
+                        total_retries += 1
                         time.sleep(wait_s)
                         continue
                     break
+
                 if res.status_code != 200:
-                    logger.warning("Gemini Vision HTTP %s on model=%s", res.status_code, model)
+                    logger.warning(
+                        "Gemini Vision unexpected HTTP %s on model=%s elapsed_ms=%s",
+                        res.status_code,
+                        model,
+                        elapsed_ms,
+                    )
                     last_status = "api_error"
                     break
+
                 data = res.json()
                 text = _extract_non_thought_text(data)
                 if not text:
+                    logger.warning(
+                        "Gemini Vision empty non-thought text model=%s attempt=%s elapsed_ms=%s",
+                        model,
+                        attempt + 1,
+                        elapsed_ms,
+                    )
                     last_status = "malformed_response"
+                    if attempt < MAX_GEMINI_TRANSIENT_RETRIES:
+                        total_retries += 1
+                        time.sleep(min(2.0, 0.6 * (2**attempt)))
+                        continue
                     break
+
+                logger.info(
+                    "Gemini Vision succeeded model=%s attempt=%s total_retries=%s elapsed_ms=%s",
+                    model,
+                    attempt + 1,
+                    total_retries,
+                    elapsed_ms,
+                )
                 return text, GeminiVisionMeta(
                     available=True,
                     model_used=model,
@@ -413,25 +481,52 @@ def _call_gemini_multimodal(
                     notice=f"Visual observations enriched via Gemini ({model}) alongside deterministic CV telemetry.",
                 )
             except httpx.TimeoutException:
-                logger.warning("Gemini Vision timeout on model=%s attempt=%s", model, attempt + 1)
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+                wait_s = min(4.0, 0.75 * (2**attempt))
+                logger.warning(
+                    "Gemini Vision timeout model=%s attempt=%s/%s elapsed_ms=%s wait_s=%.2f",
+                    model,
+                    attempt + 1,
+                    MAX_GEMINI_TRANSIENT_RETRIES + 1,
+                    elapsed_ms,
+                    wait_s if attempt < MAX_GEMINI_TRANSIENT_RETRIES else 0.0,
+                )
                 last_status = "timeout"
-                if attempt < 2:
-                    time.sleep(min(3.0, 0.6 * (2**attempt)))
+                if attempt < MAX_GEMINI_TRANSIENT_RETRIES and (overall_budget_seconds - (time.monotonic() - started_at)) > wait_s + 2.5:
+                    total_retries += 1
+                    time.sleep(wait_s)
                     continue
                 break
             except Exception as exc:
-                logger.warning("Gemini Vision request error on model=%s: %s", model, type(exc).__name__)
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+                wait_s = min(4.0, 0.75 * (2**attempt))
+                logger.warning(
+                    "Gemini Vision request error (%s) model=%s attempt=%s/%s elapsed_ms=%s wait_s=%.2f",
+                    type(exc).__name__,
+                    model,
+                    attempt + 1,
+                    MAX_GEMINI_TRANSIENT_RETRIES + 1,
+                    elapsed_ms,
+                    wait_s if attempt < MAX_GEMINI_TRANSIENT_RETRIES else 0.0,
+                )
                 last_status = "api_error"
-                if attempt < 2:
-                    time.sleep(0.6 * (2**attempt))
+                if attempt < MAX_GEMINI_TRANSIENT_RETRIES and (overall_budget_seconds - (time.monotonic() - started_at)) > wait_s + 2.5:
+                    total_retries += 1
+                    time.sleep(wait_s)
                     continue
                 break
 
+    logger.error(
+        "Gemini Vision exhausted all candidate models and retries (total_retries=%s, last_status=%s, elapsed_s=%.2f)",
+        total_retries,
+        last_status,
+        time.monotonic() - started_at,
+    )
     return None, GeminiVisionMeta(
         available=False,
         model_used=None,
         status=last_status,  # type: ignore[arg-type]
-        notice="Gemini Vision model unavailable or temporarily throttled; displaying verified visual telemetry only.",
+        notice="Our AI vision enhancement service is temporarily busy after automatic retries; displaying verified computer-vision telemetry instead.",
     )
 
 

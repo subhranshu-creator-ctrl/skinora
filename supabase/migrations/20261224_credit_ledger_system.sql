@@ -22,19 +22,118 @@ CREATE TABLE IF NOT EXISTS public.credit_transactions (
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   analysis_id UUID NULL,
   idempotency_key TEXT NULL,
-  credit_tier TEXT NOT NULL CHECK (credit_tier IN ('basic', 'advanced')),
-  transaction_type TEXT NOT NULL
-    CHECK (transaction_type IN ('allocation', 'purchase', 'reservation', 'charge', 'release', 'refund')),
-  credit_amount INTEGER NOT NULL,
-  previous_balance INTEGER NOT NULL CHECK (previous_balance >= 0),
-  new_balance INTEGER NOT NULL CHECK (new_balance >= 0),
-  status TEXT NOT NULL
-    CHECK (status IN ('pending', 'completed', 'released', 'refunded', 'failed')),
-  reason TEXT NOT NULL,
+  credit_tier TEXT NULL CHECK (credit_tier IS NULL OR credit_tier IN ('basic', 'advanced')),
+  transaction_type TEXT NULL
+    CHECK (transaction_type IS NULL OR transaction_type IN ('allocation', 'purchase', 'reservation', 'charge', 'release', 'refund')),
+  credit_amount INTEGER NULL,
+  previous_balance INTEGER NULL CHECK (previous_balance IS NULL OR previous_balance >= 0),
+  new_balance INTEGER NULL CHECK (new_balance IS NULL OR new_balance >= 0),
+  status TEXT NULL
+    CHECK (status IS NULL OR status IN ('pending', 'completed', 'released', 'refunded', 'failed')),
+  reason TEXT NOT NULL DEFAULT '',
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Compatibility upgrade if 20261219 created credit_transactions first with tier/delta columns
+DO $$
+BEGIN
+  IF to_regclass('public.credit_transactions') IS NOT NULL THEN
+    ALTER TABLE public.credit_transactions ALTER COLUMN idempotency_key DROP NOT NULL;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'credit_transactions' AND column_name = 'tier'
+    ) THEN
+      ALTER TABLE public.credit_transactions ALTER COLUMN tier DROP NOT NULL;
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'credit_transactions' AND column_name = 'delta'
+    ) THEN
+      ALTER TABLE public.credit_transactions ALTER COLUMN delta DROP NOT NULL;
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'credit_transactions' AND column_name = 'basic_credits_after'
+    ) THEN
+      ALTER TABLE public.credit_transactions ALTER COLUMN basic_credits_after DROP NOT NULL;
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'credit_transactions' AND column_name = 'advanced_credits_after'
+    ) THEN
+      ALTER TABLE public.credit_transactions ALTER COLUMN advanced_credits_after DROP NOT NULL;
+    END IF;
+    ALTER TABLE public.credit_transactions DROP CONSTRAINT IF EXISTS credit_transactions_delta_check;
+  END IF;
+END
+$$;
+
+ALTER TABLE public.credit_transactions
+  ADD COLUMN IF NOT EXISTS analysis_id UUID NULL,
+  ADD COLUMN IF NOT EXISTS idempotency_key TEXT NULL,
+  ADD COLUMN IF NOT EXISTS credit_tier TEXT NULL,
+  ADD COLUMN IF NOT EXISTS transaction_type TEXT NULL,
+  ADD COLUMN IF NOT EXISTS credit_amount INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS previous_balance INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS new_balance INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS status TEXT NULL,
+  ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'credit_transactions' AND column_name = 'tier'
+  ) THEN
+    EXECUTE $q$
+      UPDATE public.credit_transactions
+      SET
+        credit_tier = COALESCE(credit_tier, tier),
+        transaction_type = COALESCE(transaction_type, 'charge'),
+        credit_amount = COALESCE(credit_amount, delta, 0),
+        new_balance = COALESCE(
+          new_balance,
+          CASE
+            WHEN COALESCE(credit_tier, tier) = 'advanced' THEN advanced_credits_after
+            ELSE basic_credits_after
+          END,
+          0
+        ),
+        previous_balance = COALESCE(
+          previous_balance,
+          GREATEST(
+            0,
+            COALESCE(
+              new_balance,
+              CASE
+                WHEN COALESCE(credit_tier, tier) = 'advanced' THEN advanced_credits_after
+                ELSE basic_credits_after
+              END,
+              0
+            ) - COALESCE(credit_amount, delta, 0)
+          )
+        ),
+        status = COALESCE(status, 'completed'),
+        reason = COALESCE(
+          NULLIF(reason, ''),
+          CASE
+            WHEN COALESCE(is_privileged, FALSE) THEN 'Complimentary privileged access'
+            ELSE 'AI ' || COALESCE(credit_tier, tier, 'basic') || ' analysis completed'
+          END
+        ),
+        updated_at = COALESCE(updated_at, created_at, NOW())
+      WHERE credit_tier IS NULL
+         OR transaction_type IS NULL
+         OR credit_amount IS NULL
+         OR status IS NULL
+    $q$;
+  END IF;
+END
+$$;
 
 CREATE INDEX IF NOT EXISTS idx_credit_tx_user_created
   ON public.credit_transactions (user_id, created_at DESC);
@@ -146,6 +245,8 @@ AS $$
 DECLARE
   v_uid UUID := auth.uid();
   v_priv RECORD;
+  v_prof RECORD;
+  v_has_profile BOOLEAN := FALSE;
   v_acc public.user_credit_accounts%ROWTYPE;
   v_inserted BOOLEAN := FALSE;
 BEGIN
@@ -158,6 +259,15 @@ BEGIN
     RAISE EXCEPTION 'Authenticated user not found';
   END IF;
 
+  IF to_regclass('public.user_profiles') IS NOT NULL THEN
+    SELECT plan, basic_credits, advanced_credits, free_allowance_version
+    INTO v_prof
+    FROM public.user_profiles
+    WHERE COALESCE(user_id, id) = v_uid
+    LIMIT 1;
+    v_has_profile := FOUND;
+  END IF;
+
   INSERT INTO public.user_credit_accounts (
     user_id, plan, basic_credits, advanced_credits, free_allowance_version
   )
@@ -166,11 +276,20 @@ BEGIN
     CASE
       WHEN v_priv.is_founder THEN 'founder'
       WHEN v_priv.is_ceo THEN 'premium'
+      WHEN v_has_profile AND COALESCE(NULLIF(BTRIM(v_prof.plan), ''), '') <> '' THEN v_prof.plan
       ELSE 'free'
     END,
-    CASE WHEN v_priv.unlimited_access THEN 999999 ELSE 2 END,
-    CASE WHEN v_priv.unlimited_access THEN 999999 ELSE 2 END,
-    2
+    CASE
+      WHEN v_priv.unlimited_access THEN 999999
+      WHEN v_has_profile THEN GREATEST(0, COALESCE(v_prof.basic_credits, 2))
+      ELSE 2
+    END,
+    CASE
+      WHEN v_priv.unlimited_access THEN 999999
+      WHEN v_has_profile THEN GREATEST(0, COALESCE(v_prof.advanced_credits, 2))
+      ELSE 2
+    END,
+    CASE WHEN v_has_profile THEN COALESCE(v_prof.free_allowance_version, 2) ELSE 2 END
   )
   ON CONFLICT (user_id) DO NOTHING;
 
@@ -181,7 +300,7 @@ BEGIN
   WHERE user_id = v_uid
   FOR UPDATE;
 
-  IF v_inserted AND NOT v_priv.unlimited_access THEN
+  IF v_inserted AND NOT v_priv.unlimited_access AND NOT v_has_profile THEN
     INSERT INTO public.credit_transactions (
       user_id, credit_tier, transaction_type, credit_amount, previous_balance, new_balance, status, reason
     ) VALUES

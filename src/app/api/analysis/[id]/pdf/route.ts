@@ -55,7 +55,7 @@ export async function GET(
           "Content-Type": "application/pdf",
           "Content-Disposition":
             res.headers.get("content-disposition") ||
-            `attachment; filename="skinbeauty-assessment-report-${id.slice(0, 8)}.pdf"`,
+            `attachment; filename="Skinbeauty4u_Skin_Analysis_Report.pdf"`,
           "Cache-Control": "no-store",
           "X-Skinbeauty-Photo-Embedded": "1",
         },
@@ -95,6 +95,10 @@ export async function GET(
     );
   }
 
+  const downloadFilename =
+    stored.focus === "hair-and-scalp"
+      ? "Skinbeauty4u_Hair_Analysis_Report.pdf"
+      : "Skinbeauty4u_Skin_Analysis_Report.pdf";
   const userImageBytes = await loadOwnedAnalysisImageBytes(sessionUser.id, stored);
   const pdfBuffer = generateOfficialStoredAnalysisPdf(
     stored,
@@ -105,7 +109,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="skinbeauty-assessment-report-${id.slice(0, 8)}.pdf"`,
+      "Content-Disposition": `attachment; filename="${downloadFilename}"`,
       "Cache-Control": "no-store",
       "X-Skinbeauty-Photo-Embedded":
         userImageBytes && userImageBytes.length > 0 ? "1" : "0",
@@ -183,6 +187,10 @@ export async function POST(
     }
   }
 
+  const downloadFilename =
+    effectiveAnalysis.focus === "hair-and-scalp"
+      ? "Skinbeauty4u_Hair_Analysis_Report.pdf"
+      : "Skinbeauty4u_Skin_Analysis_Report.pdf";
   const pdfBuffer = generateOfficialStoredAnalysisPdf(
     effectiveAnalysis,
     sessionUser.name || sessionUser.email,
@@ -192,7 +200,7 @@ export async function POST(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="skinbeauty-assessment-report-${id.slice(0, 8)}.pdf"`,
+      "Content-Disposition": `attachment; filename="${downloadFilename}"`,
       "Cache-Control": "no-store",
       "X-Skinbeauty-Photo-Embedded":
         userImageBytes && userImageBytes.length > 0 ? "1" : "0",

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CustomerReviewsCarousel } from "@/components/CustomerReviewsCarousel";
 import { AlbaLogoMark, InstagramIcon } from "@/components/Icons";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import type { AlbaDialogState } from "@/data/alba";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
@@ -147,6 +148,7 @@ export function Footer({
               >
                 Instagram · Journal
               </button>
+              <PwaInstallButton variant="footer" />
             </nav>
             <div className="pt-2 flex items-center">
               <a

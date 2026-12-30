@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
+import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
+import { downloadOfficialReportPdf } from "@/lib/pdfDownload";
 import {
   HairIntelligenceReport,
   type HairAssessmentScoreItem,
@@ -521,6 +523,7 @@ export function AiAnalysisDashboard({
   const [retryableError, setRetryableError] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const inFlightSubmitRef = useRef(false);
+  const pdfDownloadLockRef = useRef(false);
   const attemptIdempotencyKeyRef = useRef<string | null>(null);
 
   // Hybrid Browser Pre-flight, Hair Capture Mode, Consent & FastAPI CV Report State
@@ -543,6 +546,9 @@ export function AiAnalysisDashboard({
   const [backendSkinHistory, setBackendSkinHistory] = useState<BackendHistoryRow[]>([]);
   const [backendHairHistory, setBackendHairHistory] = useState<BackendHistoryRow[]>([]);
   const [loadingBackendDetail, setLoadingBackendDetail] = useState(false);
+  const [sessionPhotoPreviews, setSessionPhotoPreviews] = useState<
+    Record<string, string>
+  >({});
 
   const refreshBackendSkinHistory = useCallback(async () => {
     try {
@@ -986,64 +992,28 @@ export function AiAnalysisDashboard({
   };
 
   const handleDownloadOfficialPdf = async (reportId: string) => {
-    if (!reportId || downloadingOfficialPdf) return;
+    if (!reportId || pdfDownloadLockRef.current) return;
+    pdfDownloadLockRef.current = true;
     setDownloadingOfficialPdf(true);
     setOfficialPdfError("");
     setOfficialPdfSuccess("");
     try {
-      let res = await fetch(
-        `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
-        { credentials: "same-origin", cache: "no-store" }
-      );
-
       const cachedArtifact = sessionReportArtifactsRef.current.get(reportId);
-      const photoMissingOnServer =
-        res.status === 404 ||
-        (res.ok && res.headers.get("X-Skinbeauty-Photo-Embedded") === "0");
-
-      if (photoMissingOnServer && cachedArtifact && retainImage) {
-        const recoveryForm = new FormData();
-        recoveryForm.append("user_image", cachedArtifact.file);
-        recoveryForm.append(
-          "analysis_snapshot",
-          JSON.stringify(cachedArtifact.analysis)
-        );
-        const recoveryRes = await fetch(
-          `/api/analysis/${encodeURIComponent(reportId)}/pdf`,
-          {
-            method: "POST",
-            credentials: "same-origin",
-            body: recoveryForm,
-          }
-        );
-        if (recoveryRes.ok) {
-          res = recoveryRes;
-        }
-      }
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as {
-          detail?: string;
-          error?: string;
-        };
-        setOfficialPdfError(
-          body.detail || body.error || "Unable to download official PDF report right now."
-        );
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `skinbeauty-assessment-report-${reportId.slice(0, 8)}.pdf`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setOfficialPdfSuccess("Official PDF Report downloaded.");
-    } catch {
-      setOfficialPdfError("Network error while downloading Official PDF Report.");
+      const result = await downloadOfficialReportPdf({
+        reportId,
+        domain: isHairMode ? "hair" : "skin",
+        recoveryFile: retainImage ? cachedArtifact?.file ?? null : null,
+        recoverySnapshot: cachedArtifact?.analysis ?? null,
+      });
+      setOfficialPdfSuccess(`Official PDF Report downloaded (${result.filename}).`);
+    } catch (err) {
+      setOfficialPdfError(
+        err instanceof Error
+          ? err.message
+          : "Unable to download Official PDF Report right now. Please try again."
+      );
     } finally {
+      pdfDownloadLockRef.current = false;
       setDownloadingOfficialPdf(false);
     }
   };
@@ -1194,8 +1164,8 @@ export function AiAnalysisDashboard({
     setStatus("scanning");
     setScanStageText(
       isHairMode
-        ? "Reserving credit & running AI visible hair analysis..."
-        : "Reserving credit & running AI visible skin analysis..."
+        ? "Reserving credit & analysing visible hair characteristics..."
+        : "Analysing your photo safely — automatic retries enabled if AI is busy..."
     );
     try {
       const uploadFile = await prepareImageForUpload(selectedFile);
@@ -1228,6 +1198,11 @@ export function AiAnalysisDashboard({
         })
       );
 
+      const clientAbortSignal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(58_000)
+          : undefined;
+
       const res = await fetch("/api/analysis", {
         method: "POST",
         credentials: "same-origin",
@@ -1235,6 +1210,7 @@ export function AiAnalysisDashboard({
           "x-idempotency-key": idempotencyKey,
         },
         body: formData,
+        signal: clientAbortSignal,
       });
 
       const rawText = await res.text();
@@ -1262,7 +1238,12 @@ export function AiAnalysisDashboard({
           error:
             res.status === 413
               ? "The uploaded image is too large for the server. Please upload a photo under 4 MB. No credit was deducted."
-              : "The analysis service returned an unexpected response. No credit was deducted.",
+              : res.status === 504
+                ? "The AI analysis timed out while inspecting your photograph. Your photo is preserved and no credit was deducted — please tap Retry Analysis."
+                : res.status >= 500
+                  ? "Our AI skin analysis server is temporarily busy right now. Your photo is preserved and no credit was deducted — please tap Retry Analysis."
+                  : "The analysis service returned an unexpected response. No credit was deducted.",
+          retryable: res.status >= 500 || res.status === 429,
         };
       }
 
@@ -1337,6 +1318,13 @@ export function AiAnalysisDashboard({
         file: selectedFile,
         analysis: data.analysis,
       });
+      if (previewUrl) {
+        const analysisKey = data.analysis.id;
+        setSessionPhotoPreviews((prev) => ({
+          ...prev,
+          [analysisKey]: previewUrl,
+        }));
+      }
       setAnalyses((prev) => {
         const exists = prev.some((item) => item.id === data.analysis!.id);
         return exists ? prev : [data.analysis!, ...prev];
@@ -1399,9 +1387,13 @@ export function AiAnalysisDashboard({
 
       setStatus("ready");
       onAnalysisCompleted?.(confirmedUser);
-    } catch {
+    } catch (caughtErr) {
+      const errName = caughtErr instanceof Error ? caughtErr.name : "";
+      const isTimeout = errName === "TimeoutError" || errName === "AbortError";
       setAnalysisError(
-        "Temporary network interruption while contacting the AI analysis service. Your photo is preserved — no credit was deducted."
+        isTimeout
+          ? "The AI skin analysis took longer than expected to respond. Your photo is preserved and no credit was deducted — please tap Retry Analysis."
+          : "Temporary network interruption while contacting the AI analysis service. Your photo is preserved and no credit was deducted — please tap Retry Analysis."
       );
       setRetryableError(true);
       setStatus("ready");
@@ -2549,15 +2541,13 @@ export function AiAnalysisDashboard({
               </div>
             </div>
 
-            {/* E. ANALYSIS RESULTS */}
-            <Interactive3DCard
-              tone="light"
-              intensity="subtle"
-              className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 shadow-[0_20px_48px_-18px_rgba(145,121,88,0.20)] p-6 sm:p-8 lg:p-10"
+            {/* E. ANALYSIS RESULTS (Static card wrapper prevents 3D tilt jitter over buttons/slides) */}
+            <div
+              className="rounded-2xl bg-surface-container-lowest border border-[#C5A477]/65 shadow-[0_20px_48px_-18px_rgba(145,121,88,0.16)] p-6 sm:p-8 lg:p-10"
             >
               <div
                 aria-live="polite"
-                className="relative z-20 flex flex-col gap-7"
+                className="relative flex flex-col gap-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-outline-variant/60">
                   <div className="flex flex-col gap-1">
@@ -2592,16 +2582,10 @@ export function AiAnalysisDashboard({
                     return (
                       <div className="flex flex-wrap items-center gap-2.5">
                         {canDownloadPdf ? (
-                          <button
-                            type="button"
-                            disabled={downloadingOfficialPdf}
+                          <DownloadPdfButton
+                            loading={downloadingOfficialPdf}
                             onClick={() => void handleDownloadOfficialPdf(activeReportId)}
-                            className="btn-3d-tactile cursor-pointer rounded-full bg-[#292721] text-[#F5F1E8] px-5 py-2 font-body text-label-md hover:bg-[#3B382F] disabled:opacity-60"
-                          >
-                            {downloadingOfficialPdf
-                              ? "Preparing Official PDF..."
-                              : "Download Official PDF Report"}
-                          </button>
+                          />
                         ) : (
                           <span className="font-label text-[10.5px] uppercase px-3 py-1 rounded-full bg-surface border border-[#C5A477]/55 text-[#7A6448]">
                             PDF Report Included in Advanced Tier
@@ -2640,66 +2624,88 @@ export function AiAnalysisDashboard({
                   </p>
                 )}
 
-                {!isHairMode && backendReport && backendReport.domain === "skin" ? (
-                  <SkinIntelligenceReport
-                    report={backendReport}
-                    isFounder={hasUnlimited}
-                    hideHeaderPdfButton
-                  />
-                ) : isHairMode && backendReport && backendReport.domain === "hair" ? (
-                  <HairIntelligenceReport
-                    report={backendReport as unknown as HairIntelligenceReportPayload}
-                  />
-                ) : !isHairMode &&
-                  activeResult?.focus !== "hair-and-scalp" &&
-                  activeResult?.advancedReport &&
-                  "skin_index" in activeResult.advancedReport ? (
-                  <SkinIntelligenceReport
-                    report={{
-                      ...(activeResult.advancedReport as unknown as Phase1SkinReportPayload),
-                      analysis_id: activeResult.id,
-                      created_at: activeResult.createdAt,
-                      ceo_verification: {
-                        report_title: "Official AI Report Verification",
-                        issued_by: "Skinbeauty4u AI analysis system",
-                        verified_by: "Subhranshu Sekhar",
-                        designation: "Chief Executive Officer",
-                        organization: "Skinbeauty4u",
-                        report_id:
-                          activeResult.reportVerification?.reportId ??
-                          activeResult.id,
-                        verification_date:
-                          activeResult.reportVerification?.generatedAt ??
-                          activeResult.createdAt,
-                        verification_code:
-                          activeResult.reportVerification?.digitalVerificationRef ??
-                          "Server-Verified on Download",
-                        verification_endpoint: `/api/reports/verify/${activeResult.id}`,
-                        signature_asset_available: true,
-                        signature_placeholder_notice:
-                          "Official CEO signature image active.",
-                        verification_statement:
-                          "This report has been automatically generated by the Skinbeauty4u AI analysis system using the information and images submitted by the user. It provides general skincare observations and recommendations and does not constitute a medical diagnosis or professional medical approval.",
-                      },
-                      report_verification_meta: activeResult.reportVerification
-                        ? {
-                            reportId: activeResult.reportVerification.reportId,
-                            analysisId: activeResult.reportVerification.analysisId,
-                            customerName:
-                              activeResult.reportVerification.customerName,
-                            engineName: activeResult.reportVerification.engineName,
-                          }
-                        : {
-                            reportId: activeResult.id,
-                            analysisId: activeResult.id,
-                            customerName: user.name || user.email,
-                            engineName: "Skinbeauty4u AI Vision Engine",
+                {(() => {
+                  const inlinePhotoUrl =
+                    activeResult?.imageDataBase64 && activeResult?.imageMimeType
+                      ? `data:${activeResult.imageMimeType};base64,${activeResult.imageDataBase64}`
+                      : activeResult?.id
+                        ? sessionPhotoPreviews[activeResult.id] ?? null
+                        : null;
+
+                  if (!isHairMode && backendReport && backendReport.domain === "skin") {
+                    return (
+                      <SkinIntelligenceReport
+                        report={backendReport}
+                        isFounder={hasUnlimited}
+                        hideHeaderPdfButton
+                        photoPreviewUrl={inlinePhotoUrl}
+                      />
+                    );
+                  }
+                  if (isHairMode && backendReport && backendReport.domain === "hair") {
+                    return (
+                      <HairIntelligenceReport
+                        report={backendReport as unknown as HairIntelligenceReportPayload}
+                      />
+                    );
+                  }
+                  if (
+                    !isHairMode &&
+                    activeResult?.focus !== "hair-and-scalp" &&
+                    activeResult?.advancedReport &&
+                    "skin_index" in activeResult.advancedReport
+                  ) {
+                    return (
+                      <SkinIntelligenceReport
+                        report={{
+                          ...(activeResult.advancedReport as unknown as Phase1SkinReportPayload),
+                          analysis_id: activeResult.id,
+                          created_at: activeResult.createdAt,
+                          ceo_verification: {
+                            report_title: "Official AI Report Verification",
+                            issued_by: "Skinbeauty4u AI analysis system",
+                            verified_by: "Subhranshu Sekhar",
+                            designation: "Chief Executive Officer",
+                            organization: "Skinbeauty4u",
+                            report_id:
+                              activeResult.reportVerification?.reportId ??
+                              activeResult.id,
+                            verification_date:
+                              activeResult.reportVerification?.generatedAt ??
+                              activeResult.createdAt,
+                            verification_code:
+                              activeResult.reportVerification?.digitalVerificationRef ??
+                              "Server-Verified on Download",
+                            verification_endpoint: `/api/reports/verify/${activeResult.id}`,
+                            signature_asset_available: true,
+                            signature_placeholder_notice:
+                              "Official CEO signature image active.",
+                            verification_statement:
+                              "This report has been automatically generated by the Skinbeauty4u AI analysis system using the information and images submitted by the user. It provides general skincare observations and recommendations and does not constitute a medical diagnosis or professional medical approval.",
                           },
-                    }}
-                    isFounder={hasUnlimited}
-                    hideHeaderPdfButton
-                  />
-                ) : activeResult ? (
+                          report_verification_meta: activeResult.reportVerification
+                            ? {
+                                reportId: activeResult.reportVerification.reportId,
+                                analysisId: activeResult.reportVerification.analysisId,
+                                customerName:
+                                  activeResult.reportVerification.customerName,
+                                engineName: activeResult.reportVerification.engineName,
+                              }
+                            : {
+                                reportId: activeResult.id,
+                                analysisId: activeResult.id,
+                                customerName: user.name || user.email,
+                                engineName: "Skinbeauty4u AI Vision Engine",
+                              },
+                        }}
+                        isFounder={hasUnlimited}
+                        hideHeaderPdfButton
+                        photoPreviewUrl={inlinePhotoUrl}
+                      />
+                    );
+                  }
+                  return null;
+                })() ?? (activeResult ? (
                   <div className="flex flex-col gap-7">
                     {/* 1. Overall Assessment */}
                     <div className="flex flex-col gap-2">
@@ -2876,9 +2882,9 @@ export function AiAnalysisDashboard({
                       ? 'Upload or capture a clear hair or scalp photo, select your Hair Analysis features, and click "Analyse My Hair" to view your real visual estimates.'
                       : 'Upload or capture your photo, select the analysis categories you want to focus on, and click "Analyse My Skin" to receive your personalised reading.'}
                   </p>
-                )}
+                ))}
               </div>
-            </Interactive3DCard>
+            </div>
 
             {/* E1b. AUTOMATIC CUSTOMER REVIEW SUBMISSION AFTER SKIN ANALYSIS */}
             {!isHairMode && activeResult && activeResult.id && (

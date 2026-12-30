@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, DM_Mono, Inter, Manrope, Montserrat } from "next/font/google";
 import { AriaAssistant } from "@/components/AriaAssistant";
+import { PwaRuntimeProvider } from "@/components/PwaRuntimeProvider";
 import {
   BRAND_NAME,
   OFFICIAL_LOGO_URL,
@@ -88,6 +89,32 @@ export const metadata: Metadata = {
       "Skinbeauty4u — AI-powered online skin analysis and personalised skincare guidance platform.",
     images: [OFFICIAL_LOGO_URL],
   },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Skinbeauty4u",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#FAF8F2",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -108,8 +135,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: JSON.stringify(organizationGraph),
           }}
         />
-        {children}
-        <AriaAssistant />
+        <PwaRuntimeProvider>
+          {children}
+          <AriaAssistant />
+        </PwaRuntimeProvider>
       </body>
     </html>
   );

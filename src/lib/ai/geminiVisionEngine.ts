@@ -11,11 +11,14 @@ import type { DiagnosticErrorCategory } from "@/lib/ai/diagnostics";
 export const DEFAULT_GEMINI_VISION_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
-  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-flash-latest",
 ] as const;
 
-export const DEFAULT_GEMINI_TIMEOUT_MS = 32_000;
-export const MAX_TRANSIENT_RETRIES = 2;
+export const DEFAULT_GEMINI_TIMEOUT_MS = 20_000;
+export const DEFAULT_GEMINI_OVERALL_BUDGET_MS = 48_000;
+export const MAX_TRANSIENT_RETRIES = 3;
+const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 export type GeminiFailureCode =
   | "AI_PROVIDER_UNCONFIGURED"
@@ -83,6 +86,59 @@ export interface GeminiVisionDependencies {
   apiKeyOverride?: string;
   modelsOverride?: readonly string[];
   timeoutMs?: number;
+  overallBudgetMs?: number;
+  requestId?: string;
+}
+
+function logGeminiVisionDebug(
+  level: "info" | "warn" | "error",
+  payload: Record<string, unknown>
+): void {
+  try {
+    const safePayload = {
+      component: "geminiVisionEngine",
+      timestamp: new Date().toISOString(),
+      ...payload,
+    };
+    if (level === "error") {
+      console.error("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+    } else if (level === "warn") {
+      console.warn("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+    } else {
+      console.info("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+    }
+  } catch {
+    // Logging must never crash analysis execution
+  }
+}
+
+async function readSafeUpstreamErrorDetail(res: Response): Promise<{
+  statusLabel: string;
+  detail: string;
+}> {
+  try {
+    const raw = await res.text();
+    if (!raw) return { statusLabel: "", detail: "" };
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: { status?: string; message?: string };
+      };
+      const statusLabel = parsed.error?.status || "";
+      const detail = (parsed.error?.message || raw)
+        .replace(/(key=|api[_-]?key|aiza[a-z0-9_-]{10,}|aq\.[a-z0-9._-]+)/gi, "[REDACTED]")
+        .slice(0, 220);
+      return { statusLabel, detail };
+    } catch {
+      return {
+        statusLabel: "",
+        detail: raw
+          .replace(/(key=|api[_-]?key|aiza[a-z0-9_-]{10,}|aq\.[a-z0-9._-]+)/gi, "[REDACTED]")
+          .slice(0, 220),
+      };
+    }
+  } catch {
+    return { statusLabel: "", detail: "" };
+  }
 }
 
 export function resolveConfiguredGeminiKey(override?: string): string {
@@ -193,11 +249,11 @@ function parseRetryAfterMs(headerVal: string | null, attempt: number): number {
   if (headerVal) {
     const secs = Number(headerVal);
     if (Number.isFinite(secs) && secs > 0) {
-      return Math.min(Math.round(secs * 1000), 8000);
+      return Math.min(Math.round(secs * 1000), 6000);
     }
   }
-  // Controlled exponential backoff with light jitter: ~600ms, ~1600ms
-  const base = 500 * Math.pow(2, attempt);
+  // Exponential backoff (attempt 0 -> ~700ms, 1 -> ~1400ms, 2 -> ~2800ms) with light jitter
+  const base = 700 * Math.pow(2, attempt);
   const jitter = Math.floor(Math.random() * 250);
   return Math.min(base + jitter, 6000);
 }
@@ -238,8 +294,12 @@ export async function runGeminiVisionAnalysis(
   const timeoutMs =
     deps.timeoutMs ??
     (Number.isFinite(envTimeout) && envTimeout >= 5000
-      ? Math.min(envTimeout, 50_000)
+      ? Math.min(envTimeout, 45_000)
       : DEFAULT_GEMINI_TIMEOUT_MS);
+  const overallBudgetMs =
+    deps.overallBudgetMs ?? DEFAULT_GEMINI_OVERALL_BUDGET_MS;
+  const startedAtMs = Date.now();
+  const requestId = deps.requestId ?? "untracked";
 
   const genderContext = params.gender
     ? `Authenticated user gender: ${params.gender} (use solely where biologically or cosmetically relevant to visible skin observations, facial hair/shaving considerations, sebum characteristics, or routine texture preferences; never diagnose hormonal/medical conditions or assume skin type from gender alone).`
@@ -279,6 +339,27 @@ export async function runGeminiVisionAnalysis(
     let schemaRepairPrompt = false;
 
     for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+      const elapsedBeforeAttempt = Date.now() - startedAtMs;
+      const remainingBudgetMs = overallBudgetMs - elapsedBeforeAttempt;
+      if (remainingBudgetMs < 3_500 && lastError) {
+        logGeminiVisionDebug("warn", {
+          requestId,
+          model,
+          attempt: attempt + 1,
+          event: "budget_exhausted",
+          elapsedMs: elapsedBeforeAttempt,
+          remainingBudgetMs,
+          totalRetries,
+        });
+        break;
+      }
+
+      const attemptTimeoutMs = Math.max(
+        4_000,
+        Math.min(timeoutMs, remainingBudgetMs - 1_000)
+      );
+      const attemptStartedAt = Date.now();
+
       const promptText = schemaRepairPrompt
         ? `${basePrompt}\n\nIMPORTANT: Return ONLY one valid, complete, compact JSON object matching all required keys ("summary", "markers", "recommendations", etc.) with no markdown code fences or trailing prose.`
         : basePrompt;
@@ -316,16 +397,28 @@ export async function runGeminiVisionAnalysis(
                 maxOutputTokens: 6144,
               },
             }),
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: AbortSignal.timeout(attemptTimeoutMs),
           }
         );
 
+        const attemptDurationMs = Date.now() - attemptStartedAt;
+
         if (res.status === 404) {
           notFoundModels += 1;
+          const { detail } = await readSafeUpstreamErrorDetail(res);
+          logGeminiVisionDebug("warn", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: 404,
+            durationMs: attemptDurationMs,
+            event: "model_not_found_fallback",
+            detail,
+          });
           lastError = new GeminiAnalysisError({
             code: "AI_MODEL_UNAVAILABLE",
             message:
-              "Configured Gemini Vision model was unavailable on upstream API. Trying fallback or please check GEMINI_MODEL configuration. No credit was deducted.",
+              "Our primary AI vision model was unavailable and fallback models could not be reached. Please try again in a moment — no credit was deducted.",
             httpStatus: 502,
             category: "model_unavailable",
             geminiHttpStatus: 404,
@@ -337,20 +430,22 @@ export async function runGeminiVisionAnalysis(
         }
 
         if (res.status === 401 || res.status === 403) {
-          let detailHint = "";
-          try {
-            const errJson = (await res.json()) as {
-              error?: { status?: string; message?: string };
-            };
-            detailHint = errJson.error?.status || "";
-          } catch {
-            // ignore
-          }
+          const { statusLabel, detail } = await readSafeUpstreamErrorDetail(res);
+          logGeminiVisionDebug("error", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: res.status,
+            durationMs: attemptDurationMs,
+            event: "auth_error",
+            statusLabel,
+            detail,
+          });
           throw new GeminiAnalysisError({
             code: "AI_INVALID_CREDENTIALS",
             message:
               "AI vision service credentials were rejected by the provider" +
-              (detailHint ? ` (${detailHint})` : "") +
+              (statusLabel ? ` (${statusLabel})` : "") +
               ". Please verify GEMINI_API_KEY configuration. No analysis credit was deducted.",
             httpStatus: 502,
             category: "invalid_credentials",
@@ -362,6 +457,17 @@ export async function runGeminiVisionAnalysis(
         }
 
         if (res.status === 400) {
+          const { statusLabel, detail } = await readSafeUpstreamErrorDetail(res);
+          logGeminiVisionDebug("warn", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: 400,
+            durationMs: attemptDurationMs,
+            event: "invalid_request",
+            statusLabel,
+            detail,
+          });
           throw new GeminiAnalysisError({
             code: "AI_INVALID_REQUEST",
             message:
@@ -375,33 +481,81 @@ export async function runGeminiVisionAnalysis(
           });
         }
 
-        if (res.status === 429) {
+        if (RETRYABLE_HTTP_STATUSES.has(res.status)) {
+          const { statusLabel, detail } = await readSafeUpstreamErrorDetail(res);
+          const isRateLimit = res.status === 429;
+          const isGatewayTimeout = res.status === 504;
+          const backoffMs =
+            attempt < MAX_TRANSIENT_RETRIES
+              ? parseRetryAfterMs(
+                  isRateLimit ? res.headers.get("retry-after") : null,
+                  attempt
+                )
+              : 0;
+
+          logGeminiVisionDebug("warn", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            maxAttempts: MAX_TRANSIENT_RETRIES + 1,
+            httpStatus: res.status,
+            statusLabel,
+            durationMs: attemptDurationMs,
+            backoffMs,
+            event: isRateLimit ? "rate_limited_retry" : "transient_http_retry",
+            detail,
+          });
+
           lastError = new GeminiAnalysisError({
-            code: "AI_RATE_LIMITED",
-            message:
-              "The AI analysis engine is experiencing temporary high demand (rate limit). Please wait a few seconds and retry. No credit was deducted.",
-            httpStatus: 429,
-            category: "rate_limited",
-            geminiHttpStatus: 429,
+            code: isRateLimit
+              ? "AI_RATE_LIMITED"
+              : isGatewayTimeout
+                ? "AI_TIMEOUT"
+                : "AI_UPSTREAM_UNAVAILABLE",
+            message: isRateLimit
+              ? "Our AI skin analysis service is experiencing high demand right now. We retried automatically, and no analysis credit was deducted — please wait a few seconds and try again."
+              : isGatewayTimeout
+                ? "The AI service took longer than expected to respond after automatic retries. Your photo is safe and no credit was deducted — please tap Retry Analysis."
+                : "Our AI skin analysis server hit a temporary hiccup after automatic retries. Your photo is preserved and no credit was deducted — please try again shortly.",
+            httpStatus: isRateLimit ? 429 : isGatewayTimeout ? 504 : 502,
+            category: isRateLimit
+              ? "rate_limited"
+              : isGatewayTimeout
+                ? "timeout"
+                : "upstream_unavailable",
+            geminiHttpStatus: res.status,
             model,
             retryCount: totalRetries,
             retryable: true,
           });
+
           if (attempt < MAX_TRANSIENT_RETRIES) {
-            totalRetries += 1;
-            await sleepFn(
-              parseRetryAfterMs(res.headers.get("retry-after"), attempt)
-            );
-            continue;
+            const remainingAfterAttempt = overallBudgetMs - (Date.now() - startedAtMs);
+            if (remainingAfterAttempt > backoffMs + 3_500) {
+              totalRetries += 1;
+              await sleepFn(backoffMs);
+              continue;
+            }
           }
-          break; // Try next fallback model if current model is rate-limited
+          break; // Retries exhausted or budget low; try next candidate model
         }
 
-        if (res.status >= 500) {
+        if (!res.ok) {
+          const { statusLabel, detail } = await readSafeUpstreamErrorDetail(res);
+          logGeminiVisionDebug("warn", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: res.status,
+            durationMs: attemptDurationMs,
+            event: "unexpected_http_status",
+            statusLabel,
+            detail,
+          });
           lastError = new GeminiAnalysisError({
             code: "AI_UPSTREAM_UNAVAILABLE",
             message:
-              "The upstream AI service returned a temporary server error. Please try again shortly. No credit was deducted.",
+              "The AI skin analysis service could not complete this request right now. No credit was deducted — please try again shortly.",
             httpStatus: 502,
             category: "upstream_unavailable",
             geminiHttpStatus: res.status,
@@ -409,11 +563,6 @@ export async function runGeminiVisionAnalysis(
             retryCount: totalRetries,
             retryable: true,
           });
-          if (attempt < MAX_TRANSIENT_RETRIES) {
-            totalRetries += 1;
-            await sleepFn(parseRetryAfterMs(null, attempt));
-            continue;
-          }
           break;
         }
 
@@ -424,21 +573,43 @@ export async function runGeminiVisionAnalysis(
           }>;
         };
 
-        const { text: rawText } = extractNonThoughtTextFromCandidate(payload);
+        const { text: rawText, finishReason } = extractNonThoughtTextFromCandidate(payload);
         try {
           const extracted = extractJsonObjectFromModelText(rawText);
           const validated = validateVisionModelOutput(extracted);
+          logGeminiVisionDebug("info", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: res.status,
+            durationMs: attemptDurationMs,
+            totalElapsedMs: Date.now() - startedAtMs,
+            retryCount: totalRetries,
+            finishReason,
+            event: "vision_success",
+          });
           return {
             output: validated,
             modelUsed: model,
             geminiHttpStatus: res.status,
             retryCount: totalRetries,
           };
-        } catch {
+        } catch (parseErr) {
+          const parseMsg = parseErr instanceof Error ? parseErr.message : "PARSE_ERROR";
+          logGeminiVisionDebug("warn", {
+            requestId,
+            model,
+            attempt: attempt + 1,
+            httpStatus: res.status,
+            durationMs: attemptDurationMs,
+            finishReason,
+            event: "malformed_json_response",
+            parseMsg,
+          });
           lastError = new GeminiAnalysisError({
             code: "AI_MALFORMED_RESPONSE",
             message:
-              "The AI engine returned an incomplete response structure. Please retry — no credit was deducted.",
+              "The AI service returned an incomplete analysis response. No credit was deducted — please tap Retry Analysis.",
             httpStatus: 502,
             category: "malformed_response",
             geminiHttpStatus: res.status,
@@ -465,11 +636,26 @@ export async function runGeminiVisionAnalysis(
           errMsg.includes("timeout") ||
           errMsg.includes("aborted");
 
+        const backoffMs =
+          attempt < MAX_TRANSIENT_RETRIES ? parseRetryAfterMs(null, attempt) : 0;
+
+        logGeminiVisionDebug("warn", {
+          requestId,
+          model,
+          attempt: attempt + 1,
+          maxAttempts: MAX_TRANSIENT_RETRIES + 1,
+          durationMs: Date.now() - attemptStartedAt,
+          backoffMs,
+          isTimeout,
+          errorName: errName || "Error",
+          event: isTimeout ? "request_timeout_retry" : "network_error_retry",
+        });
+
         lastError = new GeminiAnalysisError({
           code: isTimeout ? "AI_TIMEOUT" : "AI_UPSTREAM_UNAVAILABLE",
           message: isTimeout
-            ? "The AI analysis timed out while inspecting your photograph. Please retry with the same photo — no credit was deducted."
-            : "Temporary network interruption reaching the AI analysis engine. Please retry — no credit was deducted.",
+            ? "The AI skin analysis timed out after automatic retries while inspecting your photo. Your photo is preserved and no credit was deducted — please try again."
+            : "Temporary network interruption reaching the AI skin analysis service. We retried automatically and no credit was deducted — please tap Retry Analysis.",
           httpStatus: isTimeout ? 504 : 502,
           category: isTimeout ? "timeout" : "upstream_unavailable",
           geminiHttpStatus: isTimeout ? 504 : null,
@@ -479,9 +665,12 @@ export async function runGeminiVisionAnalysis(
         });
 
         if (attempt < MAX_TRANSIENT_RETRIES) {
-          totalRetries += 1;
-          await sleepFn(parseRetryAfterMs(null, attempt));
-          continue;
+          const remainingAfterAttempt = overallBudgetMs - (Date.now() - startedAtMs);
+          if (remainingAfterAttempt > backoffMs + 3_500) {
+            totalRetries += 1;
+            await sleepFn(backoffMs);
+            continue;
+          }
         }
         break;
       }
@@ -489,6 +678,16 @@ export async function runGeminiVisionAnalysis(
   }
 
   if (lastError) {
+    logGeminiVisionDebug("error", {
+      requestId,
+      event: "all_models_and_retries_failed",
+      finalCode:
+        notFoundModels >= models.length ? "AI_MODEL_UNAVAILABLE" : lastError.code,
+      lastModel: lastError.model,
+      lastGeminiHttpStatus: lastError.geminiHttpStatus,
+      totalRetries,
+      totalElapsedMs: Date.now() - startedAtMs,
+    });
     throw new GeminiAnalysisError({
       code:
         notFoundModels >= models.length
