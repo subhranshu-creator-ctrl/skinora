@@ -313,7 +313,7 @@ test("Digital Member Card display resolver & PDF exporter respect real name & pr
     accountStatus: "active",
     createdAt: "2027-01-01T00:00:00.000Z",
   });
-  assert.equal(fallback.realName, "Skinbeauty4u Member");
+  assert.equal(fallback.realName, "GlowAi4U Member");
   assert.equal(fallback.membershipLabel, "Premium Member");
 
   const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -353,13 +353,13 @@ test("Supabase migration and Auth UI define required constraints, labels, and co
     "utf8"
   );
   for (const token of [
-    "Welcome to Skinbeauty4u!",
+    "Welcome to GlowAi4U!",
     "Your account has been successfully created.",
-    "Your unique Skinbeauty4u Member ID",
+    "Your unique GlowAi4U Member ID",
     "Copy User ID",
     "Continue to Dashboard",
     "Welcome Back",
-    "Email Address or Skinbeauty4u User ID",
+    "Email Address or GlowAi4U User ID",
     "Enter your email or SB4U User ID",
     "Forgot Password?",
     "/api/auth/login",

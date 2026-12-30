@@ -539,7 +539,7 @@ def analyze_skin_with_gemini_vision(
 ) -> tuple[GeminiSkinVisionPayload | None, GeminiVisionMeta]:
     image_b64 = _prepare_gemini_jpeg_b64(bgr)
     prompt = (
-        "You are Skinbeauty4u's cosmetic AI visual skin & visible hair consultant analyzing ONE SINGLE UPLOADED FACE PHOTOGRAPH.\n"
+        "You are GlowAi4U's cosmetic AI visual skin & visible hair consultant analyzing ONE SINGLE UPLOADED FACE PHOTOGRAPH.\n"
         "STRICT SAFETY, SCOPE & HONESTY RULES:\n"
         "1. NEVER diagnose medical skin/hair conditions or claim physiological measurements.\n"
         "2. A single photograph CANNOT establish actual skin hydration level or whether the skin barrier is intact. NEVER write 'adequately moisturised', 'skin barrier is intact', or physiological hydration/barrier diagnoses. Describe ONLY visible surface traits (e.g., surface sheen, matte areas, dry-looking flaking cues, redness, uneven tone).\n"
@@ -585,7 +585,7 @@ def analyze_hair_with_gemini_vision(
 ) -> tuple[GeminiHairVisionPayload | None, GeminiVisionMeta]:
     image_b64 = _prepare_gemini_jpeg_b64(bgr)
     prompt = (
-        "You are Skinbeauty4u's cosmetic AI hair & scalp consultant. Inspect ONLY clearly visible hair/scalp cosmetic characteristics.\n"
+        "You are GlowAi4U's cosmetic AI hair & scalp consultant. Inspect ONLY clearly visible hair/scalp cosmetic characteristics.\n"
         "STRICT RULES:\n"
         "1. NEVER diagnose hair loss, alopecia, or scalp diseases.\n"
         "2. Do NOT claim accurate hair density from ordinary portraits or general_hair photos: if capture_mode != 'scalp_closeup', set visible_hair_density status='not_enough_image_information'.\n"

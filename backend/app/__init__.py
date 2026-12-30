@@ -1,1 +1,1 @@
-"""SKINBEAUTY AI Backend Package."""
+"""GlowAi4U AI Backend Package."""

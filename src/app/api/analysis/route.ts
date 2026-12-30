@@ -111,7 +111,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Your account has been temporarily suspended. Please contact Skinbeauty4u support.",
+          "Your account has been temporarily suspended. Please contact GlowAi4U support.",
         code: "ACCOUNT_SUSPENDED",
         requestId,
       },
@@ -650,7 +650,7 @@ export async function POST(request: Request) {
           analysisId,
           customerName: sessionUser.name || sessionUser.email,
           generatedAt: createdAt,
-          engineName: `Skinbeauty4u AI Vision Engine (${visionResult.modelUsed})`,
+          engineName: `GlowAi4U AI Vision Engine (${visionResult.modelUsed})`,
         });
         const analysisToPersist: StoredAnalysis = {
           id: analysisId,
@@ -760,7 +760,7 @@ export async function POST(request: Request) {
 
     if (!result.idempotentReplay) {
       void sendPushNotificationToUser(sessionUser.id, {
-        title: "Your Skinbeauty4u Report Is Ready",
+        title: "Your GlowAi4U Report Is Ready",
         body:
           focus === "hair-and-scalp"
             ? "Your personalised AI hair assessment has finished and is saved to your dashboard."

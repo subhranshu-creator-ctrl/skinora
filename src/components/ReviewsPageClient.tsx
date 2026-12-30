@@ -225,7 +225,7 @@ export function ReviewsPageClient({
               <span className="font-label text-[11px] uppercase tracking-[0.2em] text-[#7A6448]">
                 Customer Voices ·{" "}
                 <em className="font-display italic normal-case text-[14px] tracking-normal text-[#27211C]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </em>
               </span>
               <h1 className="font-display text-[36px] sm:text-[46px] lg:text-[52px] leading-[1.08] tracking-[-0.01em] text-[#27211C]">
@@ -234,7 +234,7 @@ export function ReviewsPageClient({
               <p className="font-body text-[15.5px] sm:text-[16.5px] text-[#5D584F] leading-relaxed">
                 Share your experience with{" "}
                 <em className="font-display italic text-[1.08em] text-[#27211C]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </em>{" "}
                 and help us improve.
               </p>
@@ -379,7 +379,7 @@ export function ReviewsPageClient({
                     maxLength={1500}
                     value={reviewTextInput}
                     onChange={(e) => setReviewTextInput(e.target.value)}
-                    placeholder="Share how Skinbeauty4u's skin experience worked for you (optional)..."
+                    placeholder="Share how GlowAi4U's skin experience worked for you (optional)..."
                     className="w-full rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-4 py-3 font-body text-[14.5px] text-[#27211C] placeholder:text-[#8E867B] focus:border-[#8D6E42] focus:outline-none"
                   />
                 </label>
@@ -512,7 +512,7 @@ export function ReviewsPageClient({
                 <p className="font-body text-[14.5px] text-[#5D584F] max-w-[460px]">
                   No reviews yet. Be the first{" "}
                   <em className="font-display italic text-[1.06em]">
-                    Skinbeauty4u
+                    GlowAi4U
                   </em>{" "}
                   member to share your experience.
                 </p>

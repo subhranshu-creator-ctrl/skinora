@@ -229,11 +229,11 @@ export function LandingNavbar() {
       }`}
     >
       <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10 xl:px-16 py-3.5 lg:py-4 flex items-center justify-between gap-4 lg:gap-8">
-        {/* LEFT: Skinbeauty4u Emblem, Italic Wordmark & Tagline */}
+        {/* LEFT: GlowAi4U Emblem, Italic Wordmark & Tagline */}
         <Link
           href="/#home"
           onClick={(e) => handleNavClick(NAV_ITEMS[0], e)}
-          aria-label="Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE"
+          aria-label="GlowAi4U — YOUR SKIN, YOUR HAIR, OUR SCIENCE"
           className="inline-flex items-center gap-2.5 sm:gap-3.5 shrink-0 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
         >
           <Image
@@ -247,7 +247,7 @@ export function LandingNavbar() {
           />
           <span className="flex flex-col justify-center">
             <span className="font-display italic text-[23px] sm:text-[28px] lg:text-[31px] font-medium tracking-[0.02em] leading-none text-on-surface">
-              Skinbeauty4u
+              GlowAi4U
             </span>
             <span className="mt-1 sm:mt-1.5 font-tagline uppercase text-[7px] min-[360px]:text-[7.5px] sm:text-[9px] lg:text-[9.5px] font-medium tracking-[0.11em] min-[360px]:tracking-[0.14em] sm:tracking-[0.19em] leading-none text-[#7A6448] whitespace-nowrap">
               YOUR SKIN, YOUR HAIR, OUR SCIENCE

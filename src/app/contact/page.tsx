@@ -3,9 +3,9 @@ import { ContactPageClient } from "@/components/ContactPageClient";
 import { BRAND_NAME, OFFICIAL_LOGO_URL, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Contact Us — Skinbeauty4u | Support & Enquiries",
+  title: "Contact Us — GlowAi4U | Support & Enquiries",
   description:
-    "Contact Skinbeauty4u support for AI skin analysis assistance, account support, or partnership enquiries.",
+    "Contact GlowAi4U support for AI skin analysis assistance, account support, or partnership enquiries.",
   alternates: {
     canonical: "/contact",
   },
@@ -16,17 +16,17 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: `${SITE_URL}/contact`,
-    title: "Contact Us — Skinbeauty4u | Support & Enquiries",
+    title: "Contact Us — GlowAi4U | Support & Enquiries",
     description:
-      "Contact Skinbeauty4u support for AI skin analysis assistance, account support, or partnership enquiries.",
+      "Contact GlowAi4U support for AI skin analysis assistance, account support, or partnership enquiries.",
     siteName: BRAND_NAME,
-    images: [{ url: OFFICIAL_LOGO_URL, alt: "Skinbeauty4u Official Logo" }],
+    images: [{ url: OFFICIAL_LOGO_URL, alt: "GlowAi4U Official Logo" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Contact Us — Skinbeauty4u | Support & Enquiries",
+    title: "Contact Us — GlowAi4U | Support & Enquiries",
     description:
-      "Contact Skinbeauty4u support for AI skin analysis assistance, account support, or partnership enquiries.",
+      "Contact GlowAi4U support for AI skin analysis assistance, account support, or partnership enquiries.",
     images: [OFFICIAL_LOGO_URL],
   },
 };

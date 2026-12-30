@@ -940,7 +940,7 @@ export function buildPersonalizedSkinConsultation(params: {
     {
       week_range: "Week 4",
       title: "Matched-Light Reassessment",
-      focus: "Compare progress cleanly in Skinbeauty4u My Progress",
+      focus: "Compare progress cleanly in GlowAi4U My Progress",
       actions: [
         "Take a follow-up scan in the same front window daylight without makeup or filters.",
         "Compare region scores and surface shine/tone trends against Week 1 baseline.",

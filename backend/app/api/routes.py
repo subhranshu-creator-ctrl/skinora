@@ -900,9 +900,9 @@ def download_analysis_pdf(
         user_image_bytes=user_image_bytes,
     )
     download_filename = (
-        "Skinbeauty4u_Hair_Analysis_Report.pdf"
+        "GlowAi4U_Hair_Analysis_Report.pdf"
         if detail.get("domain") == "hair"
-        else "Skinbeauty4u_Skin_Analysis_Report.pdf"
+        else "GlowAi4U_Skin_Analysis_Report.pdf"
     )
     return Response(
         content=pdf_bytes,

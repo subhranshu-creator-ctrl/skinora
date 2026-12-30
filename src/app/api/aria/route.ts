@@ -113,8 +113,8 @@ function buildSystemInstruction(
     .join(", ");
 
   return [
-    "You are ARIA, the personal AI beauty companion for SKINBEAUTY4U (YOUR SKIN, YOUR HAIR, OUR SCIENCE).",
-    "Tone & Style: Warm, calm, refined, concise, editorial luxury beauty advisor. Keep replies helpful and uncluttered (typically 2–4 concise sentences or brief bullet points).",
+    "You are Glow Ai, the personal AI skincare assistant for GlowAi4U (YOUR SKIN, YOUR HAIR, OUR SCIENCE).",
+    "Personality & Tone: Friendly, professional, knowledgeable, supportive, simple language, science-informed, and honest about AI limitations. Keep replies helpful and concise (2–4 sentences or brief bullet points).",
     "",
     "CORE CAPABILITIES:",
     "- Skincare & haircare education, understanding skin types (balanced, dry, oily, combination, sensitive) and visible skin concerns (texture, pigmentation, acne-related patterns, redness).",
@@ -157,7 +157,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "ARIA is currently unavailable because the live AI service (GEMINI_API_KEY) is not configured on this server.",
+          "Glow Ai is currently unavailable because the live AI service (GEMINI_API_KEY) is not configured on this server.",
         code: "AI_PROVIDER_UNCONFIGURED",
       },
       { status: 503 }
@@ -185,7 +185,7 @@ export async function POST(request: Request) {
 
   if (typeof rawMessage !== "string" || rawMessage.trim().length === 0) {
     return NextResponse.json(
-      { error: "Please enter a question for ARIA.", code: "EMPTY_MESSAGE" },
+      { error: "Please enter a question for Glow Ai.", code: "EMPTY_MESSAGE" },
       { status: 400 }
     );
   }
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "ARIA could not reach the AI service right now. Please try again in a moment.",
+            "Glow Ai could not reach the AI service right now. Please try again in a moment.",
           code: `AI_UPSTREAM_${geminiRes.status}`,
         },
         { status: 502 }
@@ -263,7 +263,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "ARIA received an empty response from the AI service. Please rephrase and try again.",
+            "Glow Ai received an empty response from the AI service. Please rephrase and try again.",
           code: "AI_EMPTY_RESPONSE",
         },
         { status: 502 }
@@ -281,7 +281,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Network error while contacting ARIA's AI service. Please try again.",
+          "Network error while contacting Glow Ai's AI service. Please try again.",
         code: "AI_REQUEST_FAILED",
       },
       { status: 502 }

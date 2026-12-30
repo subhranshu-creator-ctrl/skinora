@@ -688,14 +688,14 @@ export function CeoControlCentre({
         <div className="px-2 flex items-center gap-2.5">
           <Image
             src="/images/skinbeauty-logo.png"
-            alt="Skinbeauty4u"
+            alt="GlowAi4U"
             width={34}
             height={34}
             className="h-8 w-8 object-contain"
           />
           <div className="min-w-0">
             <p className="font-display italic text-[20px] font-medium leading-tight text-[#27211C] truncate">
-              Skinbeauty4u
+              GlowAi4U
             </p>
             <p className="font-label text-[9.5px] uppercase tracking-[0.16em] text-[#7A6448]">
               CEO Control Centre
@@ -775,14 +775,14 @@ export function CeoControlCentre({
         <div className="flex items-center gap-2 min-w-0">
           <Image
             src="/images/skinbeauty-logo.png"
-            alt="Skinbeauty4u"
+            alt="GlowAi4U"
             width={28}
             height={28}
             className="h-7 w-7 object-contain"
           />
           <div className="min-w-0">
             <p className="font-display italic text-[17px] leading-tight text-[#27211C] truncate">
-              Skinbeauty4u CEO
+              GlowAi4U CEO
             </p>
             <p className="font-label text-[9px] uppercase tracking-[0.12em] text-[#7A6448] truncate">
               {activeTitle}
@@ -819,7 +819,7 @@ export function CeoControlCentre({
               Executive Governance · {activeTitle}
             </p>
             <h1 className="font-display text-[26px] sm:text-[32px] font-medium text-[#27211C] mt-1 leading-tight">
-              Welcome to Skinbeauty4u CEO Control Centre
+              Welcome to GlowAi4U CEO Control Centre
             </h1>
             <p className="font-body text-[14px] text-[#5D584F] mt-1">
               Manage your business, customers, AI services and website operations from one place.
@@ -1953,7 +1953,7 @@ export function CeoControlCentre({
                     Published Plans &amp; Dynamic Pricing Control
                   </h2>
                   <p className="font-body text-[13px] text-[#6B655D]">
-                    Changes publish globally to Supabase and update homepage, checkout, ARIA, and dashboards. Existing subscribers retain agreed pricing unless migrated.
+                    Changes publish globally to Supabase and update homepage, checkout, Glow Ai, and dashboards. Existing subscribers retain agreed pricing unless migrated.
                   </p>
                 </div>
                 <button
@@ -2133,7 +2133,7 @@ export function CeoControlCentre({
                       setPlanDraft(null);
                       setPlanChangeReason("");
                       notifySuccess(
-                        `Published plan "${planDraft.name}" globally across homepage, checkout, ARIA & dashboards.`
+                        `Published plan "${planDraft.name}" globally across homepage, checkout, Glow Ai & dashboards.`
                       );
                       await fetchSectionData("subscriptions");
                     },
@@ -3127,7 +3127,7 @@ export function CeoControlCentre({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] font-body">
               <div className="rounded-xl bg-[#FBF8F0] border border-[#C5A477]/60 p-3">
                 <p className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-                  Skinbeauty4u Member ID
+                  GlowAi4U Member ID
                 </p>
                 <div className="flex items-center justify-between gap-2 mt-1">
                   <p className="font-mono text-[14px] font-bold text-[#27211C]">

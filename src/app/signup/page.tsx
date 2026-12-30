@@ -6,9 +6,9 @@ import { getSessionUser } from "@/lib/auth";
 import { sanitizeNextPath } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
-  title: "Sign Up — Skinbeauty4u",
+  title: "Sign Up — GlowAi4U",
   description:
-    "Create your free Skinbeauty4u account to access AI skin, hair, and scalp analysis.",
+    "Create your free GlowAi4U account to access AI skin, hair, and scalp analysis.",
   robots: { index: false, follow: false },
 };
 

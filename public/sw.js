@@ -1,9 +1,9 @@
-/* Skinbeauty4u Service Worker — Additive PWA Layer
+/* GlowAi4U Service Worker — Additive PWA Layer
  * Strict Privacy Rule: NEVER cache authentication tokens, private user data,
  * uploaded analysis photos, PDF reports, /api/* responses, or private routes.
  */
 
-const CACHE_VERSION = "sb4u-pwa-v1";
+const CACHE_VERSION = "glowai4u-pwa-v2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PUBLIC_PAGE_CACHE = `${CACHE_VERSION}-pages`;
 
@@ -101,7 +101,7 @@ self.addEventListener("activate", (event) => {
         cacheNames
           .filter(
             (name) =>
-              name.startsWith("sb4u-pwa-") &&
+              (name.startsWith("sb4u-pwa-") || name.startsWith("glowai4u-pwa-")) &&
               name !== STATIC_CACHE &&
               name !== PUBLIC_PAGE_CACHE
           )
@@ -263,11 +263,11 @@ self.addEventListener("push", (event) => {
   const title =
     typeof payload.title === "string" && payload.title.trim()
       ? payload.title.trim()
-      : "Skinbeauty4u";
+      : "GlowAi4U";
   const body =
     typeof payload.body === "string" && payload.body.trim()
       ? payload.body.trim()
-      : "Your Skinbeauty4u update is ready to view.";
+      : "Your GlowAi4U update is ready to view.";
   const safePath =
     typeof payload.url === "string" && payload.url.startsWith("/")
       ? payload.url
@@ -275,7 +275,7 @@ self.addEventListener("push", (event) => {
   const tag =
     typeof payload.tag === "string" && payload.tag.trim()
       ? payload.tag.trim()
-      : "skinbeauty4u-notification";
+      : "glowai4u-notification";
 
   event.waitUntil(
     self.registration.showNotification(title, {

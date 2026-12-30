@@ -335,12 +335,12 @@ export async function runGeminiVisionAnalysis(
     `    { "phase": "Morning Routine", "steps": ["Step 1", "Step 2"] },`,
     `    { "phase": "Evening Routine", "steps": ["Step 1", "Step 2"] }`,
     `  ],`,
-    `  "recommendedProductsNote": "1 concise sentence suggesting general ingredient categories or routine types to explore in SKINBEAUTY Products."`,
+    `  "recommendedProductsNote": "1 concise sentence suggesting general ingredient categories or routine types to explore in GlowAi4U Products."`,
     `}`,
   ].join("\n");
 
   const prompt = [
-    "You are SKINBEAUTY's cosmetic personal-care visual analysis assistant for men and women of all skin tones and hair types.",
+    "You are GlowAi4U's cosmetic personal-care visual analysis assistant for men and women of all skin tones and hair types.",
     "Provide a calm, objective, non-medical assessment of visible skin, hair, and/or scalp characteristics in the uploaded photo.",
     "Important safety rule: explicitly treat this as an informational assessment of visible characteristics for personal-care guidance, NEVER a medical diagnosis.",
     `Analysis Tier: ${params.tier === "advanced" ? "Advanced AI Analysis (detailed multi-zone observations)" : "Basic AI Analysis (core visible observations)"}`,

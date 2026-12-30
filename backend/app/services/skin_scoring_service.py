@@ -68,7 +68,7 @@ def build_scoring_methodology_doc(weights: dict[str, float]) -> ScoringMethodolo
     return ScoringMethodologyDoc(
         version=SCORING_VERSION,
         summary=(
-            "Phase 1 Skinbeauty4u Hybrid Assessment combines OpenCV/CIELAB computer-vision measurements "
+            "Phase 1 GlowAi4U Hybrid Assessment combines OpenCV/CIELAB computer-vision measurements "
             "anchored to detected facial landmarks with Gemini multimodal qualitative inspection across 10 "
             "cosmetic dimensions and 8 anatomical facial regions."
         ),

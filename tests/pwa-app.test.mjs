@@ -128,6 +128,9 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
   assert.match(profileSrc, /PushNotificationsSettingsCard/);
 
   assert.match(shellSrc, /app-bottom-nav/);
+  assert.match(shellSrc, /Glow Ai/);
+  assert.match(dashboardSrc, /Glow Ai/);
+  assert.match(ariaSrc, /Glow Ai/);
   assert.match(ariaSrc, /pathname\?\.startsWith\("\/app"\)/);
   assert.match(pwaProviderSrc, /pathname\?\.startsWith\("\/app"\)/);
 });

@@ -184,7 +184,7 @@ async function getAuthenticatedSupabaseViewer(): Promise<{
       ? user.user_metadata.full_name
       : typeof user.user_metadata?.name === "string"
         ? user.user_metadata.name
-        : email.split("@")[0] || "Skinbeauty4u Member";
+        : email.split("@")[0] || "GlowAi4U Member";
 
   return {
     supabase,
@@ -192,7 +192,7 @@ async function getAuthenticatedSupabaseViewer(): Promise<{
       userId: user.id,
       email,
       emailVerified,
-      displayName: rawName.trim().slice(0, 80) || "Skinbeauty4u Member",
+      displayName: rawName.trim().slice(0, 80) || "GlowAi4U Member",
       isCeo: isCeoEmail(email, emailVerified),
     },
   };
@@ -256,7 +256,7 @@ export async function listReviewsOverview(
 
     const reviews: PublicReview[] = (Array.isArray(rows) ? rows : []).map((row) => ({
       id: String(row.id),
-      authorName: String(row.author_name || "Skinbeauty4u Member"),
+      authorName: String(row.author_name || "GlowAi4U Member"),
       isVerifiedUser: Boolean(row.is_verified_user),
       rating: Number(row.rating),
       reviewText:
@@ -405,7 +405,7 @@ export async function upsertReviewForAuthenticatedUser(input: {
     if (idx >= 0) {
       const updated: LocalReviewRecord = {
         ...rows[idx],
-        authorName: actor.name.trim().slice(0, 80) || "Skinbeauty4u Member",
+        authorName: actor.name.trim().slice(0, 80) || "GlowAi4U Member",
         isVerifiedUser: Boolean(actor.emailVerified ?? true),
         rating: validated.rating,
         reviewText: validated.reviewText,
@@ -431,7 +431,7 @@ export async function upsertReviewForAuthenticatedUser(input: {
     const created: LocalReviewRecord = {
       id: crypto.randomUUID(),
       userId: actor.id,
-      authorName: actor.name.trim().slice(0, 80) || "Skinbeauty4u Member",
+      authorName: actor.name.trim().slice(0, 80) || "GlowAi4U Member",
       isVerifiedUser: Boolean(actor.emailVerified ?? true),
       rating: validated.rating,
       reviewText: validated.reviewText,

@@ -29,14 +29,14 @@ function escapeHtml(input: string): string {
 function buildRegistrationEmailContent(params: MemberRegistrationEmailParams) {
   const safeName = params.fullName.trim() || "Valued Member";
   const safeId = params.memberId.trim().toUpperCase();
-  const subject = `Welcome to Skinbeauty4u — Your Member ID (${safeId})`;
+  const subject = `Welcome to GlowAi4U — Your Member ID (${safeId})`;
 
   const text = [
     `Hello ${safeName},`,
     "",
-    "Welcome to Skinbeauty4u! Your account has been successfully created.",
+    "Welcome to GlowAi4U! Your account has been successfully created.",
     "",
-    `Your unique Skinbeauty4u Member ID: ${safeId}`,
+    `Your unique GlowAi4U Member ID: ${safeId}`,
     "",
     "Dual Login Instructions:",
     `- Sign in anytime using either your registered email (${params.toEmail}) OR your Member ID (${safeId}) along with your password.`,
@@ -46,26 +46,26 @@ function buildRegistrationEmailContent(params: MemberRegistrationEmailParams) {
     `Support Email: ${SUPPORT_EMAIL}`,
     "",
     "YOUR SKIN, YOUR HAIR, OUR SCIENCE",
-    "— The Skinbeauty4u Team",
+    "— The GlowAi4U Team",
   ].join("\n");
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #27211C; background: #FAF8F2; padding: 28px;">
       <div style="max-width: 580px; margin: 0 auto; background: #FFFFFF; border: 1px solid #C5A477; border-radius: 16px; padding: 30px;">
-        <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 8px;">SKINBEAUTY4U · WELCOME</p>
-        <h1 style="margin: 0 0 12px; font-size: 24px; font-weight: 500; color: #27211C;">Welcome to Skinbeauty4u, ${escapeHtml(safeName)}!</h1>
+        <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 8px;">GlowAi4U · WELCOME</p>
+        <h1 style="margin: 0 0 12px; font-size: 24px; font-weight: 500; color: #27211C;">Welcome to GlowAi4U, ${escapeHtml(safeName)}!</h1>
         <p style="margin: 0 0 20px; line-height: 1.6; color: #4A433D;">
-          Your account has been successfully created. Save your unique Skinbeauty4u Member ID below for fast, secure dual login and your Digital Member Card.
+          Your account has been successfully created. Save your unique GlowAi4U Member ID below for fast, secure dual login and your Digital Member Card.
         </p>
 
         <div style="background: #FBF6EA; border: 1px solid #C5A477; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 20px;">
-          <p style="font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 6px;">YOUR UNIQUE SKINBEAUTY4U MEMBER ID</p>
+          <p style="font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 6px;">YOUR UNIQUE GlowAi4U MEMBER ID</p>
           <p style="font-family: monospace; font-size: 24px; font-weight: 700; letter-spacing: 0.08em; color: #27211C; margin: 0;">${escapeHtml(safeId)}</p>
         </div>
 
         <h2 style="font-size: 15px; margin: 0 0 8px; color: #27211C;">How to Sign In</h2>
         <p style="margin: 0 0 18px; line-height: 1.6; color: #4A433D;">
-          You can log in using either your registered email address (<strong>${escapeHtml(params.toEmail)}</strong>) <strong>or</strong> your Skinbeauty4u Member ID (<strong>${escapeHtml(safeId)}</strong>) with your password.
+          You can log in using either your registered email address (<strong>${escapeHtml(params.toEmail)}</strong>) <strong>or</strong> your GlowAi4U Member ID (<strong>${escapeHtml(safeId)}</strong>) with your password.
         </p>
 
         <hr style="border: 0; border-top: 1px solid #EFECE4; margin: 20px 0;" />
@@ -94,7 +94,7 @@ export async function sendMemberRegistrationEmail(
         process.env.RESEND_FROM_EMAIL?.trim() ||
         process.env.EMAIL_FROM?.trim() ||
         process.env.SUPPORT_FROM_EMAIL?.trim() ||
-        "Skinbeauty4u <onboarding@resend.dev>";
+        "GlowAi4U <onboarding@resend.dev>";
       const resend = new Resend(resendKey);
       const { data, error } = await resend.emails.send({
         from: fromAddress,
@@ -139,7 +139,7 @@ export async function sendMemberRegistrationEmail(
       const secure =
         secureEnv === "true" ? true : secureEnv === "false" ? false : port === 465;
       const fromAddress =
-        process.env.SUPPORT_FROM_EMAIL?.trim() || `Skinbeauty4u <${smtpUser}>`;
+        process.env.SUPPORT_FROM_EMAIL?.trim() || `GlowAi4U <${smtpUser}>`;
       const transporter = nodemailer.createTransport({
         host,
         port,

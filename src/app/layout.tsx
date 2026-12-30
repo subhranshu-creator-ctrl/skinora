@@ -74,11 +74,11 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+    default: "GlowAi4U — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     template: "%s",
   },
   description:
-    "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE. AI-powered skin analysis and personalised skincare guidance online platform led by Co-Founder & CEO Subhranshu Sekhar.",
+    "GlowAi4U — YOUR SKIN, YOUR HAIR, OUR SCIENCE. AI-powered skin analysis and personalised skincare guidance online platform led by Co-Founder & CEO Subhranshu Sekhar.",
   robots: {
     index: true,
     follow: true,
@@ -92,24 +92,24 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    title: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+    title: "GlowAi4U — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     description:
-      "Skinbeauty4u — AI-powered online skin analysis and personalised skincare guidance platform led by Co-Founder & CEO Subhranshu Sekhar.",
+      "GlowAi4U — AI-powered online skin analysis and personalised skincare guidance platform led by Co-Founder & CEO Subhranshu Sekhar.",
     siteName: BRAND_NAME,
     images: [
       {
         url: OFFICIAL_LOGO_URL,
         width: 512,
         height: 512,
-        alt: "Skinbeauty4u Official Logo",
+        alt: "GlowAi4U Official Logo",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
+    title: "GlowAi4U — YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     description:
-      "Skinbeauty4u — AI-powered online skin analysis and personalised skincare guidance platform.",
+      "GlowAi4U — AI-powered online skin analysis and personalised skincare guidance platform.",
     images: [OFFICIAL_LOGO_URL],
   },
   manifest: "/manifest.webmanifest",

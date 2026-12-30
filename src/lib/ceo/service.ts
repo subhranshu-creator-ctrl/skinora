@@ -1349,7 +1349,7 @@ export async function listCeoReports(q?: string) {
     userId: a.userId,
     tier: a.tier,
     focus: a.focus,
-    engineName: a.engineName ?? "Skinbeauty4u Vision Analysis Engine",
+    engineName: a.engineName ?? "GlowAi4U Vision Analysis Engine",
     reportStatus: "System Generated" as const,
     digitalVerificationRef: a.verificationRef,
     imageRetained: a.imageRetained,

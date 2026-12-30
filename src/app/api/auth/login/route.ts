@@ -73,7 +73,7 @@ export async function POST(request: Request) {
   if (!rawIdentifier || !password) {
     return NextResponse.json(
       {
-        error: "Please enter your Email Address or Skinbeauty4u Member ID and password.",
+        error: "Please enter your Email Address or GlowAi4U Member ID and password.",
         code: "MISSING_CREDENTIALS",
       },
       { status: 400 }
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
   if (!isMemberId && !EMAIL_PATTERN.test(emailCandidate)) {
     return NextResponse.json(
       {
-        error: "Enter a valid email address or Skinbeauty4u Member ID (SB4U-XXXXXX).",
+        error: "Enter a valid email address or GlowAi4U Member ID (SB4U-XXXXXX).",
         code: "INVALID_IDENTIFIER_FORMAT",
       },
       { status: 400 }

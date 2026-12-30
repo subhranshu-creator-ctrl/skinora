@@ -22,8 +22,8 @@ export class PdfDownloadError extends Error {
 
 export function buildOfficialPdfFilename(domain: "skin" | "hair" = "skin"): string {
   return domain === "hair"
-    ? "Skinbeauty4u_Hair_Analysis_Report.pdf"
-    : "Skinbeauty4u_Skin_Analysis_Report.pdf";
+    ? "GlowAi4U_Hair_Analysis_Report.pdf"
+    : "GlowAi4U_Skin_Analysis_Report.pdf";
 }
 
 function parseFilenameFromContentDisposition(header: string | null): string | null {
@@ -67,7 +67,7 @@ export function triggerSingleBrowserPdfDownload(blob: Blob, filename: string): v
 }
 
 /**
- * Fetches and downloads an official Skinbeauty4u PDF report once, with optional
+ * Fetches and downloads an official GlowAi4U PDF report once, with optional
  * stateless-server image recovery and strict PDF validation.
  */
 export async function downloadOfficialReportPdf(

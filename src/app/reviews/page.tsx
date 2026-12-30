@@ -10,9 +10,9 @@ import {
 } from "@/lib/reviews/service";
 
 export const metadata: Metadata = {
-  title: "Customer Reviews — Skinbeauty4u",
+  title: "Customer Reviews — GlowAi4U",
   description:
-    "Your experience matters to us. Read approved customer reviews and share your feedback with Skinbeauty4u.",
+    "Your experience matters to us. Read approved customer reviews and share your feedback with GlowAi4U.",
   alternates: {
     canonical: "/reviews",
   },

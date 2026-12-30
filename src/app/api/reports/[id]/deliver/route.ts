@@ -112,21 +112,21 @@ export async function POST(
   try {
     const resend = new Resend(resendKey);
     const fromAddr =
-      process.env.RESEND_FROM_EMAIL?.trim() || "Skinbeauty4u <onboarding@resend.dev>";
+      process.env.RESEND_FROM_EMAIL?.trim() || "GlowAi4U <onboarding@resend.dev>";
     const result = await resend.emails.send({
       from: fromAddr,
       to: [user.email],
-      subject: `Your Skinbeauty4u Report Summary (${reportId})`,
+      subject: `Your GlowAi4U Report Summary (${reportId})`,
       text: [
         `Hello ${user.name},`,
         "",
-        `Here is your Skinbeauty4u ${analysis.tier.toUpperCase()} AI Assessment summary (${reportId}):`,
+        `Here is your GlowAi4U ${analysis.tier.toUpperCase()} AI Assessment summary (${reportId}):`,
         analysis.summary,
         "",
-        "Sign in to your Skinbeauty4u Dashboard -> My PDF Reports anytime to download your full 5-page PDF.",
+        "Sign in to your GlowAi4U Dashboard -> My PDF Reports anytime to download your full 5-page PDF.",
         "",
         "Warm regards,",
-        "Skinbeauty4u",
+        "GlowAi4U",
       ].join("\n"),
     });
 

@@ -58,7 +58,7 @@ export function CofounderProfileClient({
                           {profile.designation}
                         </p>
                         <p className="font-body text-[12px] text-[#5D584F] max-w-[26ch] mx-auto pt-1.5 leading-relaxed">
-                          Skinbeauty4u Leadership Profile
+                          GlowAi4U Leadership Profile
                         </p>
                       </div>
                     </div>
@@ -72,7 +72,7 @@ export function CofounderProfileClient({
                 <span className="font-label text-[11px] uppercase tracking-[0.2em] text-[#7A6448]">
                   Leadership Profile ·{" "}
                   <em className="font-display italic text-[13px] normal-case tracking-[0.02em]">
-                    Skinbeauty4u
+                    GlowAi4U
                   </em>
                 </span>
                 <h1 className="font-display text-[40px] sm:text-[48px] lg:text-[54px] leading-[1.06] tracking-[-0.01em] text-on-surface">
@@ -93,7 +93,7 @@ export function CofounderProfileClient({
                   href="/ai-analysis"
                   className="inline-flex items-center gap-2 rounded-full bg-[#27211C] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium hover:bg-[#3A352E] transition-colors"
                 >
-                  <span>Explore Skinbeauty4u AI</span>
+                  <span>Explore GlowAi4U AI</span>
                   <ArrowForwardIcon className="h-4 w-4" />
                 </Link>
 
@@ -135,7 +135,7 @@ export function CofounderProfileClient({
                 className="font-display text-[28px] sm:text-[32px] leading-[1.14] text-on-surface mt-2"
               >
                 Leadership at{" "}
-                <em className="italic font-medium">Skinbeauty4u</em>
+                <em className="italic font-medium">GlowAi4U</em>
               </h2>
             </div>
 
@@ -146,7 +146,7 @@ export function CofounderProfileClient({
             </div>
           </section>
 
-          {/* Why Skinbeauty4u Was Founded */}
+          {/* Why GlowAi4U Was Founded */}
           <section
             aria-labelledby="cofounder-origin-heading"
             className="pt-10 border-t border-outline-variant/60 grid grid-cols-1 md:grid-cols-12 gap-8"
@@ -159,7 +159,7 @@ export function CofounderProfileClient({
                 id="cofounder-origin-heading"
                 className="font-display text-[28px] sm:text-[32px] leading-[1.14] text-on-surface mt-2"
               >
-                Why Skinbeauty4u Was Built
+                Why GlowAi4U Was Built
               </h2>
             </div>
 
@@ -214,7 +214,7 @@ export function CofounderProfileClient({
                 {profile.platformOverview}
               </p>
               <p className="font-body text-[13px] text-[#6B655D]">
-                Note: Skinbeauty4u provides informational cosmetic insights and
+                Note: GlowAi4U provides informational cosmetic insights and
                 does not provide clinical diagnoses or medical treatment.
               </p>
             </div>
@@ -230,7 +230,7 @@ export function CofounderProfileClient({
                 id="cofounder-links-heading"
                 className="font-display text-[22px] text-on-surface"
               >
-                Official Skinbeauty4u Links
+                Official GlowAi4U Links
               </h2>
               <p className="font-body text-[13.5px] text-on-surface-variant">
                 Website:{" "}
@@ -257,7 +257,7 @@ export function CofounderProfileClient({
                 href="/about"
                 className="rounded-full border border-outline-variant bg-white px-4 py-2 font-body text-[13px] text-on-surface hover:border-[#C5A477] transition-colors"
               >
-                About Skinbeauty4u
+                About GlowAi4U
               </Link>
               <Link
                 href="/contact"

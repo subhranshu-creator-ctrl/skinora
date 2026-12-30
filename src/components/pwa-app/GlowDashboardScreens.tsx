@@ -126,16 +126,19 @@ export function GlowDashboardScreens({
     return buildClientSkinComparison(base, curr);
   }, [effectiveBaselineId, effectiveCurrentId, skinAnalyses]);
 
-  // AI Assistant state (Screen 16)
+  // AI Assistant state (Screen 16 — Glow Ai)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    const intro = latestScan
-      ? `Hi! I have your latest GlowAi4U analysis${
-          typeof latestScan.overallScore === "number"
-            ? ` (${Math.round(latestScan.overallScore)}/100)`
-            : ""
-        } ready. Ask me to explain any skin metric, ingredient, or routine step.`
-      : "Hi! I'm your GlowAi4U AI Assistant. Ask me about skin types, ingredients, or take your first skin scan so I can reference your report.";
-    return [{ id: "welcome", role: "aria", text: intro }];
+    const scoreNote =
+      latestScan && typeof latestScan.overallScore === "number"
+        ? ` Your latest scan scored ${Math.round(latestScan.overallScore)}/100.`
+        : "";
+    return [
+      {
+        id: "welcome",
+        role: "aria",
+        text: `Hi! I'm Glow Ai, your personal AI skincare assistant. I can help you understand your skin analysis, explain skincare ingredients and guide you towards a personalised skincare routine.${scoreNote}`,
+      },
+    ];
   });
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
@@ -236,7 +239,7 @@ export function GlowDashboardScreens({
         res.ok && data.reply
           ? data.reply
           : data.error ||
-            "I could not reach the AI assistant right now. Please try again in a moment.";
+            "Glow Ai could not reach the AI assistant right now. Please try again in a moment.";
       setChatMessages((prev) => [
         ...prev,
         { id: `chat-${msgSeq}-a`, role: "aria", text: replyText },
@@ -1001,7 +1004,7 @@ export function GlowDashboardScreens({
     );
   }
 
-  /* SCREEN 16 — GLOWAI4U AI ASSISTANT (REAL GEMINI REPORT-AWARE CHAT) */
+  /* SCREEN 16 — GLOW AI ASSISTANT (REAL GEMINI REPORT-AWARE CHAT) */
   if (screen === 16) {
     return (
       <section
@@ -1009,15 +1012,15 @@ export function GlowDashboardScreens({
         className="flex flex-col min-h-full px-5 pt-6 pb-24 bg-[#FAF6F0]"
       >
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-9 h-9 rounded-xl bg-[#D95D39] text-white flex items-center justify-center">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#D95D39] to-[#E07A5F] text-white flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(217,93,57,0.45)] font-glow-serif font-bold text-sm">
             <IconSparkles className="w-5 h-5" />
           </div>
           <div>
             <h1 className="font-glow-serif text-xl font-semibold text-[#1C1A17] leading-tight">
-              GlowAi4U Assistant
+              Glow Ai
             </h1>
             <p className="text-[11px] text-[#6E655F]">
-              Powered by Gemini using your saved reports
+              Your AI skincare assistant · Powered by Gemini
             </p>
           </div>
         </div>
@@ -1035,12 +1038,17 @@ export function GlowDashboardScreens({
                   : "bg-white text-[#1C1A17] rounded-tl-sm max-w-[88%] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]"
               }`}
             >
+              {m.role === "aria" && (
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#D95D39] mb-1">
+                  Glow Ai
+                </span>
+              )}
               {m.text}
             </div>
           ))}
           {chatBusy && (
-            <div className="bg-white rounded-2xl rounded-tl-sm p-3.5 text-xs text-[#6E655F] max-w-[60%] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
-              Thinking…
+            <div className="bg-white rounded-2xl rounded-tl-sm p-3.5 text-xs text-[#6E655F] max-w-[65%] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
+              Glow Ai is thinking…
             </div>
           )}
         </div>

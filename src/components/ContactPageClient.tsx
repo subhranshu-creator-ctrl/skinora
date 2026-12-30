@@ -23,11 +23,11 @@ export function ContactPageClient() {
             <span className="font-label text-[11px] uppercase tracking-[0.2em] text-[#7A6448]">
               Contact &amp; Support ·{" "}
               <em className="font-display italic text-[13px] normal-case tracking-[0.02em]">
-                Skinbeauty4u
+                GlowAi4U
               </em>
             </span>
             <h1 className="font-display text-[38px] sm:text-[46px] leading-[1.08] tracking-[-0.01em] text-on-surface">
-              Get in Touch with Skinbeauty4u
+              Get in Touch with GlowAi4U
             </h1>
             <p className="font-body text-body-lg text-on-surface-variant max-w-[58ch] leading-relaxed">
               Have a question about AI skin analysis, reports, account access, or partnerships? Send your enquiry directly to our support team.
@@ -87,7 +87,7 @@ export function ContactPageClient() {
                     href="/about"
                     className="text-on-surface underline underline-offset-4 decoration-[#C5A477]"
                   >
-                    About Skinbeauty4u
+                    About GlowAi4U
                   </Link>
                 </div>
               </div>

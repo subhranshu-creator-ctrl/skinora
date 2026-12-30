@@ -159,7 +159,7 @@ function formatDisplayName(rawName: string | null | undefined): string {
   if (cleaned.length >= 2) {
     return cleaned;
   }
-  return "Skinbeauty4u Member";
+  return "GlowAi4U Member";
 }
 
 function toPublicReview(row: RawReviewRow): PublicReviewItem {
@@ -331,7 +331,7 @@ async function getAuthenticatedSupabaseClient(): Promise<{
       ? user.user_metadata.full_name
       : typeof user.user_metadata?.name === "string"
         ? user.user_metadata.name
-        : user.email?.split("@")[0] || "Skinbeauty4u Member";
+        : user.email?.split("@")[0] || "GlowAi4U Member";
 
   return {
     client: cookieClient,

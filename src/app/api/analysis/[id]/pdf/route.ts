@@ -55,7 +55,7 @@ export async function GET(
           "Content-Type": "application/pdf",
           "Content-Disposition":
             res.headers.get("content-disposition") ||
-            `attachment; filename="Skinbeauty4u_Skin_Analysis_Report.pdf"`,
+            `attachment; filename="GlowAi4U_Skin_Analysis_Report.pdf"`,
           "Cache-Control": "no-store",
           "X-Skinbeauty-Photo-Embedded": "1",
         },
@@ -97,8 +97,8 @@ export async function GET(
 
   const downloadFilename =
     stored.focus === "hair-and-scalp"
-      ? "Skinbeauty4u_Hair_Analysis_Report.pdf"
-      : "Skinbeauty4u_Skin_Analysis_Report.pdf";
+      ? "GlowAi4U_Hair_Analysis_Report.pdf"
+      : "GlowAi4U_Skin_Analysis_Report.pdf";
   const userImageBytes = await loadOwnedAnalysisImageBytes(sessionUser.id, stored);
   const pdfBuffer = generateOfficialStoredAnalysisPdf(
     stored,
@@ -189,8 +189,8 @@ export async function POST(
 
   const downloadFilename =
     effectiveAnalysis.focus === "hair-and-scalp"
-      ? "Skinbeauty4u_Hair_Analysis_Report.pdf"
-      : "Skinbeauty4u_Skin_Analysis_Report.pdf";
+      ? "GlowAi4U_Hair_Analysis_Report.pdf"
+      : "GlowAi4U_Skin_Analysis_Report.pdf";
   const pdfBuffer = generateOfficialStoredAnalysisPdf(
     effectiveAnalysis,
     sessionUser.name || sessionUser.email,

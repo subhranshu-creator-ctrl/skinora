@@ -25,7 +25,7 @@ export function looksLikeMemberIdInput(raw: string | null | undefined): boolean 
 
 /**
  * Generates a cryptographically strong, unbiased random uppercase alphanumeric
- * Skinbeauty4u Member ID in format `SB4U-XXXXXX`.
+ * GlowAi4U Member ID in format `SB4U-XXXXXX`.
  * Rejection sampling avoids modulo bias across the 36-character alphabet (252 = 7 * 36).
  */
 export function generateSecureMemberId(): string {
@@ -57,7 +57,7 @@ export async function allocateUniqueMemberId(
     }
   }
   throw new Error(
-    `Unable to generate a unique Skinbeauty4u Member ID after ${maxAttempts} attempts.`
+    `Unable to generate a unique GlowAi4U Member ID after ${maxAttempts} attempts.`
   );
 }
 

@@ -30,12 +30,12 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(cofounder.designation, "Co-Founder & CEO");
   assert.equal(
     cofounder.organizationDesignation,
-    "Co-Founder and CEO of Skinbeauty4u"
+    "Co-Founder and CEO of GlowAi4U"
   );
   assert.equal(cofounder.slug, "/cofounder");
   assert.equal(
     cofounder.pageTitle,
-    "Subhranshu Sekhar – Co-Founder & CEO of Skinbeauty4u"
+    "Subhranshu Sekhar – Co-Founder & CEO of GlowAi4U"
   );
   assert.equal(cofounder.linkedInUrl, null);
   assert.equal(seoMod.getPublicLeadershipProfiles().length, 1);
@@ -46,7 +46,7 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(rootGraph["@graph"].length, 3);
   const org = rootGraph["@graph"].find((n) => n["@type"] === "Organization");
   assert.ok(org);
-  assert.equal(org.name, "Skinbeauty4u");
+  assert.equal(org.name, "GlowAi4U");
   assert.equal(org.url, "https://skinora-sand.vercel.app");
   assert.equal(org.founder["@id"], "https://skinora-sand.vercel.app/cofounder#person");
   assert.deepEqual(org.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);

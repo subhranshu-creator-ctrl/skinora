@@ -484,9 +484,9 @@ test("Official Next.js PDF renders dynamic BASIC vs ADVANCED reports with real p
     assert.equal(text.includes("Jawline: Not assessable"), true, "Non-visible region must remain Not assessable");
     assert.equal(text.includes("OFFICIAL AI REPORT VERIFICATION"), true);
     assert.equal(text.includes("Report Status: System Generated"), true);
-    assert.equal(text.includes("MEET THE LEADERSHIP BEHIND SKINBEAUTY4U"), true);
+    assert.equal(text.includes("MEET THE LEADERSHIP BEHIND GlowAi4U"), true);
     assert.equal(text.includes("A Message From Our CEO"), true);
-    assert.equal(text.includes("Thank you for trusting Skinbeauty4u with your skincare journey."), true);
+    assert.equal(text.includes("Thank you for trusting GlowAi4U with your skincare journey."), true);
     assert.equal(text.includes("YOUR SKIN, YOUR HAIR, OUR SCIENCE"), true);
     assert.equal(text.includes("Authorized By:"), false, "Must not claim CEO authorization");
     assert.equal(text.includes("Authorized CEO Signature"), false, "Must not use CEO signature as report authorization");
@@ -629,10 +629,10 @@ test("Gemini vision engine enforces max 3 exponential-backoff retries across 429
   assert.equal(failAttempts, 4, "1 initial attempt + max 3 retries = 4 total calls");
 });
 
-test("PDF download utility uses Skinbeauty4u filenames, validates PDF magic bytes, and Report UI provides non-vibrating slides", async () => {
+test("PDF download utility uses GlowAi4U filenames, validates PDF magic bytes, and Report UI provides non-vibrating slides", async () => {
   const { buildOfficialPdfFilename } = await import("../src/lib/pdfDownload.ts");
-  assert.equal(buildOfficialPdfFilename("skin"), "Skinbeauty4u_Skin_Analysis_Report.pdf");
-  assert.equal(buildOfficialPdfFilename("hair"), "Skinbeauty4u_Hair_Analysis_Report.pdf");
+  assert.equal(buildOfficialPdfFilename("skin"), "GlowAi4U_Skin_Analysis_Report.pdf");
+  assert.equal(buildOfficialPdfFilename("hair"), "GlowAi4U_Hair_Analysis_Report.pdf");
 
   const reportSrc = await fs.readFile(
     path.join(process.cwd(), "src/components/SkinIntelligenceReport.tsx"),

@@ -26,7 +26,7 @@ export async function POST() {
   }
 
   const delivery = await sendPushNotificationToUser(sessionUser.id, {
-    title: "Skinbeauty4u Notifications Active",
+    title: "GlowAi4U Notifications Active",
     body: "You will be notified here when your AI skin & hair analysis report is ready.",
     url: "/dashboard?tab=settings",
     tag: "skinbeauty4u-test",

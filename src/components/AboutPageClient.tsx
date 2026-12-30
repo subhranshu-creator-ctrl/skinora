@@ -19,7 +19,7 @@ export function AboutPageClient() {
         <article className="w-full max-w-[820px] mx-auto px-6 sm:px-10 py-14 sm:py-20 lg:py-24 flex flex-col gap-12">
           <header className="flex flex-col gap-4 pb-8 border-b border-outline-variant/60">
             <h1 className="font-display text-[38px] sm:text-[46px] lg:text-[52px] leading-[1.08] tracking-[-0.01em] text-on-surface">
-              About <em className="italic font-medium">Skinbeauty4u</em>
+              About <em className="italic font-medium">GlowAi4U</em>
             </h1>
             <p className="font-tagline uppercase text-[11px] tracking-[0.2em] text-[#7A6448]">
               YOUR SKIN, YOUR HAIR, OUR SCIENCE
@@ -34,7 +34,7 @@ export function AboutPageClient() {
               id="about-ceo-heading"
               className="font-display text-[26px] sm:text-[32px] leading-[1.18] tracking-[-0.01em] text-on-surface"
             >
-              Meet the People Behind Skinbeauty4u
+              Meet the People Behind GlowAi4U
             </h2>
 
             <div className="rounded-2xl border border-[#C5A477]/55 bg-[#FAF8F2] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-5">
@@ -42,7 +42,7 @@ export function AboutPageClient() {
                 <div className="relative w-full h-full overflow-hidden rounded-full">
                   <Image
                     src="/images/subhranshu-sekhar.jpg"
-                    alt="Subhranshu Sekhar Panda — Co-Founder and CEO of Skinbeauty4u"
+                    alt="Subhranshu Sekhar Panda — Co-Founder and CEO of GlowAi4U"
                     fill
                     sizes="(max-width: 640px) 96px, 112px"
                     className="object-cover object-center scale-[1.13]"
@@ -59,7 +59,7 @@ export function AboutPageClient() {
                 <p className="font-body text-[14px] text-on-surface-variant leading-relaxed">
                   Co-Founder and CEO of{" "}
                   <em className="font-display italic text-[1.06em] text-on-surface">
-                    Skinbeauty4u
+                    GlowAi4U
                   </em>
                 </p>
                 <div className="pt-2">
@@ -79,7 +79,7 @@ export function AboutPageClient() {
               <strong className="font-semibold text-on-surface">
                 Subhranshu Sekhar Panda, Co-Founder and CEO of{" "}
                 <em className="font-display italic font-medium text-[1.08em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </em>
                 .
               </strong>
@@ -88,7 +88,7 @@ export function AboutPageClient() {
             <p>
               We started{" "}
               <em className="font-display italic text-[1.08em] text-on-surface">
-                Skinbeauty4u
+                GlowAi4U
               </em>{" "}
               with a simple vision: to make personalised
               skincare guidance more accessible, convenient, and understandable
@@ -105,7 +105,7 @@ export function AboutPageClient() {
             <p>
               We created{" "}
               <em className="font-display italic text-[1.08em] text-on-surface">
-                Skinbeauty4u
+                GlowAi4U
               </em>{" "}
               to bring technology and skincare together.
               Through our platform, users can explore AI-assisted skin analysis,
@@ -123,7 +123,7 @@ export function AboutPageClient() {
             <p className="text-on-surface border-l-2 border-[#C5A477] pl-5 sm:pl-6 py-1.5">
               <strong className="font-semibold text-on-surface">
                 <em className="font-display italic font-medium text-[1.08em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </em>{" "}
                 is more than a skincare platform; it is our journey
                 towards making smarter, more accessible skincare a reality for
@@ -193,7 +193,7 @@ export function AboutPageClient() {
               <strong className="font-semibold text-on-surface">
                 Back to{" "}
                 <em className="font-display italic font-medium text-[1.06em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </em>
                 :
               </strong>{" "}

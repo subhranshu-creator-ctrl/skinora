@@ -210,7 +210,7 @@ export async function resolveDashboardReviewState(
             id: String(revRow.id),
             analysisId:
               typeof revRow.analysis_id === "string" ? revRow.analysis_id : null,
-            authorName: String(revRow.author_name || "Skinbeauty4u Member"),
+            authorName: String(revRow.author_name || "GlowAi4U Member"),
             isVerifiedUser: Boolean(revRow.is_verified_user),
             rating: Number(revRow.rating),
             reviewText: String(revRow.review_text || ""),

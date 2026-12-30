@@ -1304,11 +1304,11 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
     ceo = body["ceo_verification"]
     assert ceo is not None
     assert ceo["report_title"] == "Official AI Report Verification"
-    assert ceo["issued_by"] == "Skinbeauty4u AI analysis system"
+    assert ceo["issued_by"] == "GlowAi4U AI analysis system"
     assert ceo["authorized_by"] is None
     assert ceo["verified_by"] == "Subhranshu Sekhar"
     assert ceo["designation"] == "Chief Executive Officer"
-    assert ceo["organization"] == "Skinbeauty4u"
+    assert ceo["organization"] == "GlowAi4U"
     assert ceo["report_id"] == body["analysis_id"]
     assert ceo["verification_code"].startswith("SB4U-")
     assert ceo["signature_asset_available"] is True
@@ -1340,7 +1340,7 @@ def test_13_official_pdf_ceo_verification_and_single_photo_visible_hair(monkeypa
     assert v_body["verified"] is True
     assert v_body["code_valid"] is True
     assert v_body["report_title"] == "Official AI Report Verification"
-    assert v_body["issued_by"] == "Skinbeauty4u AI analysis system"
+    assert v_body["issued_by"] == "GlowAi4U AI analysis system"
     assert v_body["authorized_by"] is None
     assert v_body["verified_by"] == "Subhranshu Sekhar"
     assert v_body["report_status"] == "System Generated"

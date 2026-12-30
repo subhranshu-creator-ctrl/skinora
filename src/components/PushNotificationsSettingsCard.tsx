@@ -134,7 +134,7 @@ export function PushNotificationsSettingsCard() {
       setMessage({
         type: "info",
         text: isIosSafari && !isStandalone
-          ? "On iPhone or iPad, add Skinbeauty4u to your Home Screen first to enable notifications."
+          ? "On iPhone or iPad, add GlowAi4U to your Home Screen first to enable notifications."
           : "Web Push notifications are not supported in this browser.",
       });
       return;
@@ -158,7 +158,7 @@ export function PushNotificationsSettingsCard() {
           type: "error",
           text:
             requested === "denied"
-              ? "Notifications are blocked in your browser settings. Allow notifications for Skinbeauty4u and retry."
+              ? "Notifications are blocked in your browser settings. Allow notifications for GlowAi4U and retry."
               : "Notification permission was dismissed.",
         });
         return;
@@ -295,7 +295,7 @@ export function PushNotificationsSettingsCard() {
 
       {iosBrowserWarning ? (
         <p className="rounded-xl border border-[#EAE5DA] bg-[#FAF8F2] p-3 font-body text-[12.5px] text-[#5D584F]">
-          To receive notifications on iPhone or iPad, add Skinbeauty4u to your Home Screen first and open it from the app icon.
+          To receive notifications on iPhone or iPad, add GlowAi4U to your Home Screen first and open it from the app icon.
         </p>
       ) : !supported ? (
         <p className="font-body text-[12.5px] text-[#6B655D]">

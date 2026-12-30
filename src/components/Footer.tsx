@@ -26,13 +26,13 @@ export function Footer({
           <div className="md:col-span-5 flex flex-col gap-4">
             <Link
               href="/#home"
-              aria-label="Skinbeauty4u Home"
+              aria-label="GlowAi4U Home"
               className="inline-flex items-center gap-3 self-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
               <AlbaLogoMark className="h-6 w-6 text-on-dark-surface shrink-0" />
               <span className="flex flex-col">
                 <span className="font-display italic text-[28px] sm:text-[31px] leading-none text-on-dark-surface tracking-[0.02em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </span>
                 <span className="mt-1.5 font-tagline uppercase text-[9px] tracking-[0.18em] text-accent">
                   YOUR SKIN, YOUR HAIR, OUR SCIENCE
@@ -174,7 +174,7 @@ export function Footer({
           <span className="font-label text-mono-xs text-on-dark-surface/60">
             &copy; 2026{" "}
             <span className="font-display italic text-[13px] tracking-[0.02em] text-on-dark-surface/85">
-              Skinbeauty4u
+              GlowAi4U
             </span>
             . All rights reserved.
           </span>

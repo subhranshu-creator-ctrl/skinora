@@ -203,7 +203,7 @@ export function FooterReviews() {
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="font-display text-headline-sm text-on-dark-surface">
-              Skinbeauty4u Reviews
+              GlowAi4U Reviews
             </h3>
             {overview && overview.totalCount > 0 && overview.averageRating !== null && (
               <div className="inline-flex items-center gap-2 rounded-full border border-accent/35 bg-on-dark-surface/[0.04] px-3 py-1">
@@ -268,7 +268,7 @@ export function FooterReviews() {
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="font-body text-[13.5px] font-medium text-on-dark-surface">
-              {myReview ? "Update your Skinbeauty4u review" : "Share your Skinbeauty4u experience"}
+              {myReview ? "Update your GlowAi4U review" : "Share your GlowAi4U experience"}
             </span>
             <div className="flex items-center gap-1.5" role="group" aria-label="Star rating">
               {[1, 2, 3, 4, 5].map((value) => (
@@ -324,7 +324,7 @@ export function FooterReviews() {
         </p>
       ) : reviews.length === 0 ? (
         <p className="font-body text-[13.5px] text-on-dark-surface/65">
-          Be the first verified member to leave a rating or review for Skinbeauty4u.
+          Be the first verified member to leave a rating or review for GlowAi4U.
         </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

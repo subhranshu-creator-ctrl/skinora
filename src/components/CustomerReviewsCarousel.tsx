@@ -295,7 +295,7 @@ export function CustomerReviewsCarousel() {
             </span>
             <p className="font-display text-[21px] text-[#27211C]">
               Be the first to share your{" "}
-              <em className="italic">Skinbeauty4u</em> experience.
+              <em className="italic">GlowAi4U</em> experience.
             </p>
           </div>
         ) : (
@@ -349,7 +349,7 @@ export function CustomerReviewsCarousel() {
                           </p>
                         ) : (
                           <p className="font-body text-[13px] italic text-[#6B655D]">
-                            Rated {rev.rating} out of 5 stars after completing a Skinbeauty4u AI skin analysis.
+                            Rated {rev.rating} out of 5 stars after completing a GlowAi4U AI skin analysis.
                           </p>
                         )}
                       </div>

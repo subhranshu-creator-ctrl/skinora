@@ -409,7 +409,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     <PwaContext.Provider value={value}>
       {children}
 
-      {/* Visible yet subtle Install Skinbeauty4u pill (never overlaps bottom-right ARIA) */}
+      {/* Visible yet subtle Install GlowAi4U pill (never overlaps bottom-right ARIA) */}
       {showFloatingInstallPill && (
         <div
           data-testid="pwa-floating-install-pill"
@@ -419,7 +419,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
             type="button"
             disabled={promptInProgress}
             onClick={() => void promptInstall()}
-            aria-label="Install Skinbeauty4u"
+            aria-label="Install GlowAi4U"
             className="cursor-pointer inline-flex items-center gap-2 pl-3.5 pr-2 py-2 font-body text-[12px] sm:text-[12.5px] font-medium text-[#27211C] hover:text-[#0F3D2E] disabled:opacity-60"
           >
             <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#27211C] text-[#FAF8F2]">

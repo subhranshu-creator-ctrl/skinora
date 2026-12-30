@@ -18,7 +18,7 @@ export default function DashboardError({ error, reset }: DashboardErrorProps) {
       <div className="w-full max-w-[520px] rounded-2xl border border-[#E4DFD4] bg-[#FFFFFF] p-8 flex flex-col gap-4 shadow-[0_14px_36px_-18px_rgba(39,33,28,0.18)]">
         <span className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
           <em className="font-display italic text-[14px] normal-case tracking-[0.02em]">
-            Skinbeauty4u
+            GlowAi4U
           </em>{" "}
           · Member Dashboard
         </span>

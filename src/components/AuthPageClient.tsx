@@ -219,7 +219,7 @@ export function AuthPageClient({
         let confirmedMemberId: string | null = null;
         let emailSent = false;
         let emailDeliveryMessage = data.session
-          ? "Your account has been created. Save your Skinbeauty4u Member ID above."
+          ? "Your account has been created. Save your GlowAi4U Member ID above."
           : `We sent a confirmation email to ${normalizedEmail}. Verify your email link before signing in.`;
 
         if (regConfirmRes.ok) {
@@ -257,7 +257,7 @@ export function AuthPageClient({
 
     // Dual-Login flow (accepts either Email Address OR SB4U-XXXXXX Member ID + Password)
     if (!trimmedIdentifier) {
-      setError("Please enter your Email Address or Skinbeauty4u User ID.");
+      setError("Please enter your Email Address or GlowAi4U User ID.");
       return;
     }
     if (!password) {
@@ -344,13 +344,13 @@ export function AuthPageClient({
             </span>
             <h1 className="font-display text-headline-lg text-on-surface">
               {registrationSuccess ? (
-                "Welcome to Skinbeauty4u!"
+                "Welcome to GlowAi4U!"
               ) : isSignUp ? (
                 "Start Your Free Analysis."
               ) : (
                 <>
                   Welcome Back to{" "}
-                  <em className="italic font-medium">Skinbeauty4u</em>.
+                  <em className="italic font-medium">GlowAi4U</em>.
                 </>
               )}
             </h1>
@@ -359,7 +359,7 @@ export function AuthPageClient({
                 ? "Your account has been successfully created."
                 : isSignUp
                   ? "Create your account to unlock 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) on the Free plan."
-                  : "Sign in using either your registered Email Address or Skinbeauty4u Member ID."}
+                  : "Sign in using either your registered Email Address or GlowAi4U Member ID."}
             </p>
           </div>
 
@@ -371,7 +371,7 @@ export function AuthPageClient({
               {registrationSuccess.memberId ? (
                 <>
                   <span className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#7A6448]">
-                    Your unique Skinbeauty4u Member ID
+                    Your unique GlowAi4U Member ID
                   </span>
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5A477]/80 bg-[#FFFFFF] px-4 py-3.5 shadow-2xs">
                     <span
@@ -399,7 +399,7 @@ export function AuthPageClient({
               ) : (
                 <p className="font-body text-[14px] text-[#27211C] leading-relaxed">
                   We sent a verification link to{" "}
-                  <strong className="font-medium">{registrationSuccess.email}</strong>. Your unique Skinbeauty4u Member ID will appear on your dashboard right after verifying your email.
+                  <strong className="font-medium">{registrationSuccess.email}</strong>. Your unique GlowAi4U Member ID will appear on your dashboard right after verifying your email.
                 </p>
               )}
 
@@ -532,7 +532,7 @@ export function AuthPageClient({
                 >
                   {isSignUp
                     ? "Email"
-                    : "Email Address or Skinbeauty4u User ID"}
+                    : "Email Address or GlowAi4U User ID"}
                 </label>
                 <input
                   id="auth-identifier"

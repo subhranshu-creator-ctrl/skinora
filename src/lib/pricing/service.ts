@@ -33,14 +33,18 @@ function isMissingPricingSchemaError(
   );
 }
 
+function normalizePlanBrandCopy(value: string): string {
+  return value.replace(/skinbeauty4u/gi, "GlowAi4U");
+}
+
 function mapSupabasePlanRow(
   row: Record<string, unknown>
 ): StoredSubscriptionPlanRecord {
   const featuresRaw = Array.isArray(row.features) ? row.features : [];
   return {
     id: String(row.id),
-    name: String(row.name ?? ""),
-    description: String(row.description ?? ""),
+    name: normalizePlanBrandCopy(String(row.name ?? "")),
+    description: normalizePlanBrandCopy(String(row.description ?? "")),
     monthlyPriceInr: Number(row.monthly_price_inr ?? 0),
     yearlyPriceInr:
       row.yearly_price_inr !== null && row.yearly_price_inr !== undefined
@@ -49,12 +53,16 @@ function mapSupabasePlanRow(
     currency: "INR",
     badge: row.badge ? String(row.badge) : null,
     highlighted: Boolean(row.highlighted),
-    ctaLabel: String(row.cta_label ?? `Choose ${String(row.name ?? "Plan")}`),
+    ctaLabel: normalizePlanBrandCopy(
+      String(row.cta_label ?? `Choose ${String(row.name ?? "Plan")}`)
+    ),
     isActive: row.is_active !== undefined ? Boolean(row.is_active) : true,
     sortOrder: Number(row.sort_order ?? 10),
     basicAnalysesLimit: Number(row.basic_analyses_limit ?? 2),
     advancedAnalysesLimit: Number(row.advanced_analyses_limit ?? 2),
-    features: featuresRaw.map((item) => String(item)).filter(Boolean),
+    features: featuresRaw
+      .map((item) => normalizePlanBrandCopy(String(item)))
+      .filter(Boolean),
     version: Number(row.version ?? 1),
     updatedBy: row.updated_by ? String(row.updated_by) : null,
     createdAt: String(row.created_at ?? new Date().toISOString()),
@@ -78,7 +86,7 @@ export function toPublicSubscriptionPlan(
 
   return {
     id: record.id,
-    name: record.name,
+    name: normalizePlanBrandCopy(record.name),
     price: pricePeriod ? `₹${priceAmount}${pricePeriod}` : `₹${priceAmount}`,
     priceAmount,
     pricePeriod,
@@ -87,9 +95,9 @@ export function toPublicSubscriptionPlan(
     currency: "INR",
     badge: record.badge ?? undefined,
     highlighted: record.highlighted,
-    description: record.description,
-    features: [...record.features],
-    ctaLabel: record.ctaLabel,
+    description: normalizePlanBrandCopy(record.description),
+    features: record.features.map((item) => normalizePlanBrandCopy(item)),
+    ctaLabel: normalizePlanBrandCopy(record.ctaLabel),
     isActive: record.isActive,
     sortOrder: record.sortOrder,
     basicAnalysesLimit: record.basicAnalysesLimit,

@@ -24,13 +24,13 @@ export function resolveMemberAvatarAsset(gender: UserGender | null | undefined):
   if (normalized === "male") {
     return {
       avatarSrc: "/images/avatars/male-avatar.png",
-      avatarAlt: "Skinbeauty4u male member illustrated avatar",
+      avatarAlt: "GlowAi4U male member illustrated avatar",
     };
   }
   if (normalized === "female") {
     return {
       avatarSrc: "/images/avatars/female-avatar.png",
-      avatarAlt: "Skinbeauty4u female member illustrated avatar",
+      avatarAlt: "GlowAi4U female member illustrated avatar",
     };
   }
   return {
@@ -91,7 +91,7 @@ export function resolveMemberCardDisplayData(
   const avatar = resolveMemberAvatarAsset(resolvedGender);
 
   return {
-    realName: looksLikeEmailOrId ? "Skinbeauty4u Member" : rawName,
+    realName: looksLikeEmailOrId ? "GlowAi4U Member" : rawName,
     memberId,
     email: cleanEmail || "Not provided",
     maskedEmail: cleanEmail ? maskEmailForPrivacy(cleanEmail) : "Hidden",
@@ -366,12 +366,12 @@ export function renderMemberCardToCanvas(
   ctx.strokeStyle = goldStroke;
   ctx.stroke();
 
-  // Header row: Botanical emblem + Skinbeauty4u wordmark (left) | DIGITAL MEMBER CARD (right)
+  // Header row: Botanical emblem + GlowAi4U wordmark (left) | DIGITAL MEMBER CARD (right)
   drawBotanicalMolecularCrest(ctx, cardX + 94, cardY + 86, 36);
 
   ctx.fillStyle = "#A98650";
   ctx.font = "500 46px Georgia, 'Times New Roman', serif";
-  ctx.fillText("Skinbeauty4u", cardX + 146, cardY + 101);
+  ctx.fillText("GlowAi4U", cardX + 146, cardY + 101);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#8B714A";

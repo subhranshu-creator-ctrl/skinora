@@ -423,7 +423,7 @@ export function SkinbeautyAppShell({
               }`}
             >
               <IconMessageCircle />
-              <span>AI Assistant</span>
+              <span>Glow Ai</span>
             </button>
 
             <button

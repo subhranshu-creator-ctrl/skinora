@@ -334,7 +334,7 @@ globalThis.__sb4uBuildMockSupabase = () => {
           existing = {
             id: userId,
             email,
-            full_name: params?.p_full_name || "Skinbeauty4u Member",
+            full_name: params?.p_full_name || "GlowAi4U Member",
             role,
             plan: role === "founder" ? "founder" : role === "ceo" ? "premium" : "free",
             basic_credits: role === "customer" ? 2 : 999999,

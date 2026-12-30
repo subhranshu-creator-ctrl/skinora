@@ -20,7 +20,7 @@ COSMETIC_DISCLAIMER = (
     "persistent, painful, or worsening skin or scalp symptoms."
 )
 
-# Deterministic SKINBEAUTY formulation-category catalogue (matches ProductsSection upcoming lineup)
+# Deterministic GlowAi4U formulation-category catalogue (matches ProductsSection upcoming lineup)
 SKINBEAUTY_PRODUCT_CATALOGUE: list[dict[str, Any]] = [
     {
         "id": "sb-skin-cleanser-amino",
@@ -526,7 +526,7 @@ def build_skin_routines_and_30_day_plan(
 def build_recommendations(req: RecommendationRequest) -> RoutinePlan:
     """
     Phase 9 Python rule-driven recommendation engine.
-    Matches ingredients & SKINBEAUTY product catalogue items strictly from validated inputs
+    Matches ingredients & GlowAi4U product catalogue items strictly from validated inputs
     while serving structured Skin & Hair routines.
     """
     concerns_lower = " ".join(c.lower() for c in req.detected_concerns)

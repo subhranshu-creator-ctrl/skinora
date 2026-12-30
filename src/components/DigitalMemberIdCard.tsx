@@ -215,7 +215,7 @@ export function DigitalMemberIdCard({
       );
       if (!blob) throw new Error("Unable to render PNG card.");
       const safeId = card.memberId.replace(/[^A-Z0-9-]/gi, "");
-      triggerDownloadBlob(blob, `Skinbeauty4u-Member-Card-${safeId}.png`);
+      triggerDownloadBlob(blob, `GlowAi4U-Member-Card-${safeId}.png`);
     } catch (err) {
       setExportError(
         err instanceof Error ? err.message : "Unable to download PNG card."
@@ -248,7 +248,7 @@ export function DigitalMemberIdCard({
       const safeId = card.memberId.replace(/[^A-Z0-9-]/gi, "");
       triggerDownloadBlob(
         new Blob([pdfBuffer], { type: "application/pdf" }),
-        `Skinbeauty4u-Member-Card-${safeId}.pdf`
+        `GlowAi4U-Member-Card-${safeId}.pdf`
       );
     } catch (err) {
       setExportError(
@@ -274,7 +274,7 @@ export function DigitalMemberIdCard({
               <div className="flex items-center gap-3 text-[#A98650]">
                 <BotanicalMolecularCrest className="h-9 w-9 sm:h-11 sm:w-11 shrink-0" />
                 <span className="font-display text-[26px] sm:text-[31px] leading-none tracking-[0.01em] text-[#A98650]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </span>
               </div>
               <span

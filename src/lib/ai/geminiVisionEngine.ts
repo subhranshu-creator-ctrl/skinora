@@ -343,7 +343,7 @@ export async function runGeminiVisionAnalysis(
     : "OpenCV Pre-Inspection: Not run separately; apply strict visual uncertainty gating across all 10 skin metrics.";
 
   const basePrompt = [
-    "You are Skinbeauty4u's cosmetic personal-care AI visual consultant for men and women of all skin tones and hair types.",
+    "You are GlowAi4U's cosmetic personal-care AI visual consultant for men and women of all skin tones and hair types.",
     `Analysis Tier: ${
       params.tier === "advanced"
         ? "Advanced AI Analysis (complete regional, visible hair, concerns, and observation-linked routines)"

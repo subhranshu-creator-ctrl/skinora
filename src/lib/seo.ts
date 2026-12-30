@@ -1,5 +1,5 @@
 export const SITE_URL = "https://skinora-sand.vercel.app";
-export const BRAND_NAME = "Skinbeauty4u";
+export const BRAND_NAME = "GlowAi4U";
 export const BRAND_TAGLINE = "YOUR SKIN, YOUR HAIR, OUR SCIENCE";
 export const OFFICIAL_LOGO_URL = `${SITE_URL}/images/skinbeauty-logo.png`;
 export const INSTAGRAM_HANDLE = "@care.skinbeauty4u";
@@ -38,26 +38,26 @@ const LEADERSHIP_REGISTRY: PublicLeadershipProfile[] = [
     slug: "/cofounder",
     name: "Subhranshu Sekhar Panda",
     designation: "Co-Founder & CEO",
-    organizationDesignation: "Co-Founder and CEO of Skinbeauty4u",
-    pageTitle: "Subhranshu Sekhar – Co-Founder & CEO of Skinbeauty4u",
+    organizationDesignation: "Co-Founder and CEO of GlowAi4U",
+    pageTitle: "Subhranshu Sekhar – Co-Founder & CEO of GlowAi4U",
     shortBio:
-      "Subhranshu Sekhar Panda is Co-Founder & CEO of Skinbeauty4u, an AI-powered skin analysis and personalised skincare guidance online platform.",
+      "Subhranshu Sekhar Panda is Co-Founder & CEO of GlowAi4U, an AI-powered skin analysis and personalised skincare guidance online platform.",
     paragraphs: [
-      "Subhranshu Sekhar Panda (publicly known as Subhranshu Sekhar) serves as Co-Founder and Chief Executive Officer (CEO) of Skinbeauty4u, guiding the platform's overall product vision, architecture direction, and digital customer experience.",
-      "Background & Journey: Driven by a strong interest in practical beauty-technology and accessible self-care education, Subhranshu co-founded Skinbeauty4u to transform fragmented online skincare guesswork into a structured, transparent, digital-first experience.",
-      "Role & Contributions to Skinbeauty4u: As Co-Founder and CEO, he oversees the core AI skin and visible hair analysis workflows, structured AI assessment report design, user privacy safeguards, transparent pricing governance, and end-to-end platform quality across the Skinbeauty4u ecosystem.",
+      "Subhranshu Sekhar Panda (publicly known as Subhranshu Sekhar) serves as Co-Founder and Chief Executive Officer (CEO) of GlowAi4U, guiding the platform's overall product vision, architecture direction, and digital customer experience.",
+      "Background & Journey: Driven by a strong interest in practical beauty-technology and accessible self-care education, Subhranshu co-founded GlowAi4U to transform fragmented online skincare guesswork into a structured, transparent, digital-first experience.",
+      "Role & Contributions to GlowAi4U: As Co-Founder and CEO, he oversees the core AI skin and visible hair analysis workflows, structured AI assessment report design, user privacy safeguards, transparent pricing governance, and end-to-end platform quality across the GlowAi4U ecosystem.",
       "Leadership Principle: Subhranshu champions calm, honest beauty-tech communication — clearly separating cosmetic visual insights from medical diagnosis while helping everyday users make informed personal-care choices with confidence.",
     ],
     whyFounded: [
       "Everyday consumers often navigate conflicting skincare advice, confusing ingredient lists, and expensive guesswork without knowing which visible characteristics matter most for their routine.",
-      "Skinbeauty4u was created to remove unnecessary complexity: giving individuals a quiet, thoughtful online space to examine visible skin indicators, learn what their skin may respond to, and build consistent morning and evening habits with confidence.",
+      "GlowAi4U was created to remove unnecessary complexity: giving individuals a quiet, thoughtful online space to examine visible skin indicators, learn what their skin may respond to, and build consistent morning and evening habits with confidence.",
     ],
     vision:
       "To make intelligent, understandable, and transparent skincare education accessible to everyone — free from intimidating jargon or unrealistic promises.",
     mission:
       "To empower individuals with accessible AI-assisted visible skin insights, structured cosmetic routine guidance, and honest reporting that respects personal privacy and clarity.",
     platformOverview:
-      "Skinbeauty4u combines guided facial photo assessment, AI-assisted visual analysis across key surface dimensions (texture appearance, tone evenness, visible blemish activity, surface oil balance, and pore appearance), personalised routine steps, and verifiable digital reports designed strictly for informational and cosmetic self-care guidance.",
+      "GlowAi4U combines guided facial photo assessment, AI-assisted visual analysis across key surface dimensions (texture appearance, tone evenness, visible blemish activity, surface oil balance, and pore appearance), personalised routine steps, and verifiable digital reports designed strictly for informational and cosmetic self-care guidance.",
     portraitRelPath: COFOUNDER_PORTRAIT_REL,
     instagramUrl: INSTAGRAM_URL,
     instagramHandle: INSTAGRAM_HANDLE,
@@ -106,7 +106,7 @@ export function buildOrganizationJsonLd() {
       url: OFFICIAL_LOGO_URL,
     },
     description:
-      "Skinbeauty4u is an AI-powered online skin analysis and personalised skincare guidance startup platform.",
+      "GlowAi4U is an AI-powered online skin analysis and personalised skincare guidance startup platform.",
     founder: {
       "@id": `${SITE_URL}${cofounder.slug}#person`,
     },
@@ -172,7 +172,7 @@ export function buildCofounderProfilePageGraphJsonLd(hasPortrait = false) {
           {
             "@type": "ListItem",
             position: 1,
-            name: "Skinbeauty4u",
+            name: "GlowAi4U",
             item: SITE_URL,
           },
           {

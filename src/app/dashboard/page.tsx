@@ -9,9 +9,9 @@ import { sanitizeDashboardSection } from "@/lib/dashboardSections";
 import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
-  title: "Member Dashboard — Skinbeauty4u",
+  title: "Member Dashboard — GlowAi4U",
   description:
-    "Your personal Skinbeauty4u studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
+    "Your personal GlowAi4U studio for AI skin & hair analysis, history, official PDF reports, plans, and profile settings.",
   robots: { index: false, follow: false },
 };
 
@@ -53,7 +53,7 @@ export default function UserDashboardPage({
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF8F2] flex items-center justify-center font-body text-[15px] text-[#5D584F]">
-          Loading your Skinbeauty4u dashboard...
+          Loading your GlowAi4U dashboard...
         </div>
       }
     >

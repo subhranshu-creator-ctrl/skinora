@@ -856,14 +856,14 @@ export function UserDashboardShell({
             >
               <Image
                 src="/images/skinbeauty-logo.png"
-                alt="Skinbeauty4u"
+                alt="GlowAi4U"
                 width={32}
                 height={32}
                 className="h-8 w-8 object-contain"
               />
               <div className="flex flex-col">
                 <span className="font-display italic text-[21px] font-medium leading-tight text-[#27211C] tracking-[0.02em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </span>
                 <span className="font-label text-[9.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
                   Member Studio
@@ -922,7 +922,7 @@ export function UserDashboardShell({
             <Link href="/" className="shrink-0">
               <Image
                 src="/images/skinbeauty-logo.png"
-                alt="Skinbeauty4u"
+                alt="GlowAi4U"
                 width={28}
                 height={28}
                 className="h-7 w-7 object-contain"
@@ -1019,7 +1019,7 @@ export function UserDashboardShell({
             <div>
               <p className="font-label text-[10.5px] uppercase tracking-[0.14em] text-[#0F3D2E]">
                 <span className="font-display italic text-[14px] normal-case tracking-[0.02em]">
-                  Skinbeauty4u
+                  GlowAi4U
                 </span>{" "}
                 · Personal Care Dashboard
               </p>
@@ -1091,7 +1091,7 @@ export function UserDashboardShell({
                       id="complete-gender-heading"
                       className="font-display text-[22px] sm:text-[24px] leading-tight text-[#27211C]"
                     >
-                      Select your gender to complete your Skinbeauty4u profile
+                      Select your gender to complete your GlowAi4U profile
                     </h2>
                     <p className="font-body text-[13.5px] text-[#5D584F] leading-relaxed">
                       Older accounts do not have a saved gender. Choose Male or Female below to display the matching illustrated avatar on your Digital Member ID card and enable tailored non-diagnostic AI skin analysis.
@@ -1152,14 +1152,14 @@ export function UserDashboardShell({
                     <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
                       Your Feedback Matters ·{" "}
                       <em className="font-display italic normal-case text-[13px] tracking-normal text-[#27211C]">
-                        Skinbeauty4u
+                        GlowAi4U
                       </em>
                     </span>
                     <h2
                       id="dashboard-review-invite-heading"
                       className="font-display text-[25px] sm:text-[29px] leading-tight text-[#27211C]"
                     >
-                      How was your Skinbeauty4u experience?
+                      How was your GlowAi4U experience?
                     </h2>
                     <p className="font-body text-[14px] text-[#5D584F] leading-relaxed">
                       Your feedback helps us improve our AI skin analysis and personalised skincare experience.
@@ -1169,7 +1169,7 @@ export function UserDashboardShell({
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                     <div
                       role="radiogroup"
-                      aria-label="Rate your Skinbeauty4u experience"
+                      aria-label="Rate your GlowAi4U experience"
                       className="inline-flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#DFD5BE] px-3.5 py-2"
                     >
                       {[1, 2, 3, 4, 5].map((star) => {
@@ -2270,7 +2270,7 @@ export function UserDashboardShell({
                     No PDF reports available yet
                   </p>
                   <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
-                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">Skinbeauty4u</em> PDF analysis report with verification ID.
+                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">GlowAi4U</em> PDF analysis report with verification ID.
                   </p>
                   <button
                     type="button"
@@ -3115,7 +3115,7 @@ export function UserDashboardShell({
                       Digital Member ID Card
                     </h3>
                     <p className="font-body text-[13.5px] text-[#5D584F]">
-                      View or download your personalised Skinbeauty4u digital member card featuring your permanent Member ID ({user.memberId || "Pending Sync"}), gender-based avatar, current subscription plan, and active account status.
+                      View or download your personalised GlowAi4U digital member card featuring your permanent Member ID ({user.memberId || "Pending Sync"}), gender-based avatar, current subscription plan, and active account status.
                     </p>
                   </div>
                   <button
@@ -3459,7 +3459,7 @@ export function UserDashboardShell({
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E5DEC9]">
               <div>
                 <span className="font-label text-[10px] uppercase tracking-[0.16em] text-[#7A6448]">
-                  Skinbeauty4u Feedback
+                  GlowAi4U Feedback
                 </span>
                 <h3
                   id="dashboard-review-modal-title"

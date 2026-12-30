@@ -12,9 +12,9 @@ import {
 import { buildSignInRedirectHref } from "@/lib/safeRedirect";
 
 export const metadata: Metadata = {
-  title: "CEO Control Centre — Skinbeauty4u",
+  title: "CEO Control Centre — GlowAi4U",
   description:
-    "Private CEO Control Centre for managing Skinbeauty4u operations, users, AI models, credits, reviews, and website governance.",
+    "Private CEO Control Centre for managing GlowAi4U operations, users, AI models, credits, reviews, and website governance.",
   robots: { index: false, follow: false },
 };
 
@@ -50,7 +50,7 @@ async function CeoGate() {
             Access Restricted
           </h1>
           <p className="font-body text-[14px] text-[#5D584F] mt-2 leading-relaxed">
-            {guard.error} Only the verified Skinbeauty4u Chief Executive Officer account may access this control centre.
+            {guard.error} Only the verified GlowAi4U Chief Executive Officer account may access this control centre.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
@@ -89,7 +89,7 @@ export default function CeoPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF8F2] flex items-center justify-center font-body text-[15px] text-[#5D584F]">
-          Verifying Skinbeauty4u CEO credentials...
+          Verifying GlowAi4U CEO credentials...
         </div>
       }
     >
