@@ -454,25 +454,40 @@ def run_skin_analysis_pipeline(
         else:
             merged_regions.append(region)
 
-    # Deterministic Surface Shine assessment (T-zone specular highlight ratio vs cheeks)
+    # Deterministic Surface Shine assessment anchored to Metric #9 (`surface_shine`)
     dims_by_id = {d.dimension_id: d for d in all_dimensions}
     shine_sig = pre.cielab_metrics or {}
     over_ratio = float(pre.quality.overexposed_ratio or 0.0)
+    shine_dim = dims_by_id.get("surface_shine")
     clarity_score = dims_by_id.get("surface_clarity")
-    shine_score = round(
-        max(35.0, min(95.0, (clarity_score.score if clarity_score and clarity_score.score is not None else 76.0) - over_ratio * 28.0)),
-        1,
-    )
-    shine_level = (
-        "Balanced matte-natural finish"
-        if shine_score >= 76.0
-        else ("Mild T-zone surface shine" if shine_score >= 60.0 else "Notable specular surface shine")
-    )
+    if shine_dim and shine_dim.available and shine_dim.score is not None:
+        shine_score = float(shine_dim.score)
+        shine_conf = float(shine_dim.confidence)
+    elif shine_dim and not shine_dim.available:
+        shine_score = None  # type: ignore[assignment]
+        shine_conf = 0.0
+    else:
+        shine_score = round(
+            max(35.0, min(95.0, (clarity_score.score if clarity_score and clarity_score.score is not None else 76.0) - over_ratio * 28.0)),
+            1,
+        )
+        shine_conf = round(min(0.84, float(pre.quality.quality_confidence or 0.72)), 2)
+
+    if shine_score is None:
+        shine_level = "Not assessable"
+        shine_explanation = shine_dim.unavailable_reason if shine_dim else "Extreme glare/lighting limits sheen inspection."
+    else:
+        shine_level = (
+            "Balanced matte-natural finish"
+            if shine_score >= 76.0
+            else ("Mild T-zone surface shine" if shine_score >= 60.0 else "Notable specular surface shine")
+        )
+        shine_explanation = "Evaluates T-zone specular light reflection balance relative to surrounding facial cheeks."
     surface_shine_assessment = {
         "score": shine_score,
         "status": shine_level,
-        "confidence": round(min(0.84, float(pre.quality.quality_confidence or 0.72)), 2),
-        "explanation": "Evaluates surface light reflection balance from forehead/nose highlights relative to surrounding facial zones.",
+        "confidence": shine_conf,
+        "explanation": shine_explanation,
         "supporting_evidence": f"Highlight clipping ratio {over_ratio * 100:.1f}%, lighting {pre.quality.lighting_status}.",
         "ita_tone_band": shine_sig.get("ita_tone_band"),
     }
@@ -690,11 +705,11 @@ def run_skin_analysis_pipeline(
         shaped_plan_30 = plan_30
         shaped_regions = merged_regions
         available_features = [
-            "Complete Skin Index & Weighting",
-            "8 Detailed Dimension Scores",
-            "Interactive 7/8-Zone Facial Mapping",
-            "Gemini Vision + CV Characteristic Findings",
-            "Personalised Skin Consultation (AM/PM/Ingredients/Habits)",
+            "Complete Skin Index & Documented Methodology",
+            "10 Validated Skin Dimension Scores",
+            "Facial Landmarks & Interactive 8-Zone Mapping",
+            "Gemini Vision + OpenCV Characteristic Findings",
+            "Personalised Skin Guidance (AM/PM/Ingredients/Habits)",
             "All Detailed Concerns (9-Field Insights)",
             "Complete Ingredient Intelligence (8 Actives)",
             "30-Day Progressive Skincare Plan",
@@ -714,8 +729,8 @@ def run_skin_analysis_pipeline(
             for r in merged_regions
         ]
         available_features = [
-            "Overall Skin Index",
-            "8 Basic Skin Dimensions",
+            "Overall Skin Index & Methodology",
+            "10 Basic Skin Dimensions",
             "Top 3 Visible Concerns",
             "Basic Facial Observations",
             "Basic AM & PM Routine",
@@ -824,6 +839,7 @@ def run_skin_analysis_pipeline(
             else summary
         ),
         "skin_index": skin_index,
+        "scoring_methodology": phase1["scoring_methodology"],
         "dimension_scores": all_dimensions,
         "region_assessments": shaped_regions,
         "structured_concerns": visible_concerns,

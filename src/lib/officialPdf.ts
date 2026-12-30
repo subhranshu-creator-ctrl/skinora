@@ -972,14 +972,38 @@ export function generateOfficialStoredAnalysisPdf(
       }
 
       if (dimensions.length > 0) {
-        addH("SKIN APPEARANCE DIMENSIONS BREAKDOWN");
+        addH(`SKIN APPEARANCE METRICS BREAKDOWN (${dimensions.length} VALIDATED DIMENSIONS)`);
         dimensions.forEach((d) => {
           if (d.available && typeof d.score === "number") {
-            addBullet(String(d.label), `${d.score}/100 (${String(d.status_label || "")})`);
+            const confStr =
+              typeof d.confidence === "number"
+                ? ` | Conf ${Math.round(Number(d.confidence) * 100)}%`
+                : "";
+            const marginStr =
+              typeof d.uncertainty_margin === "number"
+                ? ` (±${d.uncertainty_margin})`
+                : "";
+            addBullet(
+              String(d.label),
+              `${d.score}/100 (${String(d.status_label || "")}${confStr}${marginStr})`
+            );
           } else {
-            addBullet(String(d.label), `Not assessable - ${String(d.unavailable_reason || "Insufficient evidence")}`);
+            addBullet(
+              String(d.label),
+              `Not assessable - ${String(d.unavailable_reason || "Insufficient evidence")}`
+            );
           }
         });
+      }
+
+      const methObj = (adv.scoring_methodology ??
+        (skinIndex ? skinIndex.scoring_methodology : null)) as AdvRecord | null;
+      if (methObj && typeof methObj.summary === "string") {
+        addH("DOCUMENTED SCORING METHODOLOGY");
+        addB(`${String(methObj.version || "skin-index-v2.0.0")}: ${String(methObj.summary)}`);
+        if (typeof methObj.uncertainty_model === "string" && methObj.uncertainty_model) {
+          addBullet("Uncertainty Model", methObj.uncertainty_model);
+        }
       }
     }
   );

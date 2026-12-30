@@ -9,6 +9,10 @@ import {
   type ClientQualityTelemetry,
 } from "@/lib/ai/advancedReportBuilder";
 import {
+  inspectSkinWithOpenCvBridge,
+  type OpenCvSkinInspection,
+} from "@/lib/ai/cvBridge";
+import {
   createDiagnosticRequestId,
   recordDiagnosticEvent,
   type DiagnosticStage,
@@ -321,10 +325,45 @@ export async function POST(request: Request) {
       );
     }
 
-    const qualitySummary = computeImageQualitySummary(
+    let qualitySummary = computeImageQualitySummary(
       { width: inspected.width, height: inspected.height },
       clientQuality
     );
+
+    let cvInspection: OpenCvSkinInspection | null = null;
+    if (focus !== "hair-and-scalp") {
+      cvInspection = await inspectSkinWithOpenCvBridge({
+        bytes: inspected.bytes,
+        mimeType: inspected.mimeType,
+        fileName: file.name,
+      });
+      if (cvInspection?.quality_metrics) {
+        qualitySummary = {
+          ...qualitySummary,
+          width: cvInspection.quality_metrics.width || qualitySummary.width,
+          height: cvInspection.quality_metrics.height || qualitySummary.height,
+          blur_score: cvInspection.quality_metrics.blur_score ?? qualitySummary.blur_score,
+          blur_status: cvInspection.quality_metrics.blur_status ?? qualitySummary.blur_status,
+          lighting_status: cvInspection.quality_metrics.lighting_status ?? qualitySummary.lighting_status,
+          white_balance_status:
+            cvInspection.quality_metrics.white_balance_status ?? qualitySummary.white_balance_status,
+          shadow_status:
+            cvInspection.quality_metrics.shadow_status === "not_applicable"
+              ? qualitySummary.shadow_status
+              : cvInspection.quality_metrics.shadow_status,
+          image_quality_score:
+            cvInspection.quality_metrics.image_quality_score ?? qualitySummary.image_quality_score,
+          quality_status:
+            cvInspection.quality_metrics.quality_status ?? qualitySummary.quality_status,
+          quality_confidence:
+            cvInspection.quality_metrics.quality_confidence ?? qualitySummary.quality_confidence,
+          quality_observations:
+            cvInspection.quality_metrics.quality_observations?.length
+              ? cvInspection.quality_metrics.quality_observations
+              : qualitySummary.quality_observations,
+        };
+      }
+    }
 
     stageRef.current = "quota_check";
     const requiredCost = getConfiguredAnalysisCreditCost(tier);
@@ -470,6 +509,7 @@ export async function POST(request: Request) {
             gender: trustedGender,
             concerns: runtimeConcerns,
             qualitySummary,
+            cvInspection,
           },
           { requestId }
         );
@@ -484,6 +524,7 @@ export async function POST(request: Request) {
           focus,
           quality: qualitySummary,
           concerns: runtimeConcerns,
+          cvInspection,
         });
 
         const markers = visionResult.output.markers

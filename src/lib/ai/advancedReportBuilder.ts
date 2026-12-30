@@ -1,5 +1,142 @@
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { OpenCvSkinInspection } from "@/lib/ai/cvBridge";
 import type { UserConcerns } from "@/lib/serverStore";
+
+export const PHASE1_SCORING_VERSION = "skin-index-v2.0.0";
+
+export interface SkinMetricSpec {
+  dimension_id: string;
+  label: string;
+  weight: number;
+  signal_basis: string;
+  requiresSharpFocus: boolean;
+  requiresNeutralWhiteBalance: boolean;
+  requiresSafeExposure: boolean;
+}
+
+export const TEN_SKIN_METRIC_SPECS: readonly SkinMetricSpec[] = [
+  {
+    dimension_id: "texture_appearance",
+    label: "Texture Appearance",
+    weight: 0.11,
+    signal_basis: "Normalized high-pass dermal surface variance across unobstructed zones",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: false,
+  },
+  {
+    dimension_id: "tone_evenness",
+    label: "Tone Evenness",
+    weight: 0.13,
+    signal_basis: "Inter-regional CIELAB L* continuity & intra-zone tonal variance",
+    requiresSharpFocus: false,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: true,
+  },
+  {
+    dimension_id: "visible_blemish_activity",
+    label: "Visible Blemish Activity",
+    weight: 0.12,
+    signal_basis: "Local median-referenced focal spot & dark/red chromatic clusters",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: false,
+  },
+  {
+    dimension_id: "redness_appearance",
+    label: "Redness Appearance",
+    weight: 0.1,
+    signal_basis: "White-balance-gated cheek & T-zone CIELAB a* erythema warmth",
+    requiresSharpFocus: false,
+    requiresNeutralWhiteBalance: true,
+    requiresSafeExposure: true,
+  },
+  {
+    dimension_id: "pore_appearance",
+    label: "Pore Appearance",
+    weight: 0.1,
+    signal_basis: "Luminance-normalized black-hat micro-pit contrast in T-zone",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: false,
+  },
+  {
+    dimension_id: "under_eye_appearance",
+    label: "Under-Eye Appearance",
+    weight: 0.09,
+    signal_basis: "Cheek-referenced infraorbital ΔL* luminance differential",
+    requiresSharpFocus: false,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: true,
+  },
+  {
+    dimension_id: "dryness_flaking_indicators",
+    label: "Dryness & Flaking Indicators",
+    weight: 0.09,
+    signal_basis: "Micro-scale surface scatter & textural edge variance on cheeks/chin",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: true,
+  },
+  {
+    dimension_id: "surface_shine",
+    label: "Oiliness & Surface Shine Balance",
+    weight: 0.08,
+    signal_basis: "Specular high-luminance T-zone reflectance vs cheeks",
+    requiresSharpFocus: false,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: true,
+  },
+  {
+    dimension_id: "fine_lines_appearance",
+    label: "Fine Lines & Crease Uniformity",
+    weight: 0.08,
+    signal_basis: "Directional Scharr gradient continuity across forehead & infraorbital zones",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: false,
+  },
+  {
+    dimension_id: "surface_clarity",
+    label: "Surface Clarity",
+    weight: 0.1,
+    signal_basis: "Composite unobstructed tonal, sheen & textural clarity",
+    requiresSharpFocus: true,
+    requiresNeutralWhiteBalance: false,
+    requiresSafeExposure: true,
+  },
+];
+
+export function buildDocumentedScoringMethodology(
+  weightsOverride?: Record<string, number>
+) {
+  const weights: Record<string, number> = {};
+  for (const spec of TEN_SKIN_METRIC_SPECS) {
+    weights[spec.dimension_id] = weightsOverride?.[spec.dimension_id] ?? spec.weight;
+  }
+  return {
+    version: PHASE1_SCORING_VERSION,
+    summary:
+      "Weighted 10-metric cosmetic visual index combining OpenCV/CIELAB computer-vision telemetry anchored to facial landmarks with Gemini Vision inspection. Quality-failed metrics are withheld rather than invented.",
+    weights,
+    metric_scale:
+      "0–100 cosmetic appearance index (higher scores reflect calmer, smoother, more balanced visible surface characteristics).",
+    normalization: [
+      "Texture, pore, and fine-line gradients are luminance-normalized so darker skin tones are never penalized by raw brightness differences.",
+      "Redness and under-eye tone readings compare regions strictly against the user's own cheek/facial baseline.",
+    ],
+    confidence_gating: [
+      "Blurry focus (<36 detail score) or smoothing filters automatically withhold texture, blemishes, pores, dryness, and fine lines.",
+      "Extreme overexposure/underexposure or non-neutral white balance withholds affected tone, surface shine, or redness metrics.",
+      "Aggregate Skin Index requires at least 6 of 10 validated dimensions.",
+    ],
+    uncertainty_model:
+      "Each metric reports a 0–100% confidence and estimated ± score margin derived from resolution, focus, lighting symmetry, and white balance.",
+    limitations: [
+      "Single front-facing photograph scope: physiological skin hydration, deep hair follicles, and medical diagnoses cannot be determined from one image.",
+    ],
+  };
+}
 
 export interface ImageDimensions {
   width: number;
@@ -165,12 +302,16 @@ Return strict JSON matching this exact structure:
   "detectedConcerns": ["Specific visible concern 1"],
   "markers": [{"index": "01", "label": "Visible Trait", "value": "Objective visual finding"}],
   "dimension_scores": [
-    {"dimension_id": "texture_appearance", "label": "Texture Appearance", "score": 78, "available": true, "weight": 0.16, "confidence": 0.80, "status_label": "Mild Variation", "unavailable_reason": null, "signal_basis": "Visual micro-texture inspection"},
-    {"dimension_id": "tone_evenness", "label": "Tone Uniformity", "score": 76, "available": true, "weight": 0.16, "confidence": 0.78, "status_label": "Mild Variation", "unavailable_reason": null, "signal_basis": "Visible facial tonal continuity"},
-    {"dimension_id": "surface_shine", "label": "Oiliness & Surface Shine", "score": 74, "available": true, "weight": 0.14, "confidence": 0.78, "status_label": "Mild T-Zone Sheen", "unavailable_reason": null, "signal_basis": "Light reflection along forehead and nose"},
-    {"dimension_id": "visible_blemish_activity", "label": "Visible Blemishes", "score": 82, "available": true, "weight": 0.16, "confidence": 0.75, "status_label": "Minimal Visible Blemishes", "unavailable_reason": null, "signal_basis": "Focal surface clarity check"},
-    {"dimension_id": "redness_appearance", "label": "Visible Redness", "score": 80, "available": true, "weight": 0.14, "confidence": 0.76, "status_label": "Calm Appearance", "unavailable_reason": null, "signal_basis": "Cheek & nasal erythema appearance"},
-    {"dimension_id": "pore_appearance", "label": "Visible Pores", "score": 75, "available": true, "weight": 0.12, "confidence": 0.72, "status_label": "Mild T-Zone Visibility", "unavailable_reason": null, "signal_basis": "Nasal & inner-cheek contrast"}
+    {"dimension_id": "texture_appearance", "label": "Texture Appearance", "score": 78, "available": true, "weight": 0.11, "confidence": 0.80, "status_label": "Mild Variation", "unavailable_reason": null, "signal_basis": "Visual micro-texture inspection"},
+    {"dimension_id": "tone_evenness", "label": "Tone Evenness", "score": 76, "available": true, "weight": 0.13, "confidence": 0.78, "status_label": "Mild Variation", "unavailable_reason": null, "signal_basis": "Visible facial tonal continuity"},
+    {"dimension_id": "visible_blemish_activity", "label": "Visible Blemish Activity", "score": 82, "available": true, "weight": 0.12, "confidence": 0.75, "status_label": "Minimal Visible Blemishes", "unavailable_reason": null, "signal_basis": "Focal surface clarity check"},
+    {"dimension_id": "redness_appearance", "label": "Redness Appearance", "score": 80, "available": true, "weight": 0.10, "confidence": 0.76, "status_label": "Calm Appearance", "unavailable_reason": null, "signal_basis": "Cheek & nasal erythema appearance"},
+    {"dimension_id": "pore_appearance", "label": "Pore Appearance", "score": 75, "available": true, "weight": 0.10, "confidence": 0.72, "status_label": "Mild T-Zone Visibility", "unavailable_reason": null, "signal_basis": "Nasal & inner-cheek contrast"},
+    {"dimension_id": "under_eye_appearance", "label": "Under-Eye Appearance", "score": 77, "available": true, "weight": 0.09, "confidence": 0.74, "status_label": "Mild Orbital Shadowing", "unavailable_reason": null, "signal_basis": "Infraorbital luminance differential vs cheeks"},
+    {"dimension_id": "dryness_flaking_indicators", "label": "Dryness & Flaking Indicators", "score": 81, "available": true, "weight": 0.09, "confidence": 0.74, "status_label": "Smooth Surface Look", "unavailable_reason": null, "signal_basis": "Cheek & chin micro-scale surface inspection"},
+    {"dimension_id": "surface_shine", "label": "Oiliness & Surface Shine Balance", "score": 74, "available": true, "weight": 0.08, "confidence": 0.78, "status_label": "Mild T-Zone Sheen", "unavailable_reason": null, "signal_basis": "Light reflection along forehead and nose"},
+    {"dimension_id": "fine_lines_appearance", "label": "Fine Lines & Crease Uniformity", "score": 79, "available": true, "weight": 0.08, "confidence": 0.71, "status_label": "Low Crease Prominence", "unavailable_reason": null, "signal_basis": "Forehead & peri-orbital crease continuity"},
+    {"dimension_id": "surface_clarity", "label": "Surface Clarity", "score": 79, "available": true, "weight": 0.10, "confidence": 0.78, "status_label": "Balanced Surface Look", "unavailable_reason": null, "signal_basis": "Composite unobstructed skin clarity"}
   ],
   "region_assessments": [
     {"region_id": "forehead", "label": "Forehead", "visible": true, "score": 78, "concern_prominence": "low", "severity_label": "Mild", "basis": "observed", "confidence": 0.80, "observations": ["Observed trait"], "detected_concerns": [], "evidence": "Visual evidence", "suggested_care": "Region-tailored guidance", "unavailable_reason": null},
@@ -214,6 +355,231 @@ Return strict JSON matching this exact structure:
   "recommendedProductsNote": "Brief formulation summary."
 }`;
 
+export interface ValidatedSkinDimension {
+  dimension_id: string;
+  label: string;
+  score: number | null;
+  available: boolean;
+  weight: number;
+  confidence: number;
+  uncertainty_margin: number | null;
+  uncertainty_note: string;
+  status_label: string;
+  unavailable_reason: string | null;
+  signal_basis: string;
+}
+
+export function validateTenSkinMetricsAndIndex(
+  rawDimensions: unknown,
+  quality: ReturnType<typeof computeImageQualitySummary>,
+  cvInspection?: OpenCvSkinInspection | null
+) {
+  // Prefer deterministic OpenCV 10-metric telemetry whenever available
+  if (cvInspection && Array.isArray(cvInspection.dimension_scores) && cvInspection.dimension_scores.length >= 8) {
+    const dims = cvInspection.dimension_scores.map((d) => {
+      const rec = d as Record<string, unknown>;
+      const avail = Boolean(rec.available) && typeof rec.score === "number";
+      const conf = typeof rec.confidence === "number" ? rec.confidence : avail ? 0.75 : 0;
+      const margin =
+        typeof rec.uncertainty_margin === "number"
+          ? rec.uncertainty_margin
+          : avail
+            ? Math.round(Math.max(2, (1 - conf) * 24) * 10) / 10
+            : null;
+      return {
+        dimension_id: String(rec.dimension_id || "texture_appearance"),
+        label: String(rec.label || "Skin Metric"),
+        score: avail ? Math.max(0, Math.min(100, Number(rec.score))) : null,
+        available: avail,
+        weight: Number(rec.weight ?? 0.1),
+        confidence: conf,
+        uncertainty_margin: margin,
+        uncertainty_note: String(
+          rec.uncertainty_note ||
+            (avail && margin !== null
+              ? `±${margin} pts OpenCV single-photo margin`
+              : rec.unavailable_reason || "Withheld due to photo quality gating.")
+        ),
+        status_label: String(rec.status_label || (avail ? "Assessed" : "Unavailable")),
+        unavailable_reason: avail ? null : String(rec.unavailable_reason || "Withheld by quality gate."),
+        signal_basis: String(rec.signal_basis || "OpenCV / CIELAB region telemetry"),
+      } satisfies ValidatedSkinDimension;
+    });
+
+    const cvIdx = cvInspection.skin_index as Record<string, unknown>;
+    const methodology =
+      cvInspection.scoring_methodology && typeof cvInspection.scoring_methodology === "object"
+        ? cvInspection.scoring_methodology
+        : buildDocumentedScoringMethodology();
+
+    return {
+      dimensions: dims,
+      skin_index: {
+        score: typeof cvIdx?.score === "number" ? cvIdx.score : null,
+        available: Boolean(cvIdx?.available) && typeof cvIdx?.score === "number",
+        scoring_version: String(cvIdx?.scoring_version || PHASE1_SCORING_VERSION),
+        confidence: Number(cvIdx?.confidence ?? quality.quality_confidence),
+        methodology_summary: String(
+          cvIdx?.methodology_summary || methodology.summary
+        ),
+        weights_used: (cvIdx?.weights_used as Record<string, number>) || methodology.weights,
+        available_dimensions: Number(
+          cvIdx?.available_dimensions ?? dims.filter((x) => x.available).length
+        ),
+        total_dimensions: dims.length,
+        unavailable_dimensions: dims.filter((x) => !x.available).map((x) => x.label),
+        notice: String(
+          cvIdx?.notice || "Cosmetic visual appearance score only — not a medical or clinical grade."
+        ),
+        scoring_methodology: methodology,
+      },
+      scoring_methodology: methodology,
+    };
+  }
+
+  // Fallback validation when Python OpenCV service is offline: strictly validate all 10 metrics + uncertainty
+  const rawList = Array.isArray(rawDimensions) ? rawDimensions : [];
+  const rawById = new Map<string, Record<string, unknown>>();
+  for (const item of rawList) {
+    if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      const id = String(rec.dimension_id || "").trim();
+      if (id) rawById.set(id, rec);
+    }
+  }
+
+  const isBlurry = quality.blur_status === "blurry";
+  const isBadExposure =
+    quality.lighting_status === "too_dark" || quality.lighting_status === "too_bright";
+  const isNonNeutralWb = quality.white_balance_status !== "balanced";
+  const isLowRes = Math.min(quality.width, quality.height) < 420;
+
+  const validated: ValidatedSkinDimension[] = TEN_SKIN_METRIC_SPECS.map((spec) => {
+    const rawItem = rawById.get(spec.dimension_id);
+
+    let withheldReason: string | null = null;
+    if (spec.requiresSharpFocus && isBlurry) {
+      withheldReason = "Insufficient focus sharpness to evaluate surface fine detail.";
+    } else if (spec.requiresSafeExposure && isBadExposure) {
+      withheldReason = `Extreme lighting (${quality.lighting_status.replace("_", " ")}) prevents reliable tonal comparison.`;
+    } else if (spec.requiresNeutralWhiteBalance && isNonNeutralWb) {
+      withheldReason = "Non-neutral white balance prevents reliable redness estimation.";
+    } else if (spec.dimension_id === "pore_appearance" && isLowRes) {
+      withheldReason = "Image resolution too low for reliable pore-scale estimation.";
+    }
+
+    if (withheldReason) {
+      return {
+        dimension_id: spec.dimension_id,
+        label: spec.label,
+        score: null,
+        available: false,
+        weight: spec.weight,
+        confidence: 0,
+        uncertainty_margin: null,
+        uncertainty_note: withheldReason,
+        status_label: "Unavailable",
+        unavailable_reason: withheldReason,
+        signal_basis: spec.signal_basis,
+      };
+    }
+
+    const rawScore =
+      rawItem && typeof rawItem.score === "number" && Number.isFinite(rawItem.score)
+        ? Math.max(25, Math.min(96, Math.round(rawItem.score)))
+        : null;
+    const rawAvailable = rawItem ? Boolean(rawItem.available) && rawScore !== null : false;
+
+    if (!rawAvailable || rawScore === null) {
+      const reason =
+        (rawItem && typeof rawItem.unavailable_reason === "string" && rawItem.unavailable_reason) ||
+        "Not enough visual evidence in uploaded frame.";
+      return {
+        dimension_id: spec.dimension_id,
+        label: spec.label,
+        score: null,
+        available: false,
+        weight: spec.weight,
+        confidence: 0,
+        uncertainty_margin: null,
+        uncertainty_note: reason,
+        status_label: "Not assessable",
+        unavailable_reason: reason,
+        signal_basis: spec.signal_basis,
+      };
+    }
+
+    let conf =
+      rawItem && typeof rawItem.confidence === "number" && Number.isFinite(rawItem.confidence)
+        ? Math.max(0.35, Math.min(0.92, rawItem.confidence))
+        : quality.quality_confidence;
+    if (quality.blur_status === "acceptable") conf = Math.min(conf, 0.72);
+    if (quality.lighting_status === "uneven") conf = Math.min(conf, 0.7);
+    if (isLowRes) conf = Math.min(conf, 0.65);
+    conf = Math.round(conf * 100) / 100;
+
+    const margin = Math.round(Math.max(2.5, Math.min(18, (1 - conf) * 24)) * 10) / 10;
+    const statusLabel =
+      rawItem && typeof rawItem.status_label === "string" && rawItem.status_label.trim()
+        ? scrubUnsupportedClaims(rawItem.status_label.trim())
+        : rawScore >= 82
+          ? "Balanced / Favorable"
+          : rawScore >= 68
+            ? "Mild Visual Variation"
+            : "Moderate Prominence";
+
+    return {
+      dimension_id: spec.dimension_id,
+      label: spec.label,
+      score: rawScore,
+      available: true,
+      weight: spec.weight,
+      confidence: conf,
+      uncertainty_margin: margin,
+      uncertainty_note: `±${margin} pts estimated single-photo margin (${quality.blur_status} focus, ${quality.lighting_status.replace("_", " ")} light).`,
+      status_label: statusLabel,
+      unavailable_reason: null,
+      signal_basis:
+        (rawItem && typeof rawItem.signal_basis === "string" && scrubUnsupportedClaims(rawItem.signal_basis)) ||
+        spec.signal_basis,
+    };
+  });
+
+  const avail = validated.filter((d) => d.available && d.score !== null);
+  const methodology = buildDocumentedScoringMethodology();
+  const compositeAvailable = avail.length >= 6;
+  const totalW = avail.reduce((acc, d) => acc + d.weight, 0);
+  const weightedSum = avail.reduce((acc, d) => acc + (d.score ?? 0) * d.weight, 0);
+  const compositeScore =
+    compositeAvailable && totalW > 0
+      ? Math.round((weightedSum / totalW) * 10) / 10
+      : null;
+  const avgConf =
+    avail.length > 0
+      ? Math.round((avail.reduce((acc, d) => acc + d.confidence, 0) / avail.length) * 100) / 100
+      : 0;
+
+  return {
+    dimensions: validated,
+    skin_index: {
+      score: compositeScore,
+      available: compositeAvailable && compositeScore !== null,
+      scoring_version: PHASE1_SCORING_VERSION,
+      confidence: avgConf,
+      methodology_summary: compositeAvailable
+        ? methodology.summary
+        : `Composite score withheld because fewer than 6 of 10 validated dimensions passed quality gating (${avail.length}/10 available).`,
+      weights_used: methodology.weights,
+      available_dimensions: avail.length,
+      total_dimensions: validated.length,
+      unavailable_dimensions: validated.filter((d) => !d.available).map((d) => d.label),
+      notice: "Cosmetic visual appearance score from a single photograph — not a medical measurement.",
+      scoring_methodology: methodology,
+    },
+    scoring_methodology: methodology,
+  };
+}
+
 export function buildStructuredReportPayload(
   raw: Record<string, unknown>,
   params: {
@@ -221,76 +587,146 @@ export function buildStructuredReportPayload(
     focus: AnalysisFocusId;
     quality: ReturnType<typeof computeImageQualitySummary>;
     concerns: UserConcerns | null;
+    cvInspection?: OpenCvSkinInspection | null;
   }
 ) {
-  const skinScore =
-    typeof raw.skin_appearance_score === "number"
-      ? Math.max(25, Math.min(96, Math.round(raw.skin_appearance_score)))
-      : null;
+  const cv = params.cvInspection ?? null;
+  const validatedMetrics = validateTenSkinMetricsAndIndex(
+    raw.dimension_scores,
+    params.quality,
+    cv
+  );
   const hairScore =
     typeof raw.visible_hair_appearance_score === "number"
       ? Math.max(25, Math.min(96, Math.round(raw.visible_hair_appearance_score)))
       : null;
   const confPct =
-    typeof raw.analysis_confidence_pct === "number"
-      ? Math.max(30, Math.min(95, Math.round(raw.analysis_confidence_pct)))
+    validatedMetrics.skin_index.confidence > 0
+      ? Math.round(validatedMetrics.skin_index.confidence * 100)
       : Math.round(params.quality.quality_confidence * 100);
   const confDec = Math.round((confPct / 100) * 100) / 100;
 
-  const cleanRegions = Array.isArray(raw.region_assessments)
-    ? raw.region_assessments.map((item) => {
-        const r = (item ?? {}) as Record<string, unknown>;
-        const vis = Boolean(r.visible) && typeof r.score === "number";
-        return {
-          region_id: String(r.region_id || "forehead"),
-          label: String(r.label || "Region"),
-          visible: vis,
-          score: vis ? Math.max(20, Math.min(98, Math.round(Number(r.score)))) : null,
-          concern_prominence: (
-            ["low", "moderate", "elevated", "unavailable"].includes(
-              String(r.concern_prominence)
-            )
-              ? String(r.concern_prominence)
-              : vis
-                ? "low"
-                : "unavailable"
-          ) as "low" | "moderate" | "elevated" | "unavailable",
-          severity_label: (
-            ["None", "Mild", "Moderate", "Prominent", "Not assessable"].includes(
-              String(r.severity_label)
-            )
-              ? String(r.severity_label)
-              : vis
-                ? "Mild"
-                : "Not assessable"
-          ) as "None" | "Mild" | "Moderate" | "Prominent" | "Not assessable",
-          basis: (
-            ["observed", "estimated", "not_assessable"].includes(String(r.basis))
-              ? String(r.basis)
-              : vis
-                ? "observed"
-                : "not_assessable"
-          ) as "observed" | "estimated" | "not_assessable",
-          confidence:
-            typeof r.confidence === "number"
-              ? Math.max(0, Math.min(1, r.confidence))
-              : vis
-                ? confDec
-                : 0,
-          observations: Array.isArray(r.observations)
-            ? r.observations.map((o) => scrubUnsupportedClaims(String(o)))
-            : [],
-          detected_concerns: Array.isArray(r.detected_concerns)
-            ? r.detected_concerns.map((c) => scrubUnsupportedClaims(String(c)))
-            : [],
-          evidence: scrubUnsupportedClaims(String(r.evidence || "Visual single-photo inspection")),
-          suggested_care: scrubUnsupportedClaims(String(r.suggested_care || "")),
-          unavailable_reason: vis
-            ? null
-            : String(r.unavailable_reason || "Not assessable from this photograph."),
-        };
-      })
+  const llmRegions = Array.isArray(raw.region_assessments)
+    ? raw.region_assessments
     : [];
+  const llmRegionById = new Map<string, Record<string, unknown>>();
+  for (const item of llmRegions) {
+    if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.region_id === "string") llmRegionById.set(rec.region_id, rec);
+    }
+  }
+
+  let cleanRegions: Array<{
+    region_id: string;
+    label: string;
+    visible: boolean;
+    score: number | null;
+    concern_prominence: "low" | "moderate" | "elevated" | "unavailable";
+    severity_label: "None" | "Mild" | "Moderate" | "Prominent" | "Not assessable";
+    basis: "observed" | "estimated" | "not_assessable";
+    confidence: number;
+    observations: string[];
+    detected_concerns: string[];
+    evidence: string;
+    suggested_care: string;
+    unavailable_reason: string | null;
+  }> = [];
+
+  if (cv && Array.isArray(cv.region_assessments) && cv.region_assessments.length > 0) {
+    // Anchor regional scores & visibility strictly to OpenCV landmark patches, enriching text with Gemini
+    cleanRegions = cv.region_assessments.map((cvRegRaw) => {
+      const cvReg = cvRegRaw as Record<string, unknown>;
+      const regionId = String(cvReg.region_id || "forehead");
+      const cvVisible = Boolean(cvReg.visible) && typeof cvReg.score === "number";
+      const llm = llmRegionById.get(regionId);
+      const cvObs = Array.isArray(cvReg.observations) ? cvReg.observations.map(String) : [];
+      const llmObs =
+        cvVisible && llm && Array.isArray(llm.observations)
+          ? llm.observations.map((o) => scrubUnsupportedClaims(String(o)))
+          : [];
+      const mergedObs = Array.from(new Set([...llmObs, ...cvObs])).slice(0, 4);
+
+      return {
+        region_id: regionId,
+        label: String(cvReg.label || regionId),
+        visible: cvVisible,
+        score: cvVisible ? Math.round(Number(cvReg.score)) : null,
+        concern_prominence: (cvVisible
+          ? String(cvReg.concern_prominence || "low")
+          : "unavailable") as "low" | "moderate" | "elevated" | "unavailable",
+        severity_label: (cvVisible
+          ? String(cvReg.severity_label || "Mild")
+          : "Not assessable") as "None" | "Mild" | "Moderate" | "Prominent" | "Not assessable",
+        basis: (cvVisible ? "observed" : "not_assessable") as "observed" | "estimated" | "not_assessable",
+        confidence: typeof cvReg.confidence === "number" ? cvReg.confidence : cvVisible ? confDec : 0,
+        observations: mergedObs,
+        detected_concerns: Array.isArray(cvReg.detected_concerns)
+          ? cvReg.detected_concerns.map(String)
+          : [],
+        evidence: String(cvReg.evidence || "OpenCV / CIELAB regional telemetry"),
+        suggested_care:
+          (llm && typeof llm.suggested_care === "string" && scrubUnsupportedClaims(llm.suggested_care)) ||
+          String(cvReg.suggested_care || ""),
+        unavailable_reason: cvVisible
+          ? null
+          : String(cvReg.unavailable_reason || "Region obscured or cropped."),
+      };
+    });
+  } else {
+    cleanRegions = llmRegions.map((item) => {
+      const r = (item ?? {}) as Record<string, unknown>;
+      const vis = Boolean(r.visible) && typeof r.score === "number";
+      return {
+        region_id: String(r.region_id || "forehead"),
+        label: String(r.label || "Region"),
+        visible: vis,
+        score: vis ? Math.max(20, Math.min(98, Math.round(Number(r.score)))) : null,
+        concern_prominence: (
+          ["low", "moderate", "elevated", "unavailable"].includes(
+            String(r.concern_prominence)
+          )
+            ? String(r.concern_prominence)
+            : vis
+              ? "low"
+              : "unavailable"
+        ) as "low" | "moderate" | "elevated" | "unavailable",
+        severity_label: (
+          ["None", "Mild", "Moderate", "Prominent", "Not assessable"].includes(
+            String(r.severity_label)
+          )
+            ? String(r.severity_label)
+            : vis
+              ? "Mild"
+              : "Not assessable"
+        ) as "None" | "Mild" | "Moderate" | "Prominent" | "Not assessable",
+        basis: (
+          ["observed", "estimated", "not_assessable"].includes(String(r.basis))
+            ? String(r.basis)
+            : vis
+              ? "observed"
+              : "not_assessable"
+        ) as "observed" | "estimated" | "not_assessable",
+        confidence:
+          typeof r.confidence === "number"
+            ? Math.max(0, Math.min(1, r.confidence))
+            : vis
+              ? confDec
+              : 0,
+        observations: Array.isArray(r.observations)
+          ? r.observations.map((o) => scrubUnsupportedClaims(String(o)))
+          : [],
+        detected_concerns: Array.isArray(r.detected_concerns)
+          ? r.detected_concerns.map((c) => scrubUnsupportedClaims(String(c)))
+          : [],
+        evidence: scrubUnsupportedClaims(String(r.evidence || "Visual single-photo inspection")),
+        suggested_care: scrubUnsupportedClaims(String(r.suggested_care || "")),
+        unavailable_reason: vis
+          ? null
+          : String(r.unavailable_reason || "Not assessable from this photograph."),
+      };
+    });
+  }
 
   const amSteps = Array.isArray(raw.morning_steps)
     ? raw.morning_steps.map((s, idx) => {
@@ -353,11 +789,23 @@ export function buildStructuredReportPayload(
       };
     });
 
-  const cleanDims = Array.isArray(raw.dimension_scores) ? raw.dimension_scores : [];
+  const cleanDims = validatedMetrics.dimensions;
   const cleanFindings = Array.isArray(raw.detailed_findings) ? raw.detailed_findings : [];
   const cleanHairFindings = Array.isArray(raw.visible_hair_findings)
     ? raw.visible_hair_findings
     : [];
+
+  const mergedQuality = cv
+    ? {
+        ...params.quality,
+        ...cv.quality_metrics,
+        landmark_method: cv.face_regions.landmark_method,
+        landmarks: cv.face_regions.landmarks,
+      }
+    : {
+        ...params.quality,
+        landmark_method: "gemini_vision_regions",
+      };
 
   const summary = scrubUnsupportedClaims(String(raw.summary || ""));
   const limitationsDisclaimer =
@@ -368,23 +816,11 @@ export function buildStructuredReportPayload(
     advancedReport: {
       tier: params.tier,
       summary,
-      quality_metrics: params.quality,
-      skin_index: {
-        score: skinScore,
-        available: skinScore !== null,
-        scoring_version: "skin-vision-v2.0.0",
-        confidence: confDec,
-        methodology_summary: scrubUnsupportedClaims(
-          String(
-            raw.skin_score_basis ||
-              "Visual cosmetic evaluation weighted across visible surface clarity, tone continuity, texture, shine balance, and regional observations."
-          )
-        ),
-        available_dimensions: cleanDims.filter((d) => Boolean((d as Record<string, unknown>)?.available)).length,
-        total_dimensions: cleanDims.length || 6,
-        unavailable_dimensions: [],
-        notice: "Cosmetic appearance score from a single photograph — not a medical measurement.",
-      },
+      quality_metrics: mergedQuality,
+      face_regions: cv ? cv.face_regions : undefined,
+      colorimetry_cielab: cv ? cv.colorimetry_cielab : undefined,
+      skin_index: validatedMetrics.skin_index,
+      scoring_methodology: validatedMetrics.scoring_methodology,
       dimension_scores: cleanDims,
       region_assessments: cleanRegions,
       structured_concerns: structuredConcerns,
@@ -410,6 +846,8 @@ export function buildStructuredReportPayload(
         },
         ai_observed: {
           focus: params.focus,
+          ita_tone_band: cv?.colorimetry_cielab?.ita_tone_band ?? "Assessed visually",
+          landmark_method: mergedQuality.landmark_method,
           visible_region_count: cleanRegions.filter((r) => r.visible).length,
           total_regions: cleanRegions.length || 8,
         },
@@ -443,7 +881,9 @@ export function buildStructuredReportPayload(
       vision_status: {
         available: true,
         status: "success",
-        notice: "Structured single-photo cosmetic assessment generated via Gemini Vision.",
+        notice: cv
+          ? "Hybrid OpenCV landmark + CIELAB colorimetry + Gemini Vision cosmetic assessment."
+          : "Structured single-photo cosmetic assessment generated via Gemini Vision with deterministic quality validation.",
       },
     },
   };

@@ -67,6 +67,7 @@ from app.services.inference_service import inference_service
 from app.services.pdf_service import generate_skin_analysis_pdf
 from app.services.recommendation_service import build_recommendations
 from app.services.report_service import generate_domain_routine
+from app.services.skin_scoring_service import compute_skin_index_and_assessment
 from app.services.skin_service import run_skin_analysis_pipeline
 
 router = APIRouter(prefix="/api")
@@ -252,6 +253,51 @@ def save_consent(
         "image_processing_consent": consent.image_processing_consent,
         "image_retention_consent": consent.image_retention_consent,
         "retention_days": consent.retention_days,
+    }
+
+
+@router.post("/skin/cv-inspect")
+async def cv_inspect_skin(
+    image: UploadFile = File(...),
+    _identity: AuthenticatedIdentity = Depends(require_authenticated_identity),
+) -> dict:
+    """
+    Stateless, zero-credit Phase 1 OpenCV inspection endpoint:
+    Runs image quality assessment, facial landmark extraction, 8-region mapping,
+    CIELAB/ITA/Delta-E00 colorimetry, and 10 deterministic uncertainty-aware skin metrics.
+    """
+    raw_bytes = await image.read()
+    mime_type = validate_image_magic_bytes(raw_bytes, image.content_type)
+    try:
+        pre = validate_and_preprocess_image(raw_bytes, mime_type, domain="skin")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if not pre.quality.passed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "error": (
+                    pre.quality.failure_reasons[0]
+                    if pre.quality.failure_reasons
+                    else "Uploaded image did not pass image quality checks. Please upload another clear front-facing photograph."
+                ),
+                "quality_metrics": pre.quality.model_dump(),
+            },
+        )
+
+    scored = compute_skin_index_and_assessment(pre)
+    return {
+        "quality_metrics": pre.quality.model_dump(),
+        "face_regions": pre.face_regions,
+        "colorimetry_cielab": pre.cielab_metrics,
+        "skin_index": scored["skin_index"].model_dump(),
+        "dimension_scores": [d.model_dump() for d in scored["dimension_scores"]],
+        "region_assessments": [r.model_dump() for r in scored["region_assessments"]],
+        "scoring_methodology": scored["scoring_methodology"].model_dump(),
     }
 
 
@@ -544,6 +590,7 @@ async def analyze_skin(
             if isinstance(ceo_meta_dict, dict)
             else None
         ),
+        scoring_methodology=pipeline_out["scoring_methodology"],
         vision_status=pipeline_out["vision_status"],
     )
 

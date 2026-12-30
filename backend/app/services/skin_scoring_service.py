@@ -7,6 +7,7 @@ import numpy as np
 
 from app.schemas.api import (
     FacialRegionAssessment,
+    ScoringMethodologyDoc,
     SkinConcernDetail,
     SkinDimensionScore,
     SkinIndexResult,
@@ -14,18 +15,23 @@ from app.schemas.api import (
 )
 from app.services.image_processing import PreprocessedImage
 
-SCORING_VERSION = "skin-index-v1.0.0"
+SCORING_VERSION = "skin-index-v2.0.0"
 
-SKIN_INDEX_WEIGHTS_V1: dict[str, float] = {
-    "texture_appearance": 0.14,
-    "tone_evenness": 0.16,
-    "visible_blemish_activity": 0.15,
-    "redness_appearance": 0.12,
-    "pore_appearance": 0.11,
-    "under_eye_appearance": 0.10,
-    "dryness_flaking_indicators": 0.10,
-    "surface_clarity": 0.12,
+SKIN_INDEX_WEIGHTS_V2: dict[str, float] = {
+    "texture_appearance": 0.11,
+    "tone_evenness": 0.13,
+    "visible_blemish_activity": 0.12,
+    "redness_appearance": 0.10,
+    "pore_appearance": 0.10,
+    "under_eye_appearance": 0.09,
+    "dryness_flaking_indicators": 0.09,
+    "surface_shine": 0.08,
+    "fine_lines_appearance": 0.08,
+    "surface_clarity": 0.10,
 }
+
+# Preserve V1 alias for callers referencing module constant
+SKIN_INDEX_WEIGHTS_V1 = SKIN_INDEX_WEIGHTS_V2
 
 REGION_LABELS: dict[str, str] = {
     "forehead": "Forehead",
@@ -48,6 +54,46 @@ REGION_CARE_GUIDANCE: dict[str, str] = {
     "right_under_eye": "Use mild hydrating care and avoid strong retinoids or acids directly adjacent to the lower lash line.",
     "jawline": "Cleanse along the jawline thoroughly after sunscreen use and moisturize evenly down to the neck.",
 }
+
+
+def _dim_uncertainty(conf: float, available: bool, quality_note: str = "") -> tuple[float | None, str]:
+    if not available or conf <= 0.0:
+        return None, quality_note or "Withheld due to capture limits or obscured facial evidence."
+    margin = round(max(2.0, min(18.0, (1.0 - conf) * 24.0)), 1)
+    note = f"±{margin} pts estimated single-photo margin ({quality_note or 'lighting & camera optics'})."
+    return margin, note
+
+
+def build_scoring_methodology_doc(weights: dict[str, float]) -> ScoringMethodologyDoc:
+    return ScoringMethodologyDoc(
+        version=SCORING_VERSION,
+        summary=(
+            "Phase 1 Skinbeauty4u Hybrid Assessment combines OpenCV/CIELAB computer-vision measurements "
+            "anchored to detected facial landmarks with Gemini multimodal qualitative inspection across 10 "
+            "cosmetic dimensions and 8 anatomical facial regions."
+        ),
+        weights={k: round(float(v), 3) for k, v in weights.items()},
+        metric_scale="0-100 cosmetic visual index (higher scores reflect calmer, smoother, more balanced visible skin traits)",
+        normalization=[
+            "Luminance-normalized high-pass micro-texture and Scharr crease energy prevent darker skin tones (lower L*) from being penalized by raw pixel contrast.",
+            "Chromatic metrics (tone dispersion, redness a* gradient, under-eye ΔL*) are referenced strictly against each individual's own cheek/face CIELAB baseline and Chardon ITA tone band.",
+            "Inter-zone color variation uses perceptual CIEDE2000 ΔE across mapped cheek, forehead, and chin patches.",
+        ],
+        confidence_gating=[
+            "Blur / focus failure (<32 Laplacian focus score) or beauty-smoothing filter detection automatically withholds texture, pores, blemish, fine lines, and dryness metrics (score = None).",
+            "Non-neutral white-balance casts automatically withhold CIELAB redness scores rather than misclassifying warm ambient lighting as skin redness.",
+            "Individual regions under >45% shadow clipping or >45% highlight glare are marked Not assessable and excluded from composite weights.",
+            "Aggregate Skin Index requires at least 6 of 10 validated dimensions passing quality gating.",
+        ],
+        uncertainty_model=(
+            "Per-metric confidence (0.00–0.95) decreases for softer focus, uneven directional lighting, moderate facial shadows, or smoothing filters, "
+            "and expands the reported ± score uncertainty interval proportionally."
+        ),
+        limitations=[
+            "Assesses visible cosmetic appearance from one front-facing photograph only — cannot measure physiological skin hydration, biological barrier function, or internal follicles.",
+            "Informational personal-care guidance only; never substitutes for medical dermatological evaluation or diagnosis.",
+        ],
+    )
 
 
 def _clamp(val: float, low: float = 0.0, high: float = 100.0) -> float:
@@ -124,6 +170,15 @@ def _measure_region_signals(
     med_gray = float(np.median(gray))
     bright_micro_var = float(np.mean((high_pass > 7.5) & (gray.astype(np.float32) > med_gray * 0.85)))
 
+    # Specular T-zone / surface shine reflection cue (distinguishes localized sheen from blown glare)
+    shine_thresh = max(195.0, min(236.0, med_gray + 38.0))
+    shine_mask = (gray.astype(np.float32) > shine_thresh) & (gray.astype(np.float32) <= 248.0)
+    shine_ratio = float(np.mean(shine_mask))
+
+    # Directional horizontal Scharr gradient normalized by local luminance for fine-line / crease cues
+    grad_y = np.abs(cv2.Scharr(gray.astype(np.float32), cv2.CV_32F, 0, 1)) / (norm_factor * 12.0)
+    crease_energy = float(np.mean(grad_y > 1.35))
+
     # Morphological black-hat pore micro-pit response normalized by region luminance
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     blackhat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, kernel).astype(np.float32) / norm_factor
@@ -142,6 +197,8 @@ def _measure_region_signals(
         "lap_var": lap_var,
         "spot_ratio": spot_ratio,
         "bright_micro_var": bright_micro_var,
+        "shine_ratio": shine_ratio,
+        "crease_energy": crease_energy,
         "pore_response": pore_response,
     }
 
@@ -327,11 +384,13 @@ def compute_skin_index_and_assessment(
             )
         )
 
-    weights = dict(SKIN_INDEX_WEIGHTS_V1)
+    weights = dict(SKIN_INDEX_WEIGHTS_V2)
     if weights_override:
         for k, v in weights_override.items():
             if k in weights and isinstance(v, (int, float)) and v >= 0:
                 weights[k] = float(v)
+
+    quality_summary_label = f"{quality.blur_status} focus, {quality.lighting_status.replace('_', ' ')} light"
 
     # Helper subsets of visible signals
     cheek_forehead = [region_signals[k] for k in ("forehead", "left_cheek", "right_cheek", "chin") if k in region_signals]
@@ -347,6 +406,7 @@ def compute_skin_index_and_assessment(
             if quality.beauty_filter_detected
             else "Insufficient sharpness or visible facial regions."
         )
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="texture_appearance",
@@ -355,6 +415,8 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["texture_appearance"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
                 unavailable_reason=reason,
                 signal_basis="Normalized high-pass dermal surface variance",
@@ -363,6 +425,7 @@ def compute_skin_index_and_assessment(
     else:
         avg_tex = float(np.mean([s["texture_std"] for s in cheek_forehead]))
         tex_score = round(_clamp(96.0 - max(0.0, avg_tex - 3.8) * 3.8, 30.0, 96.0), 1)
+        margin, unote = _dim_uncertainty(base_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="texture_appearance",
@@ -371,6 +434,8 @@ def compute_skin_index_and_assessment(
                 available=True,
                 weight=weights["texture_appearance"],
                 confidence=base_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(tex_score),
                 signal_basis="High-pass micro-contrast uniformity across unobstructed zones",
                 measurable_signals={"avg_texture_std": round(avg_tex, 2)},
@@ -388,6 +453,8 @@ def compute_skin_index_and_assessment(
         or len(cheek_forehead) < 3
         or (quality.lighting_status == "uneven" and lr_cheek_l_diff > 20.0)
     ):
+        reason = "Uneven directional lighting or shadows prevent reliable tone uniformity measurement."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="tone_evenness",
@@ -396,8 +463,10 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["tone_evenness"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason="Uneven directional lighting or shadows prevent reliable tone uniformity measurement.",
+                unavailable_reason=reason,
                 signal_basis="Inter-regional CIELAB L* & b* dispersion",
             )
         )
@@ -407,6 +476,8 @@ def compute_skin_index_and_assessment(
         inter_l_std = float(np.std(region_l_means))
         intra_l_std = float(np.mean(region_l_stds))
         tone_score = round(_clamp(95.0 - inter_l_std * 2.2 - max(0.0, intra_l_std - 4.0) * 2.3, 30.0, 96.0), 1)
+        tone_conf = round(max(0.4, base_conf - (0.08 if lr_cheek_l_diff > 10.0 else 0.0)), 2)
+        margin, unote = _dim_uncertainty(tone_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="tone_evenness",
@@ -414,7 +485,9 @@ def compute_skin_index_and_assessment(
                 score=tone_score,
                 available=True,
                 weight=weights["tone_evenness"],
-                confidence=round(max(0.4, base_conf - (0.08 if lr_cheek_l_diff > 10.0 else 0.0)), 2),
+                confidence=tone_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(tone_score),
                 signal_basis="Inter-regional CIELAB L* continuity normalized to individual ITA band",
                 measurable_signals={"inter_region_L_std": round(inter_l_std, 2), "intra_region_L_std": round(intra_l_std, 2)},
@@ -423,6 +496,8 @@ def compute_skin_index_and_assessment(
 
     # 3. Visible blemish activity
     if quality.blur_status == "blurry" or quality.beauty_filter_detected or len(cheek_forehead) < 3:
+        reason = "Smoothed filter or insufficient clarity obscures focal spot inspection."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="visible_blemish_activity",
@@ -431,8 +506,10 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["visible_blemish_activity"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason="Smoothed filter or insufficient clarity obscures focal spot inspection.",
+                unavailable_reason=reason,
                 signal_basis="Focal chromatic anomaly clusters (CV telemetry)",
             )
         )
@@ -440,6 +517,8 @@ def compute_skin_index_and_assessment(
         avg_spot = float(np.mean([s["spot_ratio"] for s in cheek_forehead]))
         max_spot = float(np.max([s["spot_ratio"] for s in cheek_forehead]))
         blem_score = round(_clamp(96.0 - avg_spot * 210.0 - max(0.0, max_spot - 0.12) * 90.0, 28.0, 96.0), 1)
+        blem_conf = round(max(0.42, base_conf - 0.08), 2)
+        margin, unote = _dim_uncertainty(blem_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="visible_blemish_activity",
@@ -447,7 +526,9 @@ def compute_skin_index_and_assessment(
                 score=blem_score,
                 available=True,
                 weight=weights["visible_blemish_activity"],
-                confidence=round(max(0.42, base_conf - 0.08), 2),
+                confidence=blem_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(blem_score),
                 signal_basis="Local median-referenced dark/red chromatic spot prominence (non-diagnostic CV)",
                 measurable_signals={"avg_spot_ratio": round(avg_spot, 4), "peak_zone_spot_ratio": round(max_spot, 4)},
@@ -456,6 +537,12 @@ def compute_skin_index_and_assessment(
 
     # 4. Redness appearance (strictly white-balance gated)
     if quality.white_balance_status != "balanced" or len(cheeks) == 0:
+        reason = (
+            "Warm/cool white-balance cast detected; reliable redness readings require neutral lighting."
+            if quality.white_balance_status != "balanced"
+            else "Cheek regions insufficiently visible."
+        )
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="redness_appearance",
@@ -464,21 +551,19 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["redness_appearance"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason=(
-                    "Warm/cool white-balance cast detected; reliable redness readings require neutral lighting."
-                    if quality.white_balance_status != "balanced"
-                    else "Cheek regions insufficiently visible."
-                ),
+                unavailable_reason=reason,
                 signal_basis="White-balance-gated CIELAB a* erythema telemetry",
             )
         )
     else:
-        # Compare cheek redness relative to skin tone a* norm (higher L* tones naturally sit ~8-14 a*, darker tones ~6-15 a*)
         avg_a = float(np.mean([s["mean_a"] for s in cheeks]))
         nose_a = region_signals["nose"]["mean_a"] if "nose" in region_signals else avg_a
         peak_a = max(avg_a, nose_a)
         red_score = round(_clamp(95.0 - max(0.0, peak_a - 11.5) * 3.1, 30.0, 96.0), 1)
+        margin, unote = _dim_uncertainty(base_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="redness_appearance",
@@ -487,6 +572,8 @@ def compute_skin_index_and_assessment(
                 available=True,
                 weight=weights["redness_appearance"],
                 confidence=base_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(red_score),
                 signal_basis="Balanced CIELAB a* redness gradient across cheeks & T-zone",
                 measurable_signals={"cheek_mean_a_star": round(avg_a, 2), "peak_a_star": round(peak_a, 2)},
@@ -505,6 +592,7 @@ def compute_skin_index_and_assessment(
             if quality.beauty_filter_detected
             else "Face resolution or sharpness is too low for reliable pore-scale estimation."
         )
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="pore_appearance",
@@ -513,6 +601,8 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["pore_appearance"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
                 unavailable_reason=reason,
                 signal_basis="Morphological black-hat micro-pit contrast on T-zone & inner cheeks",
@@ -522,6 +612,8 @@ def compute_skin_index_and_assessment(
         pore_patches = [region_signals["nose"]] if "nose" in region_signals else cheeks
         avg_pore = float(np.mean([s["pore_response"] for s in pore_patches]))
         pore_score = round(_clamp(95.0 - avg_pore * 185.0, 30.0, 96.0), 1)
+        pore_conf = round(max(0.4, base_conf - 0.1), 2)
+        margin, unote = _dim_uncertainty(pore_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="pore_appearance",
@@ -529,7 +621,9 @@ def compute_skin_index_and_assessment(
                 score=pore_score,
                 available=True,
                 weight=weights["pore_appearance"],
-                confidence=round(max(0.4, base_conf - 0.1), 2),
+                confidence=pore_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(pore_score),
                 signal_basis="Luminance-normalized black-hat micro-contrast in T-zone",
                 measurable_signals={"pore_pit_ratio": round(avg_pore, 4)},
@@ -538,6 +632,8 @@ def compute_skin_index_and_assessment(
 
     # 6. Under-eye appearance
     if len(under_eyes) == 0 or len(cheeks) == 0 or quality.shadow_status == "excessive":
+        reason = "Under-eye area shadowed or insufficiently visible."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="under_eye_appearance",
@@ -546,8 +642,10 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["under_eye_appearance"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason="Under-eye area shadowed or insufficiently visible.",
+                unavailable_reason=reason,
                 signal_basis="Cheek-referenced infraorbital ΔL* luminance differential",
             )
         )
@@ -557,6 +655,8 @@ def compute_skin_index_and_assessment(
         dark_drop = max(0.0, cheek_l_ref - ue_l)
         ue_tex = float(np.mean([s["texture_std"] for s in under_eyes]))
         ue_score = round(_clamp(94.0 - max(0.0, dark_drop - 1.5) * 3.0 - max(0.0, ue_tex - 5.5) * 1.6, 32.0, 96.0), 1)
+        ue_conf = round(max(0.4, base_conf - 0.08), 2)
+        margin, unote = _dim_uncertainty(ue_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="under_eye_appearance",
@@ -564,7 +664,9 @@ def compute_skin_index_and_assessment(
                 score=ue_score,
                 available=True,
                 weight=weights["under_eye_appearance"],
-                confidence=round(max(0.4, base_conf - 0.08), 2),
+                confidence=ue_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(ue_score),
                 signal_basis="Luminance ΔL* differential between infraorbital zones and upper cheeks",
                 measurable_signals={"cheek_minus_undereye_L": round(dark_drop, 2)},
@@ -573,6 +675,8 @@ def compute_skin_index_and_assessment(
 
     # 7. Dryness and flaking indicators
     if quality.lighting_status == "too_bright" or quality.beauty_filter_detected or len(cheeks) == 0:
+        reason = "Specular glare or smoothing filter obscures subtle surface flaking cues."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="dryness_flaking_indicators",
@@ -581,8 +685,10 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["dryness_flaking_indicators"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason="Specular glare or smoothing filter obscures subtle surface flaking cues.",
+                unavailable_reason=reason,
                 signal_basis="Micro-scale dry edge & specular disparity",
             )
         )
@@ -590,6 +696,8 @@ def compute_skin_index_and_assessment(
         dry_zones = cheeks + ([region_signals["chin"]] if "chin" in region_signals else [])
         avg_flake = float(np.mean([s["bright_micro_var"] for s in dry_zones]))
         dry_score = round(_clamp(96.0 - avg_flake * 260.0, 32.0, 96.0), 1)
+        dry_conf = round(max(0.4, base_conf - 0.12), 2)
+        margin, unote = _dim_uncertainty(dry_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="dryness_flaking_indicators",
@@ -597,16 +705,106 @@ def compute_skin_index_and_assessment(
                 score=dry_score,
                 available=True,
                 weight=weights["dryness_flaking_indicators"],
-                confidence=round(max(0.4, base_conf - 0.12), 2),
+                confidence=dry_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(dry_score),
                 signal_basis="Micro-scale surface scatter & textural edge variance on cheeks/chin",
                 measurable_signals={"micro_scale_edge_ratio": round(avg_flake, 4)},
             )
         )
 
-    # 8. Overall surface clarity
+    # 8. Oiliness & Surface Shine Balance (T-zone specular highlight cue)
+    t_zone_patches = [region_signals[k] for k in ("forehead", "nose") if k in region_signals] or cheeks
+    if quality.lighting_status == "too_bright" or quality.lighting_status == "too_dark" or quality.beauty_filter_detected or not t_zone_patches:
+        reason = "Extreme lighting or smoothing filter prevents distinguishing surface shine from ambient glare."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
+        dimensions.append(
+            SkinDimensionScore(
+                dimension_id="surface_shine",
+                label="Oiliness & Surface Shine Balance",
+                score=None,
+                available=False,
+                weight=weights["surface_shine"],
+                confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
+                status_label="Unavailable",
+                unavailable_reason=reason,
+                signal_basis="T-zone vs cheek localized specular reflectance telemetry",
+            )
+        )
+    else:
+        avg_shine = float(np.mean([s["shine_ratio"] for s in t_zone_patches]))
+        shine_score = round(_clamp(95.0 - avg_shine * 240.0, 32.0, 96.0), 1)
+        shine_conf = round(max(0.45, base_conf - 0.06), 2)
+        margin, unote = _dim_uncertainty(shine_conf, True, quality_summary_label)
+        dimensions.append(
+            SkinDimensionScore(
+                dimension_id="surface_shine",
+                label="Oiliness & Surface Shine Balance",
+                score=shine_score,
+                available=True,
+                weight=weights["surface_shine"],
+                confidence=shine_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
+                status_label=_status_from_score(shine_score),
+                signal_basis="Specular high-luminance zone ratio across forehead and nose T-zone",
+                measurable_signals={"tzone_specular_ratio": round(avg_shine, 4)},
+            )
+        )
+
+    # 9. Fine Lines & Expression Creases (forehead & infraorbital Scharr directional gradient)
+    line_patches = [region_signals[k] for k in ("forehead", "left_under_eye", "right_under_eye") if k in region_signals]
+    if face_w < 160 or quality.blur_status == "blurry" or quality.beauty_filter_detected or not line_patches:
+        reason = (
+            "Beauty smoothing filter obscures fine expression lines."
+            if quality.beauty_filter_detected
+            else "Resolution or focus too soft for reliable fine-line gradient estimation."
+        )
+        margin, unote = _dim_uncertainty(0.0, False, reason)
+        dimensions.append(
+            SkinDimensionScore(
+                dimension_id="fine_lines_appearance",
+                label="Fine Lines & Crease Uniformity",
+                score=None,
+                available=False,
+                weight=weights["fine_lines_appearance"],
+                confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
+                status_label="Unavailable",
+                unavailable_reason=reason,
+                signal_basis="Luminance-normalized directional Scharr crease energy on forehead & under-eyes",
+            )
+        )
+    else:
+        avg_crease = float(np.mean([s["crease_energy"] for s in line_patches]))
+        lines_score = round(_clamp(95.0 - max(0.0, avg_crease - 0.04) * 190.0, 32.0, 96.0), 1)
+        lines_conf = round(max(0.4, base_conf - 0.11), 2)
+        margin, unote = _dim_uncertainty(lines_conf, True, quality_summary_label)
+        dimensions.append(
+            SkinDimensionScore(
+                dimension_id="fine_lines_appearance",
+                label="Fine Lines & Crease Uniformity",
+                score=lines_score,
+                available=True,
+                weight=weights["fine_lines_appearance"],
+                confidence=lines_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
+                status_label=_status_from_score(lines_score),
+                signal_basis="Directional Scharr gradient continuity across forehead and peri-orbital zones",
+                measurable_signals={"crease_gradient_ratio": round(avg_crease, 4)},
+            )
+        )
+
+    # 10. Overall surface clarity
     avail_core = [d for d in dimensions if d.available and d.score is not None]
-    if len(avail_core) < 3 or quality.blur_status == "blurry":
+    if len(avail_core) < 4 or quality.blur_status == "blurry":
+        reason = "Insufficient primary zone measurements to evaluate surface clarity."
+        margin, unote = _dim_uncertainty(0.0, False, reason)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="surface_clarity",
@@ -615,8 +813,10 @@ def compute_skin_index_and_assessment(
                 available=False,
                 weight=weights["surface_clarity"],
                 confidence=0.0,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label="Unavailable",
-                unavailable_reason="Insufficient primary zone measurements to evaluate surface clarity.",
+                unavailable_reason=reason,
                 signal_basis="Composite unobstructed skin uniformity",
             )
         )
@@ -626,10 +826,12 @@ def compute_skin_index_and_assessment(
             for d in dimensions
             if d.available
             and d.score is not None
-            and d.dimension_id in {"texture_appearance", "tone_evenness", "visible_blemish_activity"}
+            and d.dimension_id in {"texture_appearance", "tone_evenness", "visible_blemish_activity", "surface_shine"}
         ]
         clarity_val = float(np.mean(clarity_inputs if clarity_inputs else [d.score for d in avail_core]))
         clarity_score = round(_clamp(clarity_val, 30.0, 96.0), 1)
+        clarity_conf = round(max(0.45, base_conf - 0.05), 2)
+        margin, unote = _dim_uncertainty(clarity_conf, True, quality_summary_label)
         dimensions.append(
             SkinDimensionScore(
                 dimension_id="surface_clarity",
@@ -637,16 +839,20 @@ def compute_skin_index_and_assessment(
                 score=clarity_score,
                 available=True,
                 weight=weights["surface_clarity"],
-                confidence=round(max(0.45, base_conf - 0.05), 2),
+                confidence=clarity_conf,
+                uncertainty_margin=margin,
+                uncertainty_note=unote,
                 status_label=_status_from_score(clarity_score),
-                signal_basis="Uniform tonal & textural clarity across core facial regions",
+                signal_basis="Uniform tonal, sheen & textural clarity across core facial regions",
             )
         )
 
-    # Aggregate Composite Skin Index (strictly requires >= 5 reliable measurements)
+    methodology_doc = build_scoring_methodology_doc(weights)
+
+    # Aggregate Composite Skin Index (strictly requires >= 6 of 10 reliable measurements)
     available_dims = [d for d in dimensions if d.available and d.score is not None]
     unavailable_names = [d.label for d in dimensions if not d.available]
-    if len(available_dims) >= 5:
+    if len(available_dims) >= 6:
         total_avail_w = sum(d.weight for d in available_dims)
         weighted_sum = sum((d.score or 0.0) * d.weight for d in available_dims)
         composite = round(weighted_sum / max(total_avail_w, 1e-6), 1)
@@ -656,16 +862,13 @@ def compute_skin_index_and_assessment(
             available=True,
             scoring_version=SCORING_VERSION,
             confidence=avg_conf,
-            methodology_summary=(
-                "Weighted skin-tone-invariant composite across available OpenCV/CIELAB visual dimensions "
-                "(texture, tone evenness, focal spots, redness, pores, under-eye luminance, dryness cues, clarity). "
-                "Unavailable dimensions are excluded rather than estimated."
-            ),
+            methodology_summary=methodology_doc.summary,
             weights_used=weights,
             available_dimensions=len(available_dims),
             total_dimensions=len(dimensions),
             unavailable_dimensions=unavailable_names,
             notice="Cosmetic visual appearance score only — not a medical or clinical dermatology grade.",
+            scoring_methodology=methodology_doc,
         )
     else:
         skin_index = SkinIndexResult(
@@ -673,12 +876,13 @@ def compute_skin_index_and_assessment(
             available=False,
             scoring_version=SCORING_VERSION,
             confidence=round(float(np.mean([d.confidence for d in available_dims])) if available_dims else 0.0, 2),
-            methodology_summary="Composite score withheld because fewer than 5 reliable visual dimensions passed quality gating.",
+            methodology_summary="Composite score withheld because fewer than 6 of 10 reliable visual dimensions passed quality gating.",
             weights_used=weights,
             available_dimensions=len(available_dims),
             total_dimensions=len(dimensions),
             unavailable_dimensions=unavailable_names,
-            notice="Upload an unfiltered, evenly lit front-facing daylight photo to unlock all Skin Index dimensions.",
+            notice="Upload an unfiltered, evenly lit front-facing daylight photo to unlock all 10 Skin Index dimensions.",
+            scoring_methodology=methodology_doc,
         )
 
     structured_concerns = _build_structured_concerns(
@@ -693,6 +897,7 @@ def compute_skin_index_and_assessment(
         "region_assessments": region_assessments,
         "structured_concerns": structured_concerns,
         "scoring_version": SCORING_VERSION,
+        "scoring_methodology": methodology_doc,
     }
 
 

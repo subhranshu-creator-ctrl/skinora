@@ -913,10 +913,10 @@ def test_10_phase1_skin_index_dimensions_regions_and_unavailability_gating():
     dt_body = res_dark_tone.json()
     assert dt_body["skin_index"]["available"] is True
     assert dt_body["skin_index"]["score"] >= 50.0
-    assert dt_body["skin_index"]["scoring_version"] == "skin-index-v1.0.0"
+    assert dt_body["skin_index"]["scoring_version"] == "skin-index-v2.0.0"
     client.delete(f"/api/analysis/{dt_body['analysis_id']}", headers={"x-skinbeauty-session": _make_session_cookie("user-phase1-darktone")})
 
-    # 4. Full Phase 1 structured outputs + sensitivity safety gating
+    # 4. Full Phase 1 structured outputs (10 metrics, landmarks, methodology, uncertainty) + sensitivity safety gating
     profile_payload = json.dumps(
         {
             "skin_type": "Combination",
@@ -942,7 +942,26 @@ def test_10_phase1_skin_index_dimensions_regions_and_unavailability_gating():
     adv = res_adv.json()
     assert adv["skin_index"]["available"] is True
     assert 0 <= adv["skin_index"]["score"] <= 100
-    assert len(adv["dimension_scores"]) == 8
+    assert len(adv["dimension_scores"]) == 10
+    dim_ids = {d["dimension_id"] for d in adv["dimension_scores"]}
+    assert "surface_shine" in dim_ids
+    assert "fine_lines_appearance" in dim_ids
+    assert adv["scoring_methodology"]["version"] == "skin-index-v2.0.0"
+    assert abs(sum(adv["scoring_methodology"]["weights"].values()) - 1.0) < 0.01
+    assert adv["face_regions"]["landmarks"]["point_count"] >= 5
+    assert len(adv["region_assessments"]) == 8
+
+    # 5. Stateless OpenCV /api/skin/cv-inspect returns 10 metrics without charging credits
+    res_cv = client.post(
+        "/api/skin/cv-inspect",
+        headers=headers,
+        files={"image": ("face.jpg", face_bytes, "image/jpeg")},
+    )
+    assert res_cv.status_code == 200
+    cv_body = res_cv.json()
+    assert len(cv_body["dimension_scores"]) == 10
+    assert cv_body["face_regions"]["detected"] is True
+    assert cv_body["scoring_methodology"]["version"] == "skin-index-v2.0.0"
     assert len(adv["region_assessments"]) == 8
     region_ids = {r["region_id"] for r in adv["region_assessments"]}
     assert region_ids == {

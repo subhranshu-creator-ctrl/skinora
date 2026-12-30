@@ -33,6 +33,9 @@ _LANDMARK_ZONES: dict[str, list[int]] = {
     "right_cheek": [280, 330, 347, 348, 352, 411, 425, 427, 376],
     "nose": [6, 197, 195, 5, 4, 1, 19, 94, 168, 49, 279],
     "chin": [152, 148, 176, 149, 150, 136, 378, 400, 377, 175],
+    "jawline": [132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361],
+    "left_under_eye": [111, 117, 118, 119, 120, 121, 128, 232, 231, 230, 229, 228],
+    "right_under_eye": [340, 346, 347, 348, 349, 350, 357, 452, 451, 450, 449, 448],
     "left_eye": [33, 133, 159, 145],
     "right_eye": [362, 263, 386, 374],
     "lips": [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 40, 37, 0, 267, 270],
@@ -162,6 +165,21 @@ def detect_face_and_landmarks(
                                     "width": max(8, ex2 - ex1),
                                     "height": max(8, ey2 - ey1),
                                 }
+                                le_cx = le["x"] + le["width"] / 2.0
+                                le_cy = le["y"] + le["height"] / 2.0
+                                re_cx = re["x"] + re["width"] / 2.0
+                                re_cy = re["y"] + re["height"] / 2.0
+                                roll = math.degrees(math.atan2(re_cy - le_cy, max(1.0, re_cx - le_cx)))
+                                zones["__landmarks__"] = {
+                                    "method": "mediapipe_face_landmarker",
+                                    "point_count": len(lms),
+                                    "inter_ocular_px": round(math.hypot(re_cx - le_cx, re_cy - le_cy), 1),
+                                    "roll_angle_deg": round(roll, 1),
+                                    "key_points": {
+                                        "left_eye_center": [round(le_cx), round(le_cy)],
+                                        "right_eye_center": [round(re_cx), round(re_cy)],
+                                    },
+                                }
                             primary_zones = zones
                     return boxes, primary_zones, "mediapipe_face_landmarker"
         except Exception:
@@ -189,7 +207,7 @@ def detect_face_and_landmarks(
     except Exception:
         pass
 
-    # 3. Deterministic OpenCV Haar FrontalFace fallback
+    # 3. Deterministic OpenCV Haar FrontalFace + Eye Landmark Geometry fallback
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     cascade = cv2.CascadeClassifier(cascade_path)
@@ -202,80 +220,216 @@ def detect_face_and_landmarks(
         minSize=(max(48, w // 8), max(48, h // 8)),
     )
     boxes = [(int(x), int(y), int(bw), int(bh)) for (x, y, bw, bh) in faces]
-    return boxes, None, ("opencv_haar_proportional" if boxes else "none")
+    if not boxes:
+        return [], None, "none"
+
+    primary = max(boxes, key=lambda b: b[2] * b[3])
+    fx, fy, fw, fh = primary
+    upper_face = gray[fy : min(h, fy + int(fh * 0.56)), fx : min(w, fx + fw)]
+    eye_pairs: list[tuple[float, float, float, float]] = []
+    for eye_xml in ("haarcascade_eye_tree_eyeglasses.xml", "haarcascade_eye.xml"):
+        ec = cv2.CascadeClassifier(cv2.data.haarcascades + eye_xml)
+        if ec.empty() or upper_face.size == 0:
+            continue
+        detected_eyes = ec.detectMultiScale(
+            upper_face,
+            scaleFactor=1.08,
+            minNeighbors=4,
+            minSize=(max(12, fw // 9), max(10, fh // 11)),
+        )
+        candidates = [
+            (
+                fx + float(ex) + float(ew) / 2.0,
+                fy + float(ey) + float(eh) / 2.0,
+                float(ew),
+                float(eh),
+            )
+            for (ex, ey, ew, eh) in detected_eyes
+        ]
+        # Select plausible left/right eye pair straddling horizontal face center
+        mid_x = fx + fw / 2.0
+        left_cands = [c for c in candidates if c[0] < mid_x - fw * 0.06]
+        right_cands = [c for c in candidates if c[0] > mid_x + fw * 0.06]
+        if left_cands and right_cands:
+            best_pair: tuple[tuple[float, float, float, float], tuple[float, float, float, float]] | None = None
+            best_score = -1.0
+            for lc in left_cands:
+                for rc in right_cands:
+                    iod = rc[0] - lc[0]
+                    if iod < fw * 0.22 or iod > fw * 0.65:
+                        continue
+                    y_diff = abs(lc[1] - rc[1])
+                    if y_diff > fh * 0.14:
+                        continue
+                    pair_score = iod - y_diff * 2.0
+                    if pair_score > best_score:
+                        best_score = pair_score
+                        best_pair = (lc, rc)
+            if best_pair is not None:
+                eye_pairs = [best_pair[0], best_pair[1]]
+                break
+
+    if len(eye_pairs) == 2:
+        lc, rc = eye_pairs
+        iod_px = math.hypot(rc[0] - lc[0], rc[1] - lc[1])
+        roll_deg = math.degrees(math.atan2(rc[1] - lc[1], max(1.0, rc[0] - lc[0])))
+        eye_y_mid = (lc[1] + rc[1]) / 2.0
+        nose_tip_y = min(fy + fh * 0.72, eye_y_mid + iod_px * 0.62)
+        nose_tip_x = (lc[0] + rc[0]) / 2.0
+        mouth_y = min(fy + fh * 0.86, eye_y_mid + iod_px * 1.02)
+
+        def _clamp_box(bx1: float, by1: float, bw1: float, bh1: float) -> dict[str, int]:
+            x1 = max(0, min(w - 16, int(round(bx1))))
+            y1 = max(0, min(h - 14, int(round(by1))))
+            rw1 = max(18, min(w - x1, int(round(bw1))))
+            rh1 = max(14, min(h - y1, int(round(bh1))))
+            return {"x": x1, "y": y1, "width": rw1, "height": rh1}
+
+        ue_w = max(20.0, iod_px * 0.42)
+        ue_h = max(14.0, iod_px * 0.22)
+        cheek_w = max(22.0, iod_px * 0.56)
+        cheek_h = max(22.0, iod_px * 0.52)
+
+        eye_anchored_zones: dict[str, Any] = {
+            "forehead": _clamp_box(lc[0] - iod_px * 0.20, max(fy, eye_y_mid - iod_px * 0.85), iod_px * 1.40, iod_px * 0.50),
+            "left_under_eye": _clamp_box(lc[0] - ue_w * 0.50, lc[1] + lc[3] * 0.45, ue_w, ue_h),
+            "right_under_eye": _clamp_box(rc[0] - ue_w * 0.50, rc[1] + rc[3] * 0.45, ue_w, ue_h),
+            "left_cheek": _clamp_box(lc[0] - cheek_w * 0.55, lc[1] + iod_px * 0.36, cheek_w, cheek_h),
+            "right_cheek": _clamp_box(rc[0] - cheek_w * 0.45, rc[1] + iod_px * 0.36, cheek_w, cheek_h),
+            "nose": _clamp_box(nose_tip_x - iod_px * 0.24, eye_y_mid - iod_px * 0.05, iod_px * 0.48, nose_tip_y - eye_y_mid + iod_px * 0.16),
+            "nose_t_zone": _clamp_box(nose_tip_x - iod_px * 0.24, eye_y_mid - iod_px * 0.05, iod_px * 0.48, nose_tip_y - eye_y_mid + iod_px * 0.16),
+            "chin": _clamp_box(nose_tip_x - iod_px * 0.42, min(fy + fh * 0.90, mouth_y + iod_px * 0.10), iod_px * 0.84, max(16.0, fy + fh - (mouth_y + iod_px * 0.08))),
+            "jawline": _clamp_box(fx + fw * 0.16, fy + fh * 0.72, fw * 0.68, fh * 0.22),
+            "chin_jaw": _clamp_box(fx + fw * 0.20, fy + fh * 0.72, fw * 0.60, fh * 0.24),
+            "eyes": _clamp_box(lc[0] - lc[2] * 0.6, min(lc[1], rc[1]) - lc[3] * 0.5, iod_px + lc[2] * 1.2, max(lc[3], rc[3]) * 1.3),
+            "lips": _clamp_box(nose_tip_x - iod_px * 0.36, mouth_y - iod_px * 0.14, iod_px * 0.72, iod_px * 0.26),
+            "__landmarks__": {
+                "method": "opencv_haar_eye_landmarks",
+                "point_count": 7,
+                "inter_ocular_px": round(iod_px, 1),
+                "roll_angle_deg": round(roll_deg, 1),
+                "key_points": {
+                    "left_eye_center": [round(lc[0]), round(lc[1])],
+                    "right_eye_center": [round(rc[0]), round(rc[1])],
+                    "nose_tip": [round(nose_tip_x), round(nose_tip_y)],
+                    "mouth_center": [round(nose_tip_x), round(mouth_y)],
+                    "chin_center": [round(nose_tip_x), round(fy + fh * 0.92)],
+                },
+            },
+        }
+        return boxes, eye_anchored_zones, "opencv_haar_eye_landmarks"
+
+    return boxes, None, "opencv_haar_proportional"
 
 
 def build_anatomical_regions(
     width: int,
     height: int,
     face_box: tuple[int, int, int, int] | None,
-    landmark_zones: dict[str, dict[str, int]] | None = None,
+    landmark_zones: dict[str, Any] | None = None,
     landmark_method: str = "none",
 ) -> dict[str, Any]:
-    """Maps forehead, cheeks, nose, chin, eyes, lips, and upper hair framing ROI."""
+    """Maps forehead, cheeks, nose, chin, jawline, under-eye regions, and landmark geometry."""
     if face_box is None:
-        return {"detected": False, "landmark_method": landmark_method, "regions": {}}
+        return {
+            "detected": False,
+            "landmark_method": landmark_method,
+            "landmarks": {"method": landmark_method, "point_count": 0},
+            "regions": {},
+        }
 
     x, y, w, h = face_box
+    extracted_landmarks: dict[str, Any] | None = None
     if landmark_zones:
         regions = dict(landmark_zones)
+        lm_raw = regions.pop("__landmarks__", None)
+        if isinstance(lm_raw, dict):
+            extracted_landmarks = lm_raw
     else:
         regions = {
             "forehead": {
                 "x": x + int(0.20 * w),
                 "y": y + int(0.05 * h),
-                "width": max(12, int(0.60 * w)),
-                "height": max(12, int(0.22 * h)),
+                "width": max(18, int(0.60 * w)),
+                "height": max(14, int(0.22 * h)),
+            },
+            "left_under_eye": {
+                "x": x + int(0.18 * w),
+                "y": y + int(0.36 * h),
+                "width": max(18, int(0.22 * w)),
+                "height": max(14, int(0.11 * h)),
+            },
+            "right_under_eye": {
+                "x": x + int(0.60 * w),
+                "y": y + int(0.36 * h),
+                "width": max(18, int(0.22 * w)),
+                "height": max(14, int(0.11 * h)),
             },
             "left_cheek": {
                 "x": x + int(0.10 * w),
-                "y": y + int(0.45 * h),
-                "width": max(12, int(0.28 * w)),
-                "height": max(12, int(0.25 * h)),
+                "y": y + int(0.46 * h),
+                "width": max(18, int(0.28 * w)),
+                "height": max(16, int(0.24 * h)),
             },
             "right_cheek": {
                 "x": x + int(0.62 * w),
-                "y": y + int(0.45 * h),
-                "width": max(12, int(0.28 * w)),
-                "height": max(12, int(0.25 * h)),
+                "y": y + int(0.46 * h),
+                "width": max(18, int(0.28 * w)),
+                "height": max(16, int(0.24 * h)),
             },
             "nose": {
                 "x": x + int(0.38 * w),
                 "y": y + int(0.30 * h),
-                "width": max(12, int(0.24 * w)),
-                "height": max(12, int(0.35 * h)),
+                "width": max(18, int(0.24 * w)),
+                "height": max(16, int(0.34 * h)),
             },
             "nose_t_zone": {
                 "x": x + int(0.38 * w),
                 "y": y + int(0.30 * h),
-                "width": max(12, int(0.24 * w)),
-                "height": max(12, int(0.35 * h)),
+                "width": max(18, int(0.24 * w)),
+                "height": max(16, int(0.34 * h)),
             },
             "chin": {
-                "x": x + int(0.25 * w),
+                "x": x + int(0.30 * w),
                 "y": y + int(0.74 * h),
-                "width": max(12, int(0.50 * w)),
-                "height": max(12, int(0.22 * h)),
+                "width": max(18, int(0.40 * w)),
+                "height": max(14, int(0.20 * h)),
+            },
+            "jawline": {
+                "x": x + int(0.16 * w),
+                "y": y + int(0.72 * h),
+                "width": max(20, int(0.68 * w)),
+                "height": max(14, int(0.22 * h)),
             },
             "chin_jaw": {
-                "x": x + int(0.25 * w),
-                "y": y + int(0.74 * h),
-                "width": max(12, int(0.50 * w)),
-                "height": max(12, int(0.22 * h)),
+                "x": x + int(0.22 * w),
+                "y": y + int(0.72 * h),
+                "width": max(18, int(0.56 * w)),
+                "height": max(14, int(0.22 * h)),
             },
             "eyes": {
                 "x": x + int(0.16 * w),
                 "y": y + int(0.24 * h),
-                "width": max(12, int(0.68 * w)),
-                "height": max(10, int(0.18 * h)),
+                "width": max(18, int(0.68 * w)),
+                "height": max(14, int(0.18 * h)),
             },
             "lips": {
                 "x": x + int(0.30 * w),
                 "y": y + int(0.64 * h),
-                "width": max(12, int(0.40 * w)),
-                "height": max(10, int(0.14 * h)),
+                "width": max(18, int(0.40 * w)),
+                "height": max(14, int(0.14 * h)),
             },
         }
+
+    # Ensure all 8 primary skin regions remain bounded cleanly inside image frame
+    for rname, rbox in list(regions.items()):
+        if not isinstance(rbox, dict):
+            continue
+        rx = max(0, min(width - 1, int(rbox.get("x", 0))))
+        ry = max(0, min(height - 1, int(rbox.get("y", 0))))
+        rw = max(1, min(width - rx, int(rbox.get("width", 18))))
+        rh = max(1, min(height - ry, int(rbox.get("height", 14))))
+        regions[rname] = {"x": rx, "y": ry, "width": rw, "height": rh}
 
     # Upper crown / hair framing proxy above forehead
     hair_y1 = max(0, y - int(0.28 * h))
@@ -289,9 +443,23 @@ def build_anatomical_regions(
         },
     )
 
+    if extracted_landmarks is None:
+        extracted_landmarks = {
+            "method": landmark_method,
+            "point_count": 5 if landmark_method != "none" else 0,
+            "key_points": {
+                "forehead_center": [x + w // 2, y + int(0.16 * h)],
+                "left_eye_anchor": [x + int(0.32 * w), y + int(0.33 * h)],
+                "right_eye_anchor": [x + int(0.68 * w), y + int(0.33 * h)],
+                "nose_anchor": [x + w // 2, y + int(0.52 * h)],
+                "chin_anchor": [x + w // 2, y + int(0.84 * h)],
+            },
+        }
+
     return {
         "detected": True,
         "landmark_method": landmark_method,
+        "landmarks": extracted_landmarks,
         "face_box": {"x": x, "y": y, "width": w, "height": h},
         "regions": regions,
         "image_dimensions": {"width": width, "height": height},

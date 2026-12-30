@@ -6,6 +6,7 @@ import {
   ADVANCED_VISION_PROMPT_INSTRUCTIONS,
   type computeImageQualitySummary,
 } from "@/lib/ai/advancedReportBuilder";
+import type { OpenCvSkinInspection } from "@/lib/ai/cvBridge";
 import type { DiagnosticErrorCategory } from "@/lib/ai/diagnostics";
 
 export const DEFAULT_GEMINI_VISION_MODELS = [
@@ -272,6 +273,7 @@ export async function runGeminiVisionAnalysis(
     gender: UserGender | null;
     concerns: UserConcerns | null;
     qualitySummary: ReturnType<typeof computeImageQualitySummary>;
+    cvInspection?: OpenCvSkinInspection | null;
   },
   deps: GeminiVisionDependencies = {}
 ): Promise<GeminiVisionRunResult> {
@@ -316,6 +318,21 @@ export async function runGeminiVisionAnalysis(
       ? HAIR_ANALYSIS_SYSTEM_INSTRUCTION
       : SKIN_ANALYSIS_SYSTEM_INSTRUCTION;
 
+  const cvContext = params.cvInspection
+    ? [
+        `Empirical OpenCV Computer Vision Telemetry (landmark_method=${params.cvInspection.face_regions.landmark_method}, facial landmarks=${params.cvInspection.face_regions.landmarks?.point_count ?? 0}):`,
+        `- Quality Gate Score: ${params.cvInspection.quality_metrics.image_quality_score}/100 (${params.cvInspection.quality_metrics.quality_status}, blur=${params.cvInspection.quality_metrics.blur_status}, brisque=${params.cvInspection.quality_metrics.brisque_score ?? "n/a"}, lighting=${params.cvInspection.quality_metrics.lighting_status}, WB=${params.cvInspection.quality_metrics.white_balance_status}, shadow=${params.cvInspection.quality_metrics.shadow_status})`,
+        `- CIELAB Colorimetry: L*=${params.cvInspection.colorimetry_cielab.L_star}, a*=${params.cvInspection.colorimetry_cielab.a_star}, b*=${params.cvInspection.colorimetry_cielab.b_star}, ITA=${params.cvInspection.colorimetry_cielab.ita_angle_deg}° (${params.cvInspection.colorimetry_cielab.ita_tone_band}), mean ΔE00=${params.cvInspection.colorimetry_cielab.mean_inter_zone_delta_e_00}`,
+        `- 10 Deterministic Skin Metrics: ${params.cvInspection.dimension_scores
+          .map((d) => {
+            const r = d as Record<string, unknown>;
+            return `${String(r.dimension_id)}=${r.available ? String(r.score) : "WITHHELD(" + String(r.unavailable_reason || "gated") + ")"}`;
+          })
+          .join(", ")}`,
+        "Respect every withheld OpenCV dimension above and do not invent scores for unassessable areas.",
+      ].join("\n")
+    : "OpenCV Pre-Inspection: Not run separately; apply strict visual uncertainty gating across all 10 skin metrics.";
+
   const basePrompt = [
     "You are Skinbeauty4u's cosmetic personal-care AI visual consultant for men and women of all skin tones and hair types.",
     `Analysis Tier: ${
@@ -326,6 +343,7 @@ export async function runGeminiVisionAnalysis(
     `Focus Area: ${params.focus}`,
     `Requested Categories: ${categoryList}`,
     `Image Quality Assessment Telemetry: Score ${params.qualitySummary.image_quality_score}/100, Resolution ${params.qualitySummary.width}x${params.qualitySummary.height}, Sharpness ${params.qualitySummary.blur_status}, Lighting ${params.qualitySummary.lighting_status}.`,
+    cvContext,
     genderContext,
     concernContext,
     ADVANCED_VISION_PROMPT_INSTRUCTIONS,

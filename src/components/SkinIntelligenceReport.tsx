@@ -13,9 +13,22 @@ export interface SkinDimensionItem {
   available: boolean;
   weight: number;
   confidence: number;
+  uncertainty_margin?: number | null;
+  uncertainty_note?: string;
   status_label: string;
   unavailable_reason?: string | null;
   signal_basis: string;
+}
+
+export interface ScoringMethodologyData {
+  version?: string;
+  summary?: string;
+  weights?: Record<string, number>;
+  metric_scale?: string;
+  normalization?: string[];
+  confidence_gating?: string[];
+  uncertainty_model?: string;
+  limitations?: string[];
 }
 
 export interface SkinIndexData {
@@ -24,10 +37,12 @@ export interface SkinIndexData {
   scoring_version: string;
   confidence: number;
   methodology_summary: string;
+  weights_used?: Record<string, number>;
   available_dimensions: number;
   total_dimensions: number;
   unavailable_dimensions: string[];
   notice: string;
+  scoring_methodology?: ScoringMethodologyData | null;
 }
 
 export interface StructuredConcernItem {
@@ -168,6 +183,13 @@ export interface Phase1SkinReportPayload {
     white_balance_status: string;
     shadow_status?: string;
     beauty_filter_detected?: boolean;
+    landmark_method?: string;
+    landmarks?: {
+      method?: string;
+      point_count?: number;
+      roll_angle_deg?: number;
+      inter_ocular_px?: number;
+    };
     image_quality_score?: number;
     quality_status?: "Good" | "Acceptable" | "Poor";
     quality_confidence?: number;
@@ -178,6 +200,7 @@ export interface Phase1SkinReportPayload {
   };
   colorimetry_cielab?: Record<string, unknown>;
   skin_index?: SkinIndexData | null;
+  scoring_methodology?: ScoringMethodologyData | null;
   dimension_scores?: SkinDimensionItem[];
   region_assessments?: FacialRegionData[];
   structured_concerns?: StructuredConcernItem[];
@@ -609,14 +632,25 @@ export function SkinIntelligenceReport({
           </div>
         )}
 
-        {/* SLIDE 02: FACIAL REGION MAPPING, 8 DIMENSIONS & DETAILED OBSERVATIONS */}
+        {/* SLIDE 02: FACIAL REGION MAPPING, 10 METRICS, LANDMARKS & SCORING METHODOLOGY */}
         {activeSlide.id === "zones" && (
           <div className="flex flex-col gap-6">
             {regions.length > 0 && (
               <div className="flex flex-col gap-3">
-                <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
-                  Facial Region Mapping (8 Anatomical Zones)
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+                    Facial Region Mapping ({regions.length} Anatomical Zones)
+                  </span>
+                  {report.quality_metrics?.landmark_method && (
+                    <span className="rounded-full border border-[#C5A477]/50 bg-[#FAF8F4] px-3 py-0.5 font-label text-[10px] text-[#7A6448]">
+                      Landmarks: {String(report.quality_metrics.landmark_method).replace(/_/g, " ")}
+                      {typeof report.quality_metrics.landmarks?.point_count === "number" &&
+                      report.quality_metrics.landmarks.point_count > 0
+                        ? ` (${report.quality_metrics.landmarks.point_count} pts)`
+                        : ""}
+                    </span>
+                  )}
+                </div>
                 <FacialSkinMap regions={regions} isAdvanced={isAdvanced} />
               </div>
             )}
@@ -625,14 +659,14 @@ export function SkinIntelligenceReport({
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
-                    8 Skin Index Visual Dimensions
+                    {dimensions.length} Skin Index Visual Metrics &amp; Uncertainty
                   </span>
                   <span className="font-body text-xs text-on-surface-variant">
                     Higher scores indicate more balanced visible characteristics
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                   {dimensions.map((dim) => (
                     <div
                       key={dim.dimension_id}
@@ -657,7 +691,12 @@ export function SkinIntelligenceReport({
                           </div>
                           <div className="flex items-center justify-between gap-2 font-label text-[10.5px] text-[#7A6448]">
                             <span>{dim.status_label}</span>
-                            <span>Conf {Math.round(dim.confidence * 100)}%</span>
+                            <span>
+                              Conf {Math.round(dim.confidence * 100)}%
+                              {typeof dim.uncertainty_margin === "number"
+                                ? ` · ±${dim.uncertainty_margin}`
+                                : ""}
+                            </span>
                           </div>
                         </>
                       ) : (
@@ -674,6 +713,45 @@ export function SkinIntelligenceReport({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {(report.scoring_methodology || skinIndex?.scoring_methodology) && (
+              <div className="rounded-2xl bg-[#FAF8F4] border border-[#C5A477]/50 p-5 flex flex-col gap-3">
+                {(() => {
+                  const meth = report.scoring_methodology ?? skinIndex?.scoring_methodology;
+                  if (!meth) return null;
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+                          Documented Scoring Methodology
+                        </span>
+                        <span className="font-label text-[10.5px] uppercase text-[#6E5634]">
+                          {meth.version || skinIndex?.scoring_version || "skin-index-v2.0.0"}
+                        </span>
+                      </div>
+                      {meth.summary && (
+                        <p className="font-body text-[13px] text-on-surface">
+                          {meth.summary}
+                        </p>
+                      )}
+                      {meth.uncertainty_model && (
+                        <p className="font-body text-[12px] text-on-surface-variant">
+                          <strong className="text-on-surface">Uncertainty Model:</strong>{" "}
+                          {meth.uncertainty_model}
+                        </p>
+                      )}
+                      {Array.isArray(meth.confidence_gating) && meth.confidence_gating.length > 0 && (
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-body text-[12px] text-on-surface-variant">
+                          {meth.confidence_gating.map((rule) => (
+                            <li key={rule}>· {rule}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
 

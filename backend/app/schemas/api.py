@@ -130,6 +130,17 @@ class ImageQualityReport(BaseModel):
     guidance: list[str] = Field(default_factory=list)
 
 
+class ScoringMethodologyDoc(BaseModel):
+    version: str = "skin-index-v2.0.0"
+    summary: str
+    weights: dict[str, float] = Field(default_factory=dict)
+    metric_scale: str = "0-100 cosmetic appearance index (higher scores reflect calmer, more uniform visible appearance)"
+    normalization: list[str] = Field(default_factory=list)
+    confidence_gating: list[str] = Field(default_factory=list)
+    uncertainty_model: str = ""
+    limitations: list[str] = Field(default_factory=list)
+
+
 class SkinDimensionScore(BaseModel):
     dimension_id: str
     label: str
@@ -137,6 +148,8 @@ class SkinDimensionScore(BaseModel):
     available: bool
     weight: float
     confidence: float
+    uncertainty_margin: float | None = None
+    uncertainty_note: str = ""
     status_label: str
     unavailable_reason: str | None = None
     signal_basis: str
@@ -146,7 +159,7 @@ class SkinDimensionScore(BaseModel):
 class SkinIndexResult(BaseModel):
     score: float | None = None
     available: bool
-    scoring_version: str = "skin-index-v1.0.0"
+    scoring_version: str = "skin-index-v2.0.0"
     confidence: float
     methodology_summary: str
     weights_used: dict[str, float] = Field(default_factory=dict)
@@ -154,6 +167,7 @@ class SkinIndexResult(BaseModel):
     total_dimensions: int
     unavailable_dimensions: list[str] = Field(default_factory=list)
     notice: str
+    scoring_methodology: ScoringMethodologyDoc | None = None
 
 
 class FacialRegionAssessment(BaseModel):
@@ -431,6 +445,7 @@ class SkinAnalyzeResponse(BaseModel):
     skin_consultation: SkinConsultation | None = None
     visible_hair_assessment: VisibleHairAssessment | None = None
     ceo_verification: CeoVerificationMetadata | None = None
+    scoring_methodology: ScoringMethodologyDoc | None = None
     vision_status: GeminiVisionMeta = Field(default_factory=GeminiVisionMeta)
 
 

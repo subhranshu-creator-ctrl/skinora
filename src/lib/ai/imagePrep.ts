@@ -10,7 +10,8 @@ export class ImageValidationError extends Error {
     | "IMAGE_TOO_LARGE"
     | "UNSUPPORTED_IMAGE_FORMAT"
     | "CORRUPTED_IMAGE"
-    | "IMAGE_RESOLUTION_EXCEEDED";
+    | "IMAGE_RESOLUTION_EXCEEDED"
+    | "IMAGE_QUALITY_FAILED";
   readonly httpStatus: number;
 
   constructor(

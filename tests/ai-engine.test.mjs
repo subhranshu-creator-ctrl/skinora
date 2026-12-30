@@ -26,6 +26,12 @@ registerHooks({
         shortCircuit: true,
       };
     }
+    if (specifier === "next/server") {
+      return {
+        url: pathToFileURL(path.join(projectRoot, "node_modules/next/server.js")).href,
+        shortCircuit: true,
+      };
+    }
     if (specifier === "server-only") {
       return { url: "data:text/javascript,export {};", shortCircuit: true };
     }
@@ -657,4 +663,85 @@ test("PDF download utility uses Skinbeauty4u filenames, validates PDF magic byte
     "utf8"
   );
   assert.equal(dashSrc.includes("pdfDownloadLockRef.current"), true, "Must guard rapid clicks synchronously");
+});
+
+test("Phase 1: 10 skin metrics, uncertainty gating, documented methodology, and OpenCV bridge", async () => {
+  const {
+    TEN_SKIN_METRIC_SPECS,
+    PHASE1_SCORING_VERSION,
+    buildDocumentedScoringMethodology,
+    validateTenSkinMetricsAndIndex,
+  } = await import("../src/lib/ai/advancedReportBuilder.ts");
+  const { inspectSkinWithOpenCvBridge } = await import("../src/lib/ai/cvBridge.ts");
+
+  assert.equal(TEN_SKIN_METRIC_SPECS.length, 10);
+  const weightSum = TEN_SKIN_METRIC_SPECS.reduce((acc, item) => acc + item.weight, 0);
+  assert.ok(Math.abs(weightSum - 1.0) < 0.001, `Weights must sum to 1.0, got ${weightSum}`);
+
+  const methodology = buildDocumentedScoringMethodology();
+  assert.equal(methodology.version, PHASE1_SCORING_VERSION);
+  assert.ok(methodology.confidence_gating.length >= 3);
+  assert.ok(methodology.normalization.length >= 2);
+
+  // Sharp, even daylight quality allows validated 10-metric calculation with uncertainty intervals
+  const goodQuality = computeImageQualitySummary(
+    { width: 800, height: 800 },
+    { sharpnessScore: 110, lightingStatus: "even", warnings: [] }
+  );
+  const rawTen = TEN_SKIN_METRIC_SPECS.map((s) => ({
+    dimension_id: s.dimension_id,
+    label: s.label,
+    score: 80,
+    available: true,
+    confidence: 0.85,
+  }));
+  const validOut = validateTenSkinMetricsAndIndex(rawTen, goodQuality, null);
+  assert.equal(validOut.dimensions.length, 10);
+  assert.equal(validOut.skin_index.available, true);
+  assert.equal(validOut.skin_index.score, 80);
+  assert.ok(validOut.dimensions.every((d) => typeof d.uncertainty_margin === "number"));
+
+  // Blurry photo MUST withhold sharp-focus metrics and withhold composite Skin Index (<6 valid metrics)
+  const blurryQuality = computeImageQualitySummary(
+    { width: 640, height: 640 },
+    { sharpnessScore: 15, lightingStatus: "even", warnings: ["Blurry"] }
+  );
+  const blurryOut = validateTenSkinMetricsAndIndex(rawTen, blurryQuality, null);
+  const blurryById = new Map(blurryOut.dimensions.map((d) => [d.dimension_id, d]));
+  assert.equal(blurryById.get("texture_appearance").available, false);
+  assert.equal(blurryById.get("texture_appearance").score, null);
+  assert.equal(blurryById.get("pore_appearance").available, false);
+  assert.equal(blurryById.get("fine_lines_appearance").available, false);
+  assert.equal(blurryOut.skin_index.available, false);
+  assert.equal(blurryOut.skin_index.score, null);
+
+  // OpenCV bridge handles 422 quality rejection cleanly before deducting credits
+  await assert.rejects(
+    () =>
+      inspectSkinWithOpenCvBridge({
+        bytes: Uint8Array.from([1, 2, 3, 4]),
+        mimeType: "image/jpeg",
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              detail: {
+                error: "Quality check failed",
+                quality_metrics: { failure_reasons: ["No face detected in photograph."] },
+              },
+            }),
+            { status: 422 }
+          ),
+      }),
+    (err) => err instanceof ImageValidationError && err.httpStatus === 422
+  );
+
+  // OpenCV bridge gracefully degrades to null when backend unreachable
+  const offlineCv = await inspectSkinWithOpenCvBridge({
+    bytes: Uint8Array.from([1, 2, 3, 4]),
+    mimeType: "image/jpeg",
+    fetchImpl: async () => {
+      throw new Error("ECONNREFUSED");
+    },
+  });
+  assert.equal(offlineCv, null);
 });
