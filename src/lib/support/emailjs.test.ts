@@ -15,7 +15,7 @@ test("1. Validates mandatory fields, email format, empty messages, and sanitizat
       name: "  ",
       email: "user@example.com",
       category: SUPPORT_QUERY_CATEGORIES[0],
-      message: "Hello skinbeauty support team.",
+      message: "Hello GlowAi4U support team.",
       formStartedAt: now - 5000,
     },
     now
@@ -27,7 +27,7 @@ test("1. Validates mandatory fields, email format, empty messages, and sanitizat
       name: "Alex",
       email: "not-an-email",
       category: SUPPORT_QUERY_CATEGORIES[0],
-      message: "Hello skinbeauty support team.",
+      message: "Hello GlowAi4U support team.",
       formStartedAt: now - 5000,
     },
     now

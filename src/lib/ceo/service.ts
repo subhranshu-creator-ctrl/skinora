@@ -1,4 +1,4 @@
-import type { AnalysisTierId } from "@/data/alba";
+import type { AnalysisTierId } from "@/data/glowai4u";
 import { getPublishedPricingPlans } from "@/lib/pricing/service";
 import { getRecentDiagnosticEvents } from "@/lib/ai/diagnostics";
 import {
@@ -25,6 +25,7 @@ import {
   listLocalSubscriptions,
   listLocalSupportEnquiries,
   listLocalUsersWithStats,
+  normalizeWebsiteSettingsBrand,
   sanitizeAnalysisForClient,
   updateLocalPaymentStatus,
   updateLocalSubscriptionRecord,
@@ -1139,7 +1140,7 @@ export async function getPublicWebsiteSettings(): Promise<WebsiteSettingsConfig>
           .eq("id", "default")
           .maybeSingle();
         if (!error && data) {
-          return {
+          return normalizeWebsiteSettingsBrand({
             announcementEnabled: Boolean(data.announcement_enabled),
             announcementText: String(data.announcement_text ?? ""),
             maintenanceNoticeEnabled: Boolean(data.maintenance_notice_enabled),
@@ -1161,7 +1162,7 @@ export async function getPublicWebsiteSettings(): Promise<WebsiteSettingsConfig>
                 : true,
             updatedBy: data.updated_by ? String(data.updated_by) : null,
             updatedAt: String(data.updated_at ?? DEFAULT_WEBSITE_SETTINGS.updatedAt),
-          };
+          });
         }
       }
     } catch {

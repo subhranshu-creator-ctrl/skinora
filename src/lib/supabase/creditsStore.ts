@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { createClient as createSupabaseAdminClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { AnalysisFocusId, AnalysisTierId } from "@/data/glowai4u";
 import {
   hasVerifiedCeoRole,
   isCeoEmail,

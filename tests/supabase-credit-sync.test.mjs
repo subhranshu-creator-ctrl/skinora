@@ -13,7 +13,7 @@ process.env.SKINBEAUTY_DATA_DIR = tmpDir;
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://kjweccrnrldmhbemnbjc.supabase.co";
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_key";
 process.env.GEMINI_API_KEY = "test-gemini-key-sync";
-process.env.CEO_EMAIL = "skinbeauty.support@gmail.com";
+process.env.CEO_EMAIL = "glowai4u.support@gmail.com";
 
 // Simulated live Supabase Postgres schema state matching 20261219_credits_atomic_and_ai_persistence.sql
 const sbState = {
@@ -61,7 +61,7 @@ function makeFakeSupabaseClient() {
         let p = sbState.profiles.get(user.id);
         if (!p) {
           const email = String(user.email || "").trim().toLowerCase();
-          const isCeo = email === "skinbeauty.support@gmail.com";
+          const isCeo = email === "glowai4u.support@gmail.com";
           p = {
             id: user.id,
             email,
@@ -119,7 +119,7 @@ function makeFakeSupabaseClient() {
         }
 
         const email = String(user.email || "").trim().toLowerCase();
-        const unlimited = email === "skinbeauty.support@gmail.com";
+        const unlimited = email === "glowai4u.support@gmail.com";
         const tier = params.p_tier === "advanced" ? "advanced" : "basic";
         const rem = tier === "advanced" ? p.advanced_credits : p.basic_credits;
 
@@ -493,7 +493,7 @@ test("Supabase-configured user with 4 credits (and zero local JSON record) succe
     // 8. CEO account retains unlimited access with zero credit deduction
     sbState.currentAuthUser = {
       id: "55555555-5555-4555-8555-555555555555",
-      email: "skinbeauty.support@gmail.com",
+      email: "glowai4u.support@gmail.com",
       email_confirmed_at: new Date().toISOString(),
       user_metadata: {
         full_name: "CEO Account",

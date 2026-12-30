@@ -1,4 +1,4 @@
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { AnalysisFocusId, AnalysisTierId } from "@/data/glowai4u";
 import type { UserConcerns } from "@/lib/serverStore";
 
 export const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;

@@ -1,5 +1,5 @@
 """
-SKINBEAUTY Hair Model Training Pipeline.
+GlowAi4U Hair Model Training Pipeline.
 Supports ResNet50 (density regression on close-ups), EfficientNetV2-S (hair texture),
 ConvNeXt-Tiny (visible hair damage), EfficientNet-B0 (hair condition), checkpointing,
 subgroup fairness metrics (hair type, skin tone, age, lighting), and ONNX export.
@@ -140,7 +140,7 @@ def train_hair_model(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Train validated SKINBEAUTY hair model.")
+    parser = argparse.ArgumentParser(description="Train validated GlowAi4U hair model.")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--dataset-root", type=Path, required=True)
     parser.add_argument("--model-name", type=str, required=True)

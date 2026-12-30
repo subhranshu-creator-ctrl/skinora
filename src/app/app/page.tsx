@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { SkinbeautyAppShell } from "@/components/pwa-app/SkinbeautyAppShell";
+import { GlowAi4UAppShell } from "@/components/pwa-app/GlowAi4UAppShell";
 import {
   mapTabToGlowScreen,
   sanitizeAppTab,
@@ -47,7 +47,7 @@ async function AppEntryGate({ searchParams }: AppPageProps) {
   const initialData = user ? await getDashboardDataForUser(user) : null;
 
   return (
-    <SkinbeautyAppShell
+    <GlowAi4UAppShell
       initialData={initialData}
       initialScreen={initialScreen}
       forceOnboarding={forceOnboarding}

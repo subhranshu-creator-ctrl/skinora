@@ -318,10 +318,10 @@ export function SupportEnquiryForm({
           <p className="font-body text-xs text-on-surface-variant">
             You can also reach us directly at{" "}
             <a
-              href="mailto:skinbeauty.support@gmail.com"
+              href="mailto:glowai4u.support@gmail.com"
               className="underline underline-offset-4 text-[#7A6448] hover:text-on-surface"
             >
-              skinbeauty.support@gmail.com
+              glowai4u.support@gmail.com
             </a>
             .
           </p>

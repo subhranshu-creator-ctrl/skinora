@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { DigitalMemberIdCard } from "@/components/DigitalMemberIdCard";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
@@ -14,7 +14,7 @@ import { PushNotificationsSettingsCard } from "@/components/PushNotificationsSet
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { downloadOfficialReportPdf } from "@/lib/pdfDownload";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
+import type { GlowDialogState, SubscriptionPlan } from "@/data/glowai4u";
 import type {
   DashboardAnalysisItem,
   DashboardPayload,
@@ -346,7 +346,7 @@ export function UserDashboardShell({
   const [passwordNotice, setPasswordNotice] = useState("");
 
   // Plan dialog
-  const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
+  const [glowDialog, setGlowDialog] = useState<GlowDialogState>(null);
 
   // Profile form state
   const [primaryGoal, setPrimaryGoal] = useState(
@@ -855,7 +855,7 @@ export function UserDashboardShell({
               className="flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0F3D2E] rounded"
             >
               <Image
-                src="/images/skinbeauty-logo.png"
+                src="/images/glowai4u-logo.png"
                 alt="GlowAi4U"
                 width={32}
                 height={32}
@@ -921,7 +921,7 @@ export function UserDashboardShell({
           <div className="flex items-center gap-2.5 min-w-0">
             <Link href="/" className="shrink-0">
               <Image
-                src="/images/skinbeauty-logo.png"
+                src="/images/glowai4u-logo.png"
                 alt="GlowAi4U"
                 width={28}
                 height={28}
@@ -1960,7 +1960,7 @@ export function UserDashboardShell({
                                         if (typeof window !== "undefined") {
                                           window.dispatchEvent(
                                             new CustomEvent(
-                                              "skinbeauty:reviews-updated"
+                                              "glowai4u:reviews-updated"
                                             )
                                           );
                                         }
@@ -2512,7 +2512,7 @@ export function UserDashboardShell({
                             type="button"
                             disabled={isCurrent}
                             onClick={() =>
-                              setAlbaDialog({ type: "plan", plan })
+                              setGlowDialog({ type: "plan", plan })
                             }
                             className={`cursor-pointer w-full rounded-full px-4 py-2 font-body text-[12.5px] font-medium transition-colors ${
                               isCurrent
@@ -3233,7 +3233,7 @@ export function UserDashboardShell({
                     Send a Support Enquiry
                   </h2>
                   <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
-                    Need help with an AI report, subscription, or your account? Reach our support team directly at skinbeauty.support@gmail.com.
+                    Need help with an AI report, subscription, or your account? Reach our support team directly at glowai4u.support@gmail.com.
                   </p>
                 </div>
 
@@ -3445,7 +3445,7 @@ export function UserDashboardShell({
         </div>
       )}
 
-      <AlbaModal dialog={albaDialog} onClose={() => setAlbaDialog(null)} />
+      <GlowModal dialog={glowDialog} onClose={() => setGlowDialog(null)} />
 
       {/* Dashboard Review Submission & Edit Modal */}
       {reviewModalOpen && (
@@ -3565,7 +3565,7 @@ export function UserDashboardShell({
                     );
                     if (typeof window !== "undefined") {
                       window.dispatchEvent(
-                        new CustomEvent("skinbeauty:reviews-updated")
+                        new CustomEvent("glowai4u:reviews-updated")
                       );
                     }
                     setReviewModalOpen(false);

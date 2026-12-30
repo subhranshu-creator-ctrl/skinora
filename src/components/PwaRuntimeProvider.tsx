@@ -409,7 +409,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     <PwaContext.Provider value={value}>
       {children}
 
-      {/* Visible yet subtle Install GlowAi4U pill (never overlaps bottom-right ARIA) */}
+      {/* Visible yet subtle Install GlowAi4U pill (never overlaps bottom-right EDITH) */}
       {showFloatingInstallPill && (
         <div
           data-testid="pwa-floating-install-pill"
@@ -443,7 +443,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* Calm offline connectivity notice (never overlaps bottom-right ARIA button) */}
+      {/* Calm offline connectivity notice (never overlaps bottom-right EDITH button) */}
       {!isOnline && !offlineDismissed && pathname !== "/offline" && (
         <aside
           role="status"

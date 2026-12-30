@@ -326,7 +326,7 @@ globalThis.__sb4uBuildMockSupabase = () => {
               `${userId}@example.com`
           ).toLowerCase();
           const role =
-            params?.p_is_ceo || email === "skinbeauty.support@gmail.com"
+            params?.p_is_ceo || email === "glowai4u.support@gmail.com"
               ? "ceo"
               : params?.p_is_founder || email === "jenakanhucharan20@gmail.com"
                 ? "founder"
@@ -356,7 +356,7 @@ globalThis.__sb4uBuildMockSupabase = () => {
         const actor = db.currentAuthUser;
         if (
           !actor ||
-          !["skinbeauty.support@gmail.com", "jenakanhucharan20@gmail.com"].includes(
+          !["glowai4u.support@gmail.com", "jenakanhucharan20@gmail.com"].includes(
             String(actor.email || "").toLowerCase()
           )
         ) {
@@ -385,7 +385,7 @@ globalThis.__sb4uBuildMockSupabase = () => {
           data:
             Boolean(actor) &&
             String(actor.email || "").toLowerCase() ===
-              "skinbeauty.support@gmail.com",
+              "glowai4u.support@gmail.com",
           error: null,
         };
       }
@@ -596,7 +596,7 @@ test("Sliding footer reviews carousel renders inside Footer without fake data or
     "Loved by Our Customers",
     "Your experience inspires us to make skincare more personal.",
     "Be the first to share your",
-    "skinbeauty:reviews-updated",
+    "glowai4u:reviews-updated",
     "getPrefersReducedMotion",
     "/api/reviews",
   ]) {

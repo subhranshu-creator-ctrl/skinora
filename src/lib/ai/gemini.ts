@@ -98,7 +98,7 @@ export async function resolveSupportedModel(
     if (mapped.status === 401 || mapped.status === 403) {
       throw mapped;
     }
-    console.warn("[SKINBEAUTY_GEMINI] models.list fallback triggered:", mapped.code);
+    console.warn("[GLOWAI4U_GEMINI] models.list fallback triggered:", mapped.code);
   }
 
   return override
@@ -201,7 +201,7 @@ export async function generateWithVerifiedModel(
         }
         cachedModel = { name: model, expiresAt: Date.now() + 10 * 60 * 1000 };
         console.info(
-          "[SKINBEAUTY_GEMINI]",
+          "[GLOWAI4U_GEMINI]",
           JSON.stringify({
             model,
             attempt: attempt + 1,
@@ -237,7 +237,7 @@ export async function generateWithVerifiedModel(
           msg.includes("econnreset");
 
         console.warn(
-          "[SKINBEAUTY_GEMINI]",
+          "[GLOWAI4U_GEMINI]",
           JSON.stringify({
             model,
             attempt: attempt + 1,

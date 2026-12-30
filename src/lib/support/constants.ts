@@ -1,4 +1,4 @@
-export const SUPPORT_EMAIL = "skinbeauty.support@gmail.com";
+export const SUPPORT_EMAIL = "glowai4u.support@gmail.com";
 
 export const SUPPORT_SUCCESS_MESSAGE =
   "Thank you for contacting GlowAi4U! Your enquiry has been submitted successfully. We'll get back to you soon.";

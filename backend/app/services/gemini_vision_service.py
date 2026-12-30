@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.schemas.api import GeminiVisionMeta, HairCaptureMode, SkinProfileContext
 
-logger = logging.getLogger("skinbeauty.gemini_vision")
+logger = logging.getLogger("glowai4u.gemini_vision")
 
 # Verified official Google Gemini API model identifiers supporting multimodal image + JSON schema output
 OFFICIAL_GEMINI_VISION_MODELS: tuple[str, ...] = (

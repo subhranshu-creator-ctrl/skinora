@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlbaLogoMark, CloseIcon, MenuIcon } from "@/components/Icons";
+import { CloseIcon, GlowLogoMark, MenuIcon } from "@/components/Icons";
 
 const NAV_ITEMS = [
   { label: "Home", href: "#home" },
@@ -51,12 +51,12 @@ export function Navbar() {
         <a
           href="#home"
           onClick={() => setDrawerOpen(false)}
-          aria-label="ALBA Home"
+          aria-label="GlowAi4U Home"
           className="inline-flex items-center gap-3 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
         >
-          <AlbaLogoMark className="text-on-surface transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105" />
+          <GlowLogoMark className="text-on-surface transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105" />
           <span className="font-display text-headline-md tracking-tight text-on-surface">
-            ALBA
+            GlowAi4U
           </span>
         </a>
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import type { WebsiteSettingsConfig } from "@/lib/serverStore";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { DailyRitualsSection } from "@/components/DailyRitualsSection";
 import { Footer } from "@/components/Footer";
 import { LandingHeroSection } from "@/components/LandingHeroSection";
@@ -14,7 +14,7 @@ import { ProductsSection } from "@/components/ProductsSection";
 import { SkinIntelligenceSection } from "@/components/SkinIntelligenceSection";
 
 export function HomepageShell() {
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
   const [siteSettings, setSiteSettings] = useState<WebsiteSettingsConfig | null>(
     null
   );
@@ -71,7 +71,7 @@ export function HomepageShell() {
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

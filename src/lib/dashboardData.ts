@@ -1,4 +1,4 @@
-import type { AnalysisFocusId, SubscriptionPlan } from "@/data/alba";
+import type { AnalysisFocusId, SubscriptionPlan } from "@/data/glowai4u";
 import { getFastApiBaseUrl, getForwardedAuthHeaders } from "@/lib/backendProxy";
 import { listSupabaseAnalysesForUser } from "@/lib/credits/service";
 import {

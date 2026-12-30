@@ -210,7 +210,7 @@ def sync_user_from_nextjs_store(
         (email_override.strip().lower() if email_override else "")
         or claim_email
         or str(store_data.get("email") or "").strip().lower()
-        or f"{external_user_id}@local.skinbeauty"
+        or f"{external_user_id}@local.glowai4u"
     )
     full_name = claim_name or store_data.get("name") or "GlowAi4U Member"
     raw_store_gender = store_data.get("gender")
@@ -282,7 +282,7 @@ def sync_user_from_nextjs_store(
                     db.refresh(existing_by_email)
                     return existing_by_email
                 # Never let an unverified account collide with or hijack an existing user's email
-                email = f"{external_user_id}@unverified.skinbeauty"
+                email = f"{external_user_id}@unverified.glowai4u"
                 founder = False
                 ceo = False
                 unlimited = False

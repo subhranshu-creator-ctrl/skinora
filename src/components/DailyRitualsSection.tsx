@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
 import { ScrollRevealText } from "@/components/ScrollRevealText";
-import { HAIR_ROUTINE_COLUMNS, SKIN_ROUTINE_COLUMNS } from "@/data/alba";
+import { HAIR_ROUTINE_COLUMNS, SKIN_ROUTINE_COLUMNS } from "@/data/glowai4u";
 
 export function DailyRitualsSection() {
   const [activeTab, setActiveTab] = useState<"skin" | "hair">("skin");

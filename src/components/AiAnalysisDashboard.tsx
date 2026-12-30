@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import { Footer } from "@/components/Footer";
@@ -25,11 +25,11 @@ import {
   AI_ANALYSIS_MODES,
   AI_PHOTO_GUIDELINES,
   ANALYSIS_CATEGORIES,
-  type AlbaDialogState,
+  type GlowDialogState,
   type AnalysisCategoryId,
   type AnalysisFocusId,
   type AnalysisTierId,
-} from "@/data/alba";
+} from "@/data/glowai4u";
 import {
   prepareImageForUpload,
   runBrowserQualityCheck,
@@ -356,7 +356,7 @@ export function AiAnalysisDashboard({
   onBackToOverview,
 }: AiAnalysisDashboardProps) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   const [user, setUser] = useState<PublicUser>(initialUser);
   const [creditsSyncing, setCreditsSyncing] = useState(true);
@@ -2973,7 +2973,7 @@ export function AiAnalysisDashboard({
                           setAnalysisReviewText("");
                           if (typeof window !== "undefined") {
                             window.dispatchEvent(
-                              new CustomEvent("skinbeauty:reviews-updated")
+                              new CustomEvent("glowai4u:reviews-updated")
                             );
                           }
                         })
@@ -3266,7 +3266,7 @@ export function AiAnalysisDashboard({
     return (
       <>
         {content}
-        <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+        <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
       </>
     );
   }
@@ -3276,7 +3276,7 @@ export function AiAnalysisDashboard({
       <LandingNavbar />
       <main className="flex-1 w-full">{content}</main>
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

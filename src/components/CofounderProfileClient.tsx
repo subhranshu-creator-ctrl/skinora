@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon, InstagramIcon } from "@/components/Icons";
 import { LandingNavbar } from "@/components/LandingNavbar";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import type { PublicLeadershipProfile } from "@/lib/seo";
 
 interface CofounderProfileClientProps {
@@ -21,7 +21,7 @@ export function CofounderProfileClient({
   hasPortrait,
   websiteUrl,
 }: CofounderProfileClientProps) {
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -271,7 +271,7 @@ export function CofounderProfileClient({
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

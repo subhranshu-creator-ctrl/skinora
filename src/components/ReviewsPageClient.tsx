@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { LandingNavbar } from "@/components/LandingNavbar";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import type {
   OwnReviewItem,
   PublicReviewItem,
@@ -76,7 +76,7 @@ export function ReviewsPageClient({
   viewerName,
 }: ReviewsPageClientProps) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   const [reviews, setReviews] = useState<PublicReviewItem[]>(initialData.reviews);
   const [myReviews, setMyReviews] = useState<OwnReviewItem[]>(
@@ -204,7 +204,7 @@ export function ReviewsPageClient({
       setComposerOpen(false);
       await refreshReviews();
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
+        window.dispatchEvent(new CustomEvent("glowai4u:reviews-updated"));
       }
     } catch {
       setFormError("Network error while saving your review. Please try again.");
@@ -559,7 +559,7 @@ export function ReviewsPageClient({
       </main>
 
       <Footer onOpenDialog={setDialog} showReviewsCarousel={false} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

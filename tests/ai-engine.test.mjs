@@ -362,7 +362,7 @@ test("Transactional & idempotent credits prevent duplicate charge and preserve F
   const ceo = await ensureSupabaseUserRecord({
     id: "ceo-test-uid",
     name: "CEO",
-    email: "skinbeauty.support@gmail.com",
+    email: "glowai4u.support@gmail.com",
     emailVerified: true,
   });
   assert.equal(ceo.unlimitedAccess, true);

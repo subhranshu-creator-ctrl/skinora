@@ -147,7 +147,7 @@ export function LandingHeroSection() {
               >
                 <div className="animate-gentle-float relative w-full">
                   <Image
-                    src="/images/skinbeauty-logo.png"
+                    src="/images/glowai4u-logo.png"
                     alt="GlowAi4U logo featuring male and female profiles within a botanical and molecular ring and tagline YOUR SKIN, YOUR HAIR, OUR SCIENCE"
                     width={1536}
                     height={1024}

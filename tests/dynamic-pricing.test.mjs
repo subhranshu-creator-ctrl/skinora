@@ -363,7 +363,7 @@ test("Consultancy feature and ₹129 booking plan are completely removed across 
     "src/components/UserDashboardShell.tsx",
     "src/components/AiAnalysisDashboard.tsx",
     "src/lib/dashboardData.ts",
-    "src/app/api/aria/route.ts",
+    "src/app/api/edith/route.ts",
   ]) {
     const content = fs.readFileSync(path.join(projectRoot, relPath), "utf8");
     assert.equal(content.includes("/#consult"), false, `${relPath} must not link to /#consult`);

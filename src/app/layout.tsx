@@ -10,7 +10,7 @@ import {
   Playfair_Display,
   Plus_Jakarta_Sans,
 } from "next/font/google";
-import { AriaAssistant } from "@/components/AriaAssistant";
+import { EdithAssistant } from "@/components/EdithAssistant";
 import { PwaRuntimeProvider } from "@/components/PwaRuntimeProvider";
 import {
   BRAND_NAME,
@@ -99,8 +99,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: OFFICIAL_LOGO_URL,
-        width: 512,
-        height: 512,
+        width: 1536,
+        height: 1024,
         alt: "GlowAi4U Official Logo",
       },
     ],
@@ -167,7 +167,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         <PwaRuntimeProvider>
           {children}
-          <AriaAssistant />
+          <EdithAssistant />
         </PwaRuntimeProvider>
       </body>
     </html>

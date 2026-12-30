@@ -1,4 +1,4 @@
-const INTERNAL_BASE_ORIGIN = "https://skinbeauty.local";
+const INTERNAL_BASE_ORIGIN = "https://glowai4u.local";
 
 /**
  * Validates that a post-authentication redirect path is strictly same-origin

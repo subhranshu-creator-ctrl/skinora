@@ -1,4 +1,4 @@
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { AnalysisFocusId, AnalysisTierId } from "@/data/glowai4u";
 import { SKIN_ANALYSIS_SYSTEM_INSTRUCTION, HAIR_ANALYSIS_SYSTEM_INSTRUCTION } from "@/lib/ai/prompts";
 import type { UserGender } from "@/lib/memberId/gender";
 import type { UserConcerns } from "@/lib/serverStore";
@@ -102,11 +102,11 @@ function logGeminiVisionDebug(
       ...payload,
     };
     if (level === "error") {
-      console.error("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+      console.error("[GLOWAI4U_GEMINI_VISION]", JSON.stringify(safePayload));
     } else if (level === "warn") {
-      console.warn("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+      console.warn("[GLOWAI4U_GEMINI_VISION]", JSON.stringify(safePayload));
     } else {
-      console.info("[SKINBEAUTY_GEMINI_VISION]", JSON.stringify(safePayload));
+      console.info("[GLOWAI4U_GEMINI_VISION]", JSON.stringify(safePayload));
     }
   } catch {
     // Logging must never crash analysis execution

@@ -87,7 +87,7 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
     dashboardSrc,
     profileSrc,
     shellSrc,
-    ariaSrc,
+    edithSrc,
     pwaProviderSrc,
   ] = await Promise.all([
     fs.readFile(path.join(projectRoot, "src/app/app/page.tsx"), "utf8"),
@@ -96,8 +96,8 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
     fs.readFile(path.join(projectRoot, "src/components/pwa-app/GlowScannerFlow.tsx"), "utf8"),
     fs.readFile(path.join(projectRoot, "src/components/pwa-app/GlowDashboardScreens.tsx"), "utf8"),
     fs.readFile(path.join(projectRoot, "src/components/pwa-app/GlowProfileScreen.tsx"), "utf8"),
-    fs.readFile(path.join(projectRoot, "src/components/pwa-app/SkinbeautyAppShell.tsx"), "utf8"),
-    fs.readFile(path.join(projectRoot, "src/components/AriaAssistant.tsx"), "utf8"),
+    fs.readFile(path.join(projectRoot, "src/components/pwa-app/GlowAi4UAppShell.tsx"), "utf8"),
+    fs.readFile(path.join(projectRoot, "src/components/EdithAssistant.tsx"), "utf8"),
     fs.readFile(path.join(projectRoot, "src/components/PwaRuntimeProvider.tsx"), "utf8"),
   ]);
 
@@ -117,9 +117,9 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
   assert.match(scannerSrc, /object-contain/);
   assert.match(scannerSrc, /getUserMedia/);
 
-  assert.match(dashboardSrc, /\/api\/aria/);
+  assert.match(dashboardSrc, /\/api\/edith/);
   assert.match(dashboardSrc, /\/api\/subscription\/manage/);
-  assert.match(dashboardSrc, /AlbaModal/);
+  assert.match(dashboardSrc, /GlowModal/);
   assert.match(dashboardSrc, /DownloadPdfButton/);
 
   assert.match(profileSrc, /\/api\/profile/);
@@ -128,9 +128,9 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
   assert.match(profileSrc, /PushNotificationsSettingsCard/);
 
   assert.match(shellSrc, /app-bottom-nav/);
-  assert.match(shellSrc, /Glow Ai/);
-  assert.match(dashboardSrc, /Glow Ai/);
-  assert.match(ariaSrc, /Glow Ai/);
-  assert.match(ariaSrc, /pathname\?\.startsWith\("\/app"\)/);
+  assert.match(shellSrc, /EDITH/);
+  assert.match(dashboardSrc, /EDITH/);
+  assert.match(edithSrc, /EDITH/);
+  assert.match(edithSrc, /pathname\?\.startsWith\("\/app"\)/);
   assert.match(pwaProviderSrc, /pathname\?\.startsWith\("\/app"\)/);
 });

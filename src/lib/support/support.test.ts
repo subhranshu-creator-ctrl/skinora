@@ -12,7 +12,7 @@ const baseValidInput = (offsetMs = 5000) => ({
   name: "Alex Morgan",
   email: "alex.morgan@example.com",
   category: "AI Skin Analysis",
-  message: "Testing SKINBEAUTY Contact Us enquiry workflow for skin care support.",
+  message: "Testing GlowAi4U Contact Us enquiry workflow for skin care support.",
   website: "",
   formStartedAt: Date.now() - offsetMs,
 });

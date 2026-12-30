@@ -284,7 +284,7 @@ test("sw.js never caches private/API/auth/Supabase requests and safely isolates 
 
   // Private navigation offline returns /offline fallback without storing private HTML
   failNetwork = true;
-  const offlineCache = await cachesMock.open("glowai4u-pwa-v2-static");
+  const offlineCache = await cachesMock.open("glowai4u-pwa-v3-static");
   await offlineCache.put(
     "/offline",
     new sandbox.Response("offline-shell", { status: 200 })

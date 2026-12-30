@@ -46,8 +46,8 @@ const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 3;
 const DUPLICATE_TTL_MS = 3 * 60_000;
 
-const STORAGE_TIMESTAMPS_KEY = "skinbeauty_support_send_ts";
-const STORAGE_DIGESTS_KEY = "skinbeauty_support_digests";
+const STORAGE_TIMESTAMPS_KEY = "glowai4u_support_send_ts";
+const STORAGE_DIGESTS_KEY = "glowai4u_support_digests";
 
 const memoryTimestamps: number[] = [];
 const memoryDigests = new Map<string, number>();

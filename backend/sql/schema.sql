@@ -1,4 +1,4 @@
--- SKINBEAUTY PostgreSQL / Supabase Schema
+-- GlowAi4U PostgreSQL / Supabase Schema
 -- Covers all 8 required tables with strict foreign-key ownership and access controls.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";

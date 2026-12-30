@@ -49,7 +49,7 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(org.name, "GlowAi4U");
   assert.equal(org.url, "https://skinora-sand.vercel.app");
   assert.equal(org.founder["@id"], "https://skinora-sand.vercel.app/cofounder#person");
-  assert.deepEqual(org.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+  assert.deepEqual(org.sameAs, ["https://www.instagram.com/care.glowai4u/"]);
 
   const rootPerson = rootGraph["@graph"].find((n) => n["@type"] === "Person");
   assert.ok(rootPerson);
@@ -58,7 +58,7 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(rootPerson.jobTitle, "Co-Founder and CEO");
   assert.equal(rootPerson.worksFor["@id"], "https://skinora-sand.vercel.app/#organization");
   assert.equal(rootPerson.affiliation["@id"], "https://skinora-sand.vercel.app/#organization");
-  assert.deepEqual(rootPerson.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+  assert.deepEqual(rootPerson.sameAs, ["https://www.instagram.com/care.glowai4u/"]);
   assert.equal(
     rootPerson.image,
     "https://skinora-sand.vercel.app/images/subhranshu-sekhar.jpg"
@@ -83,10 +83,10 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
   assert.equal(person.jobTitle, "Co-Founder and CEO");
   assert.equal(person.url, "https://skinora-sand.vercel.app/cofounder");
   assert.equal(person.worksFor["@id"], "https://skinora-sand.vercel.app/#organization");
-  assert.deepEqual(person.sameAs, ["https://www.instagram.com/care.skinbeauty4u/"]);
+  assert.deepEqual(person.sameAs, ["https://www.instagram.com/care.glowai4u/"]);
   assert.equal(
     person.image,
-    "https://skinora-sand.vercel.app/images/skinbeauty-logo.png"
+    "https://skinora-sand.vercel.app/images/glowai4u-logo.png"
   );
   assert.equal(serialized.includes("linkedin.com"), false);
   assert.equal(serialized.includes("Private Limited"), false);
@@ -192,7 +192,7 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
     "Second Google Search Console verification tag must be present in root layout"
   );
   assert.equal(
-    fs.existsSync(path.join(projectRoot, "public/images/skinbeauty-logo.png")),
+    fs.existsSync(path.join(projectRoot, "public/images/glowai4u-logo.png")),
     true,
     "Official logo referenced by OFFICIAL_LOGO_URL must exist on disk"
   );

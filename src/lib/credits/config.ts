@@ -1,4 +1,4 @@
-import type { AnalysisTierId } from "@/data/alba";
+import type { AnalysisTierId } from "@/data/glowai4u";
 
 /**
  * Authoritative server-side credit costs per analysis tier.

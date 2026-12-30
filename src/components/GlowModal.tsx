@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowForwardIcon, CloseIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 
-interface AlbaModalProps {
-  dialog: AlbaDialogState;
+interface GlowModalProps {
+  dialog: GlowDialogState;
   onClose: () => void;
 }
 
-export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
+export function GlowModal({ dialog, onClose }: GlowModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -115,7 +115,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="alba-modal-title"
+      aria-labelledby="glow-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-primary/45 backdrop-blur-[2px] p-6 [perspective:1400px]"
       onClick={handleClose}
     >
@@ -141,7 +141,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               {dialog.type === "journal" && "GlowAi4U Journal & Channels"}
             </span>
             <h3
-              id="alba-modal-title"
+              id="glow-modal-title"
               className="font-display text-headline-md text-on-surface"
             >
               {dialog.type === "plan" && "Subscription launching soon"}

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 
 interface AuthCardShellProps {
   eyebrow: string;
@@ -22,7 +22,7 @@ export function AuthCardShell({
   children,
   footer,
 }: AuthCardShellProps) {
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -57,7 +57,7 @@ export function AuthCardShell({
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

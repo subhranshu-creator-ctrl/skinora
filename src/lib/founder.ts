@@ -1,5 +1,5 @@
 const DEFAULT_FOUNDER_EMAIL = "jenakanhucharan20@gmail.com";
-const DEFAULT_CEO_EMAIL = "skinbeauty.support@gmail.com";
+const DEFAULT_CEO_EMAIL = "glowai4u.support@gmail.com";
 
 export const FOUNDER_EMAIL = DEFAULT_FOUNDER_EMAIL;
 export const CEO_EMAIL = DEFAULT_CEO_EMAIL;

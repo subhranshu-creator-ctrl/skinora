@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
 import {
   IconAlertTriangle,
@@ -17,7 +17,7 @@ import {
   IconX,
 } from "@/components/pwa-app/GlowIcons";
 import type { Phase1SkinReportPayload } from "@/components/SkinIntelligenceReport";
-import type { AlbaDialogState, SubscriptionPlan } from "@/data/alba";
+import type { GlowDialogState, SubscriptionPlan } from "@/data/glowai4u";
 import {
   buildClientSkinComparison,
   type GlowScreenId,
@@ -40,7 +40,7 @@ interface GlowDashboardScreensProps {
 
 interface ChatMessage {
   id: string;
-  role: "user" | "aria";
+  role: "user" | "edith";
   text: string;
 }
 
@@ -126,7 +126,7 @@ export function GlowDashboardScreens({
     return buildClientSkinComparison(base, curr);
   }, [effectiveBaselineId, effectiveCurrentId, skinAnalyses]);
 
-  // AI Assistant state (Screen 16 — Glow Ai)
+  // AI Assistant state (Screen 16 — EDITH)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
     const scoreNote =
       latestScan && typeof latestScan.overallScore === "number"
@@ -135,8 +135,8 @@ export function GlowDashboardScreens({
     return [
       {
         id: "welcome",
-        role: "aria",
-        text: `Hi! I'm Glow Ai, your personal AI skincare assistant. I can help you understand your skin analysis, explain skincare ingredients and guide you towards a personalised skincare routine.${scoreNote}`,
+        role: "edith",
+        text: `Hi! I'm EDITH, your personal AI skincare assistant. I can help you understand your skin analysis, explain skincare ingredients and guide you towards a personalised skincare routine.${scoreNote}`,
       },
     ];
   });
@@ -156,7 +156,7 @@ export function GlowDashboardScreens({
     return pop?.id ?? "progress";
   });
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
-  const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
+  const [glowDialog, setGlowDialog] = useState<GlowDialogState>(null);
   const [subActionBusy, setSubActionBusy] = useState(false);
 
   const handleDownloadPdf = async (item: DashboardAnalysisItem) => {
@@ -220,7 +220,7 @@ export function GlowDashboardScreens({
     setChatBusy(true);
 
     try {
-      const res = await fetch("/api/aria", {
+      const res = await fetch("/api/edith", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -239,17 +239,17 @@ export function GlowDashboardScreens({
         res.ok && data.reply
           ? data.reply
           : data.error ||
-            "Glow Ai could not reach the AI assistant right now. Please try again in a moment.";
+            "EDITH could not reach the AI assistant right now. Please try again in a moment.";
       setChatMessages((prev) => [
         ...prev,
-        { id: `chat-${msgSeq}-a`, role: "aria", text: replyText },
+        { id: `chat-${msgSeq}-a`, role: "edith", text: replyText },
       ]);
     } catch {
       setChatMessages((prev) => [
         ...prev,
         {
           id: `chat-${msgSeq}-err`,
-          role: "aria",
+          role: "edith",
           text: "Network connection interrupted. Please retry your question.",
         },
       ]);
@@ -1004,7 +1004,7 @@ export function GlowDashboardScreens({
     );
   }
 
-  /* SCREEN 16 — GLOW AI ASSISTANT (REAL GEMINI REPORT-AWARE CHAT) */
+  /* SCREEN 16 — EDITH AI ASSISTANT (REAL GEMINI REPORT-AWARE CHAT) */
   if (screen === 16) {
     return (
       <section
@@ -1017,7 +1017,7 @@ export function GlowDashboardScreens({
           </div>
           <div>
             <h1 className="font-glow-serif text-xl font-semibold text-[#1C1A17] leading-tight">
-              Glow Ai
+              EDITH
             </h1>
             <p className="text-[11px] text-[#6E655F]">
               Your AI skincare assistant · Powered by Gemini
@@ -1038,9 +1038,9 @@ export function GlowDashboardScreens({
                   : "bg-white text-[#1C1A17] rounded-tl-sm max-w-[88%] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]"
               }`}
             >
-              {m.role === "aria" && (
+              {m.role === "edith" && (
                 <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#D95D39] mb-1">
-                  Glow Ai
+                  EDITH
                 </span>
               )}
               {m.text}
@@ -1048,7 +1048,7 @@ export function GlowDashboardScreens({
           ))}
           {chatBusy && (
             <div className="bg-white rounded-2xl rounded-tl-sm p-3.5 text-xs text-[#6E655F] max-w-[65%] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
-              Glow Ai is thinking…
+              EDITH is thinking…
             </div>
           )}
         </div>
@@ -1443,7 +1443,7 @@ export function GlowDashboardScreens({
           <button
             type="button"
             onClick={() =>
-              setAlbaDialog({ type: "plan", plan: selectedPlan, billingCycle })
+              setGlowDialog({ type: "plan", plan: selectedPlan, billingCycle })
             }
             className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
           >
@@ -1465,11 +1465,11 @@ export function GlowDashboardScreens({
         </div>
       </div>
 
-      {albaDialog && (
-        <AlbaModal
-          dialog={albaDialog}
+      {glowDialog && (
+        <GlowModal
+          dialog={glowDialog}
           onClose={() => {
-            setAlbaDialog(null);
+            setGlowDialog(null);
             void onRefreshDashboard();
           }}
         />

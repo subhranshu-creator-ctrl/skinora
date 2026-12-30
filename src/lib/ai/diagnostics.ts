@@ -93,7 +93,7 @@ export function recordDiagnosticEvent(event: DiagnosticEvent): void {
   }
 
   try {
-    console.info("[SKINBEAUTY_AI_DIAGNOSTIC]", JSON.stringify(sanitized));
+    console.info("[GLOWAI4U_AI_DIAGNOSTIC]", JSON.stringify(sanitized));
   } catch {
     // Logging must never break request flow
   }

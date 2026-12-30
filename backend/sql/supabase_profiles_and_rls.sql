@@ -1,4 +1,4 @@
--- SKINBEAUTY Supabase User Profiles & Row Level Security (RLS)
+-- GlowAi4U Supabase User Profiles & Row Level Security (RLS)
 -- Run this SQL in Supabase SQL Editor (Project: kjweccrnrldmhbemnbjc).
 
 CREATE TABLE IF NOT EXISTS public.user_profiles (
@@ -39,7 +39,7 @@ AS $$
 DECLARE
   normalized_email TEXT := LOWER(TRIM(COALESCE(NEW.email, '')));
   is_founder BOOLEAN := normalized_email = 'jenakanhucharan20@gmail.com';
-  is_ceo BOOLEAN := normalized_email = 'skinbeauty.support@gmail.com';
+  is_ceo BOOLEAN := normalized_email = 'glowai4u.support@gmail.com';
   has_unlimited BOOLEAN := is_founder OR is_ceo;
 BEGIN
   INSERT INTO public.user_profiles (id, email, full_name, plan, basic_credits, advanced_credits, free_allowance_version)
@@ -61,15 +61,15 @@ BEGIN
         full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.user_profiles.full_name),
         plan = CASE
           WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
-          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
+          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) = 'glowai4u.support@gmail.com' THEN 'premium'
           ELSE public.user_profiles.plan
         END,
         basic_credits = CASE
-          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) IN ('jenakanhucharan20@gmail.com', 'glowai4u.support@gmail.com') THEN 999999
           ELSE public.user_profiles.basic_credits
         END,
         advanced_credits = CASE
-          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+          WHEN LOWER(TRIM(COALESCE(EXCLUDED.email, ''))) IN ('jenakanhucharan20@gmail.com', 'glowai4u.support@gmail.com') THEN 999999
           ELSE public.user_profiles.advanced_credits
         END,
         updated_at = NOW();
@@ -86,18 +86,18 @@ ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS free_allowance_version
 UPDATE public.user_profiles
 SET
   basic_credits = CASE
-    WHEN LOWER(TRIM(COALESCE(email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+    WHEN LOWER(TRIM(COALESCE(email, ''))) IN ('jenakanhucharan20@gmail.com', 'glowai4u.support@gmail.com') THEN 999999
     WHEN plan = 'free' THEN LEAST(2, GREATEST(0, basic_credits) + 1)
     ELSE basic_credits
   END,
   advanced_credits = CASE
-    WHEN LOWER(TRIM(COALESCE(email, ''))) IN ('jenakanhucharan20@gmail.com', 'skinbeauty.support@gmail.com') THEN 999999
+    WHEN LOWER(TRIM(COALESCE(email, ''))) IN ('jenakanhucharan20@gmail.com', 'glowai4u.support@gmail.com') THEN 999999
     WHEN plan = 'free' THEN LEAST(2, GREATEST(0, advanced_credits) + 1)
     ELSE advanced_credits
   END,
   plan = CASE
     WHEN LOWER(TRIM(COALESCE(email, ''))) = 'jenakanhucharan20@gmail.com' THEN 'founder'
-    WHEN LOWER(TRIM(COALESCE(email, ''))) = 'skinbeauty.support@gmail.com' THEN 'premium'
+    WHEN LOWER(TRIM(COALESCE(email, ''))) = 'glowai4u.support@gmail.com' THEN 'premium'
     ELSE plan
   END,
   free_allowance_version = 2,

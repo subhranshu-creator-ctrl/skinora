@@ -732,7 +732,7 @@ export function generateOfficialStoredAnalysisPdf(
 ): Buffer {
   let logoBytes: Buffer | null = null;
   try {
-    logoBytes = fs.readFileSync(path.join(process.cwd(), "public", "images", "skinbeauty-logo.png"));
+    logoBytes = fs.readFileSync(path.join(process.cwd(), "public", "images", "glowai4u-logo.png"));
   } catch {
     logoBytes = null;
   }

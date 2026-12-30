@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { AnalysisTierId } from "@/data/alba";
+import type { AnalysisTierId } from "@/data/glowai4u";
 import { GeminiAnalysisError } from "@/lib/ai/geminiVisionEngine";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import {

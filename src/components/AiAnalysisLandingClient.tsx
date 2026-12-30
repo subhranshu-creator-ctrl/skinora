@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
@@ -12,7 +12,7 @@ import { LandingNavbar } from "@/components/LandingNavbar";
 import { ScrollParallax } from "@/components/ScrollParallax";
 import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBlock";
 import { ScrollRevealText } from "@/components/ScrollRevealText";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import {
   fetchAuthStatus,
   handleAnalysisCtaClick,
@@ -50,7 +50,7 @@ const HOW_IT_WORKS_STEPS = [
 
 export function AiAnalysisLandingClient() {
   const router = useRouter();
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
@@ -324,7 +324,7 @@ export function AiAnalysisLandingClient() {
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

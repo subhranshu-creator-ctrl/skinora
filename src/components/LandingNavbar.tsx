@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { CloseIcon, MenuIcon } from "@/components/Icons";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { getPrefersReducedMotion, subscribeScroll } from "@/lib/scrollMotion";
@@ -237,7 +237,7 @@ export function LandingNavbar() {
           className="inline-flex items-center gap-2.5 sm:gap-3.5 shrink-0 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
         >
           <Image
-            src="/images/skinbeauty-emblem.png"
+            src="/images/glowai4u-emblem.png"
             alt=""
             width={512}
             height={444}
@@ -461,7 +461,7 @@ export function LandingNavbar() {
         </nav>
       )}
     </header>
-    <AlbaModal
+    <GlowModal
       dialog={contactOpen ? { type: "contact" } : null}
       onClose={() => setContactOpen(false)}
     />

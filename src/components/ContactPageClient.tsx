@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import { SupportEnquiryForm } from "@/components/SupportEnquiryForm";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/seo";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 export function ContactPageClient() {
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -97,7 +97,7 @@ export function ContactPageClient() {
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

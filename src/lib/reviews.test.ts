@@ -41,7 +41,7 @@ test("2. Reviews submit without AI analysis, edit without duplicates, display pu
   const prevCeo = process.env.CEO_EMAIL;
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  process.env.CEO_EMAIL = "ceo.verified@skinbeauty4u.test";
+  process.env.CEO_EMAIL = "ceo.verified@glowai4u.test";
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "skinbeauty-reviews-"));
   process.chdir(tempDir);
@@ -61,7 +61,7 @@ test("2. Reviews submit without AI analysis, edit without duplicates, display pu
     };
     const ceo = {
       id: "ceo-user-1",
-      email: "ceo.verified@skinbeauty4u.test",
+      email: "ceo.verified@glowai4u.test",
       name: "Subhranshu Sekhar",
       emailVerified: true,
     };

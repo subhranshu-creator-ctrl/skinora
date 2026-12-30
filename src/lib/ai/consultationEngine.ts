@@ -1,4 +1,4 @@
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { AnalysisFocusId, AnalysisTierId } from "@/data/glowai4u";
 import type { OpenCvSkinInspection } from "@/lib/ai/cvBridge";
 import type { UserConcerns } from "@/lib/serverStore";
 

@@ -89,7 +89,7 @@ export async function downloadOfficialReportPdf(
 
   const photoMissingOnServer =
     res.status === 404 ||
-    (res.ok && res.headers.get("X-Skinbeauty-Photo-Embedded") === "0");
+    (res.ok && res.headers.get("X-GlowAi4U-Photo-Embedded") === "0");
 
   if (photoMissingOnServer && options.recoveryFile && options.recoverySnapshot) {
     const recoveryForm = new FormData();

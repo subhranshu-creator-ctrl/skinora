@@ -128,12 +128,12 @@ export function CustomerReviewsCarousel() {
         load();
       }
     };
-    window.addEventListener("skinbeauty:reviews-updated", handleUpdated);
+    window.addEventListener("glowai4u:reviews-updated", handleUpdated);
     window.addEventListener("focus", handleUpdated);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       active = false;
-      window.removeEventListener("skinbeauty:reviews-updated", handleUpdated);
+      window.removeEventListener("glowai4u:reviews-updated", handleUpdated);
       window.removeEventListener("focus", handleUpdated);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

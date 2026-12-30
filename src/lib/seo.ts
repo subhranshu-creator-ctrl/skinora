@@ -5,9 +5,9 @@ export const SITE_URL =
     .replace(/\/+$/, "") || DEFAULT_SITE_URL;
 export const BRAND_NAME = "GlowAi4U";
 export const BRAND_TAGLINE = "YOUR SKIN, YOUR HAIR, OUR SCIENCE";
-export const OFFICIAL_LOGO_URL = `${SITE_URL}/images/skinbeauty-logo.png`;
-export const INSTAGRAM_HANDLE = "@care.skinbeauty4u";
-export const INSTAGRAM_URL = "https://www.instagram.com/care.skinbeauty4u/";
+export const OFFICIAL_LOGO_URL = `${SITE_URL}/images/glowai4u-logo.png`;
+export const INSTAGRAM_HANDLE = "@care.glowai4u";
+export const INSTAGRAM_URL = "https://www.instagram.com/care.glowai4u/";
 export const COFOUNDER_PORTRAIT_REL = "/images/subhranshu-sekhar.jpg";
 
 export interface PublicLeadershipProfile {

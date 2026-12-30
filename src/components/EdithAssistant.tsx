@@ -10,18 +10,18 @@ type ServiceStatus = "checking" | "online" | "unavailable";
 
 interface ChatMessage {
   id: string;
-  role: "user" | "aria";
+  role: "user" | "edith";
   text: string;
 }
 
-interface AriaStatusResponse {
+interface EdithStatusResponse {
   available?: boolean;
   authenticated?: boolean;
   userName?: string | null;
 }
 
 const WELCOME_MESSAGE =
-  "Hi! I'm Glow Ai, your personal AI skincare assistant. I can help you understand your skin analysis, explain skincare ingredients and guide you towards a personalised skincare routine.";
+  "Hi! I'm EDITH, your personal AI skincare assistant. I can help you understand your skin analysis, explain skincare ingredients and guide you towards a personalised skincare routine.";
 
 const SUGGESTED_QUESTIONS = [
   "Explain my skin analysis.",
@@ -31,7 +31,7 @@ const SUGGESTED_QUESTIONS = [
   "What should I avoid for sensitive skin?",
 ] as const;
 
-function AriaSparkIcon({ className = "h-4 w-4" }: { className?: string }) {
+function EdithSparkIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -83,7 +83,7 @@ function SendIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-export function AriaAssistant() {
+export function EdithAssistant() {
   const pathname = usePathname();
   const [panelState, setPanelState] = useState<PanelState>("closed");
   const [serviceStatus, setServiceStatus] = useState<ServiceStatus>("checking");
@@ -102,7 +102,7 @@ export function AriaAssistant() {
 
   const checkServiceStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/aria", {
+      const res = await fetch("/api/edith", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -111,7 +111,7 @@ export function AriaAssistant() {
         setServiceStatus("unavailable");
         return;
       }
-      const data = (await res.json()) as AriaStatusResponse;
+      const data = (await res.json()) as EdithStatusResponse;
       setServiceStatus(data.available ? "online" : "unavailable");
       setAuthenticated(Boolean(data.authenticated));
       setUserName(data.userName ?? null);
@@ -122,13 +122,13 @@ export function AriaAssistant() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/aria", {
+    fetch("/api/edith", {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: AriaStatusResponse | null) => {
+      .then((data: EdithStatusResponse | null) => {
         if (!active) return;
         if (!data) {
           setServiceStatus("unavailable");
@@ -196,7 +196,7 @@ export function AriaAssistant() {
     setSending(true);
 
     try {
-      const res = await fetch("/api/aria", {
+      const res = await fetch("/api/edith", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -217,7 +217,7 @@ export function AriaAssistant() {
         setServiceStatus("unavailable");
         setErrorMessage(
           data.error ??
-            "Glow Ai's live AI service is not currently configured on this server."
+            "EDITH's live AI service is not currently configured on this server."
         );
         setSending(false);
         return;
@@ -226,7 +226,7 @@ export function AriaAssistant() {
       if (!res.ok || typeof data.reply !== "string" || !data.reply.trim()) {
         setErrorMessage(
           data.error ??
-            "Glow Ai could not respond right now. Please try again in a moment."
+            "EDITH could not respond right now. Please try again in a moment."
         );
         setSending(false);
         return;
@@ -237,15 +237,15 @@ export function AriaAssistant() {
       }
 
       msgCounterRef.current += 1;
-      const ariaTurn: ChatMessage = {
-        id: `aria-${msgCounterRef.current}`,
-        role: "aria",
+      const edithTurn: ChatMessage = {
+        id: `edith-${msgCounterRef.current}`,
+        role: "edith",
         text: data.reply.trim(),
       };
-      setMessages((prev) => [...prev, ariaTurn]);
+      setMessages((prev) => [...prev, edithTurn]);
     } catch {
       setErrorMessage(
-        "Unable to reach Glow Ai right now. Please check your connection and try again."
+        "Unable to reach EDITH right now. Please check your connection and try again."
       );
     } finally {
       setSending(false);
@@ -266,7 +266,7 @@ export function AriaAssistant() {
 
   return (
     <>
-      {/* FLOATING ARIA LAUNCHER BUTTON */}
+      {/* FLOATING EDITH LAUNCHER BUTTON */}
       {!isOpen && (
         <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[45]">
           <button
@@ -276,11 +276,11 @@ export function AriaAssistant() {
               setPanelState("open");
               void checkServiceStatus();
             }}
-            aria-label="Open Glow Ai, your personal AI skincare assistant"
+            aria-label="Open EDITH, your personal AI skincare assistant"
             className="animate-gentle-float btn-3d-tactile cursor-pointer inline-flex items-center gap-2.5 sm:gap-3 rounded-full bg-[#FBF9F3]/95 backdrop-blur-md text-[#292721] border border-[#C5A477]/85 pl-2.5 pr-4 py-2 sm:pl-3 sm:pr-5 sm:py-2.5 shadow-[0_18px_42px_-12px_rgba(39,33,28,0.34),0_6px_18px_-6px_rgba(182,154,105,0.28)] hover:border-[#8D6E42] hover:bg-[#F5F1E8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C] group"
           >
             <span className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#D95D39] text-[#FFFFFF] border border-[#FCD5C5]/80 shadow-sm transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
-              <AriaSparkIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+              <EdithSparkIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
               {serviceStatus === "online" && (
                 <span
                   aria-hidden="true"
@@ -291,11 +291,11 @@ export function AriaAssistant() {
 
             <span className="flex flex-col items-start text-left">
               <span className="font-display text-[19px] sm:text-[21px] leading-none font-medium tracking-[0.04em] text-[#292721]">
-                Glow Ai
+                EDITH
               </span>
               <span className="mt-0.5 font-label text-[9px] sm:text-[9.5px] uppercase tracking-[0.11em] text-[#7A6448] leading-none whitespace-nowrap">
                 {panelState === "minimized" && hasMessages
-                  ? "Resume Glow Ai Chat"
+                  ? "Resume EDITH Chat"
                   : "AI Skincare Assistant"}
               </span>
             </span>
@@ -303,11 +303,11 @@ export function AriaAssistant() {
         </div>
       )}
 
-      {/* FLOATING GLOW AI CHAT WINDOW */}
+      {/* FLOATING EDITH CHAT WINDOW */}
       <div
         role="dialog"
         aria-modal="false"
-        aria-label="Glow Ai Skincare Assistant"
+        aria-label="EDITH Skincare Assistant"
         aria-hidden={!isOpen}
         className={`fixed inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 sm:right-6 z-[45] sm:w-[400px] md:w-[416px] h-[min(600px,calc(100dvh-5.25rem))] flex flex-col rounded-2xl border border-[#C5A477]/75 bg-[#FBF9F3] text-[#292721] shadow-[0_28px_72px_-18px_rgba(39,33,28,0.38),0_12px_30px_-10px_rgba(145,121,88,0.24)] overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom-right motion-reduce:transition-none ${
           isOpen
@@ -319,13 +319,13 @@ export function AriaAssistant() {
         <header className="shrink-0 bg-[#27211C] text-[#F5F3ED] border-b border-[#C5A477]/40 px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="shrink-0 w-9 h-9 rounded-full bg-[#D95D39] border border-[#FCD5C5]/65 flex items-center justify-center text-white">
-              <AriaSparkIcon className="h-4 w-4" />
+              <EdithSparkIcon className="h-4 w-4" />
             </div>
 
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="font-display text-[21px] leading-none font-medium tracking-[0.04em] text-[#F5F3ED]">
-                  Glow Ai
+                  EDITH
                 </h2>
 
                 {serviceStatus === "online" && (
@@ -362,7 +362,7 @@ export function AriaAssistant() {
                 setPanelState("minimized");
                 launcherRef.current?.focus();
               }}
-              aria-label="Minimize Glow Ai chat"
+              aria-label="Minimize EDITH chat"
               className="cursor-pointer inline-flex items-center justify-center w-8 h-8 rounded-full border border-[#C5A477]/35 text-[#F5F3ED]/85 hover:bg-[#352D26] hover:text-[#F5F3ED] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A477]"
             >
               <MinimizeIcon className="h-4 w-4" />
@@ -373,7 +373,7 @@ export function AriaAssistant() {
                 setPanelState("closed");
                 launcherRef.current?.focus();
               }}
-              aria-label="Close Glow Ai chat"
+              aria-label="Close EDITH chat"
               className="cursor-pointer inline-flex items-center justify-center w-8 h-8 rounded-full border border-[#C5A477]/35 text-[#F5F3ED]/85 hover:bg-[#352D26] hover:text-[#F5F3ED] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A477]"
             >
               <CloseIcon className="h-3.5 w-3.5" />
@@ -401,7 +401,7 @@ export function AriaAssistant() {
           {/* Welcome Message */}
           <div className="flex flex-col items-start gap-1 max-w-[88%]">
             <span className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#D95D39] px-1">
-              Glow Ai
+              EDITH
             </span>
             <div className="rounded-2xl rounded-tl-sm bg-[#EDE5D8]/90 border border-[#C5A477]/55 px-4 py-3 font-inter text-[13.5px] leading-[1.55] text-[#292721] shadow-[0_6px_18px_-10px_rgba(145,121,88,0.25)]">
               {WELCOME_MESSAGE}
@@ -450,7 +450,7 @@ export function AriaAssistant() {
                 className="flex flex-col items-start gap-1 max-w-[88%]"
               >
                 <span className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#D95D39] px-1">
-                  Glow Ai
+                  EDITH
                 </span>
                 <div className="rounded-2xl rounded-tl-sm bg-[#EDE5D8]/90 border border-[#C5A477]/55 px-4 py-3 font-inter text-[13.5px] leading-[1.6] text-[#292721] shadow-[0_6px_18px_-10px_rgba(145,121,88,0.22)] whitespace-pre-wrap">
                   {msg.text}
@@ -463,7 +463,7 @@ export function AriaAssistant() {
           {sending && (
             <div className="flex flex-col items-start gap-1 max-w-[75%]">
               <span className="font-label text-[9.5px] uppercase tracking-[0.12em] text-[#D95D39] px-1">
-                Glow Ai
+                EDITH
               </span>
               <div className="rounded-2xl rounded-tl-sm bg-[#EDE5D8]/85 border border-[#C5A477]/50 px-4 py-3 inline-flex items-center gap-2">
                 <span className="font-inter text-[12.5px] text-[#5D5F58]">
@@ -489,7 +489,7 @@ export function AriaAssistant() {
               </span>
               <p className="font-inter text-[12.5px] leading-relaxed text-[#292721]/85">
                 {errorMessage ||
-                  "Glow Ai's live AI service is currently unavailable because GEMINI_API_KEY is not configured on this server."}
+                  "EDITH's live AI service is currently unavailable because GEMINI_API_KEY is not configured on this server."}
               </p>
               <button
                 type="button"
@@ -524,7 +524,7 @@ export function AriaAssistant() {
               onChange={(e) => setInputValue(e.target.value)}
               disabled={sending || serviceStatus === "unavailable"}
               maxLength={1500}
-              aria-label="Message Glow Ai"
+              aria-label="Message EDITH"
               placeholder={
                 serviceStatus === "unavailable"
                   ? "Live AI service unavailable..."
@@ -539,7 +539,7 @@ export function AriaAssistant() {
                 serviceStatus === "unavailable" ||
                 inputValue.trim().length === 0
               }
-              aria-label="Send message to Glow Ai"
+              aria-label="Send message to EDITH"
               className="btn-3d-tactile shrink-0 cursor-pointer inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#27211C] text-[#F5F3ED] hover:bg-[#3B382F] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#27211C]"
             >
               <SendIcon className="h-4 w-4" />

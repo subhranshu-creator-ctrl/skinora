@@ -31,7 +31,7 @@ import type { PublicUser, StoredAnalysis } from "@/lib/serverStore";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
-interface SkinbeautyAppShellProps {
+interface GlowAi4UAppShellProps {
   initialData: DashboardPayload | null;
   initialScreen: GlowScreenId;
   forceOnboarding?: boolean;
@@ -57,11 +57,11 @@ function resolveInitialScreen(
   return 13;
 }
 
-export function SkinbeautyAppShell({
+export function GlowAi4UAppShell({
   initialData,
   initialScreen,
   forceOnboarding = false,
-}: SkinbeautyAppShellProps) {
+}: GlowAi4UAppShellProps) {
   const router = useRouter();
   const { isOnline } = usePwa();
 
@@ -197,7 +197,7 @@ export function SkinbeautyAppShell({
 
   return (
     <div
-      data-testid="skinbeauty-app-shell"
+      data-testid="glowai4u-app-shell"
       className="min-h-dvh w-full font-glow-sans text-[#1C1A17] flex items-center justify-center lg:p-6 bg-[linear-gradient(135deg,#F5ECE3_0%,#FAF6F0_50%,#FDECE5_100%)]"
     >
       {/* Desktop Sidebar Quick-Jump Drawer matching attached HTML prototype */}
@@ -423,7 +423,7 @@ export function SkinbeautyAppShell({
               }`}
             >
               <IconMessageCircle />
-              <span>Glow Ai</span>
+              <span>EDITH</span>
             </button>
 
             <button

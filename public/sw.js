@@ -3,7 +3,7 @@
  * uploaded analysis photos, PDF reports, /api/* responses, or private routes.
  */
 
-const CACHE_VERSION = "glowai4u-pwa-v2";
+const CACHE_VERSION = "glowai4u-pwa-v3";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PUBLIC_PAGE_CACHE = `${CACHE_VERSION}-pages`;
 

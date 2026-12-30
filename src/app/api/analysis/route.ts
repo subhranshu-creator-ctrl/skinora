@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import type { AnalysisFocusId, AnalysisTierId } from "@/data/glowai4u";
 import { getSessionUser } from "@/lib/auth";
 import { normalizeUserGender } from "@/lib/memberId/gender";
 import {
@@ -558,7 +558,7 @@ export async function POST(request: Request) {
       try {
         stageRef.current = "gemini_request";
         console.info(
-          "[SKINBEAUTY_ANALYSIS_REQUEST]",
+          "[GLOWAI4U_ANALYSIS_REQUEST]",
           JSON.stringify({
             requestId,
             tier,

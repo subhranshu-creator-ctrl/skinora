@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { SUBSCRIPTION_PLANS, type AnalysisFocusId, type AnalysisTierId } from "@/data/alba";
+import { SUBSCRIPTION_PLANS, type AnalysisFocusId, type AnalysisTierId } from "@/data/glowai4u";
 import { getConfiguredAnalysisCreditCost } from "@/lib/credits/config";
 import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import {
@@ -385,7 +385,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettingsConfig = {
   homepageNoticeText: "",
   aboutTagline: "YOUR SKIN, YOUR HAIR, OUR SCIENCE",
   aboutIntroNote: "",
-  contactEmail: "skinbeauty.support@gmail.com",
+  contactEmail: "glowai4u.support@gmail.com",
   supportHours: "Mon-Sat, 10:00 AM - 6:00 PM IST",
   publicReviewsVisible: true,
   updatedBy: null,
@@ -2437,9 +2437,41 @@ export async function updateLocalSubscriptionRecord(input: {
   });
 }
 
+function normalizeWebsiteBrandText(value: string): string {
+  return value
+    .replace(
+      /skinbeauty(?:4u)?\.support@gmail\.com/gi,
+      "glowai4u.support@gmail.com"
+    )
+    .replace(/skinbeauty4u/gi, "GlowAi4U")
+    .replace(/skinbeauty/gi, "GlowAi4U");
+}
+
+/**
+ * Normalizes legacy SkinBeauty brand strings and support email addresses
+ * in persisted website settings for seamless GlowAi4U backward compatibility.
+ */
+export function normalizeWebsiteSettingsBrand(
+  settings: WebsiteSettingsConfig
+): WebsiteSettingsConfig {
+  return {
+    ...settings,
+    announcementText: normalizeWebsiteBrandText(settings.announcementText),
+    maintenanceNoticeText: normalizeWebsiteBrandText(
+      settings.maintenanceNoticeText
+    ),
+    homepageNoticeText: normalizeWebsiteBrandText(settings.homepageNoticeText),
+    aboutTagline: normalizeWebsiteBrandText(settings.aboutTagline),
+    aboutIntroNote: normalizeWebsiteBrandText(settings.aboutIntroNote),
+    contactEmail: normalizeWebsiteBrandText(settings.contactEmail),
+  };
+}
+
 export async function getLocalWebsiteSettings(): Promise<WebsiteSettingsConfig> {
   const store = await readStore();
-  return store.websiteSettings ?? { ...DEFAULT_WEBSITE_SETTINGS };
+  return normalizeWebsiteSettingsBrand(
+    store.websiteSettings ?? { ...DEFAULT_WEBSITE_SETTINGS }
+  );
 }
 
 export async function updateLocalWebsiteSettings(input: {

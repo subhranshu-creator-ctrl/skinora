@@ -57,7 +57,7 @@ export async function GET(
             res.headers.get("content-disposition") ||
             `attachment; filename="GlowAi4U_Skin_Analysis_Report.pdf"`,
           "Cache-Control": "no-store",
-          "X-Skinbeauty-Photo-Embedded": "1",
+          "X-GlowAi4U-Photo-Embedded": "1",
         },
       });
     }
@@ -111,7 +111,7 @@ export async function GET(
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${downloadFilename}"`,
       "Cache-Control": "no-store",
-      "X-Skinbeauty-Photo-Embedded":
+      "X-GlowAi4U-Photo-Embedded":
         userImageBytes && userImageBytes.length > 0 ? "1" : "0",
     },
   });
@@ -202,7 +202,7 @@ export async function POST(
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${downloadFilename}"`,
       "Cache-Control": "no-store",
-      "X-Skinbeauty-Photo-Embedded":
+      "X-GlowAi4U-Photo-Embedded":
         userImageBytes && userImageBytes.length > 0 ? "1" : "0",
     },
   });

@@ -788,12 +788,12 @@ def test_9_founder_unlimited_and_normal_credit_deduction():
             norm_row = db.scalar(select(UserRecord).where(UserRecord.email == "normal.customer@example.com"))
             assert norm_row is not None and norm_row.plan == "free"
 
-        # CEO account (skinbeauty.support@gmail.com) gets automatic unlimited Premium access across Skin, Hair & PDF
+        # CEO account (glowai4u.support@gmail.com) gets automatic unlimited Premium access across Skin, Hair & PDF
         ceo_jwt = pyjwt.encode(
             {
                 "sub": "88888888-8888-4888-8888-888888888888",
-                "email": "skinbeauty.support@gmail.com",
-                "user_metadata": {"full_name": "Skinbeauty CEO"},
+                "email": "glowai4u.support@gmail.com",
+                "user_metadata": {"full_name": "GlowAi4U CEO"},
                 "aud": "authenticated",
                 "iss": issuer,
                 "exp": now + 3600,
@@ -829,7 +829,7 @@ def test_9_founder_unlimited_and_normal_credit_deduction():
             client.delete(f"/api/analysis/{r_ceo_hair.json()['analysis_id']}", headers=ceo_headers)
 
         with SessionLocal() as db:
-            ceo_row = db.scalar(select(UserRecord).where(UserRecord.email == "skinbeauty.support@gmail.com"))
+            ceo_row = db.scalar(select(UserRecord).where(UserRecord.email == "glowai4u.support@gmail.com"))
             assert ceo_row is not None
             assert ceo_row.plan == "premium"
             assert ceo_row.basic_credits == 999999

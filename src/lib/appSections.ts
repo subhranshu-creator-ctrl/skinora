@@ -47,7 +47,7 @@ export const GLOW_SCREENS: readonly {
   { id: 13, label: "13 · Skin Dashboard", title: "Home", phase: "app" },
   { id: 14, label: "14 · Detailed Report", title: "Report", phase: "app" },
   { id: 15, label: "15 · Routine Plan", title: "Routine", phase: "app" },
-  { id: 16, label: "16 · AI Assistant", title: "AI Chat", phase: "app" },
+  { id: 16, label: "16 · EDITH AI Assistant", title: "EDITH", phase: "app" },
   { id: 17, label: "17 · Skin Progress", title: "History", phase: "app" },
   { id: 18, label: "18 · Subscription", title: "Plans", phase: "app" },
   { id: 19, label: "19 · Profile & Settings", title: "Profile", phase: "app" },
@@ -64,7 +64,7 @@ export const APP_TABS: readonly {
   { id: "home", screenId: 13, label: "Home", shortLabel: "Home" },
   { id: "progress", screenId: 17, label: "History", shortLabel: "History" },
   { id: "analysis", screenId: 11, label: "Analyse", shortLabel: "Analyse" },
-  { id: "routine", screenId: 16, label: "AI Assistant", shortLabel: "AI Chat" },
+  { id: "routine", screenId: 16, label: "EDITH AI Assistant", shortLabel: "EDITH" },
   { id: "profile", screenId: 19, label: "Profile", shortLabel: "Profile" },
 ] as const;
 

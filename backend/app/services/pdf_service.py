@@ -210,7 +210,7 @@ def generate_skin_analysis_pdf(
         "Consult a qualified dermatologist for persistent, painful, or worsening skin or hair concerns."
     )
 
-    logo_img = _load_rgb_image(PROJECT_ROOT / "public" / "images" / "skinbeauty-logo.png")
+    logo_img = _load_rgb_image(PROJECT_ROOT / "public" / "images" / "glowai4u-logo.png")
     user_img = _load_rgb_image(user_image_bytes)
     ceo_sig_img = _load_rgb_image(resolve_ceo_signature_asset_path())
 

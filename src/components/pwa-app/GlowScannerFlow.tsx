@@ -9,7 +9,7 @@ import {
   IconRefreshCw,
   IconX,
 } from "@/components/pwa-app/GlowIcons";
-import type { AnalysisTierId } from "@/data/alba";
+import type { AnalysisTierId } from "@/data/glowai4u";
 import type { GlowScreenId } from "@/lib/appSections";
 import {
   prepareImageForUpload,

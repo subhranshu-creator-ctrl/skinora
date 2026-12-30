@@ -1,5 +1,5 @@
 """
-SKINBEAUTY Skin Model Training Pipeline.
+GlowAi4U Skin Model Training Pipeline.
 Supports ConvNeXt-Tiny (texture/redness), EfficientNet-B0 (skin type), EfficientNetV2-S (overall),
 with dataset license & expert annotation enforcement, split evaluation, subgroup fairness audit,
 checkpointing, and ONNX export.
@@ -157,7 +157,7 @@ def train_skin_model(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Train validated SKINBEAUTY skin model.")
+    parser = argparse.ArgumentParser(description="Train validated GlowAi4U skin model.")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--dataset-root", type=Path, required=True)
     parser.add_argument("--model-name", type=str, required=True)

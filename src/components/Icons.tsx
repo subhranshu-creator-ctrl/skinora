@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export function AlbaLogoMark({ className = "h-[26px] w-[26px]" }: { className?: string }) {
+export function GlowLogoMark({ className = "h-[26px] w-[26px]" }: { className?: string }) {
   return (
     <svg
       width="26"

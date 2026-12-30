@@ -314,7 +314,7 @@ export function CeoControlCentre({
     homepageNoticeText: "",
     aboutTagline: "YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     aboutIntroNote: "",
-    contactEmail: "skinbeauty.support@gmail.com",
+    contactEmail: "glowai4u.support@gmail.com",
     supportHours: "Mon-Sat, 10:00 AM - 6:00 PM IST",
     publicReviewsVisible: true,
     updatedBy: null,
@@ -632,7 +632,7 @@ export function CeoControlCentre({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Unable to delete review");
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("skinbeauty:reviews-updated"));
+        window.dispatchEvent(new CustomEvent("glowai4u:reviews-updated"));
       }
       notifySuccess("Review deleted from public homepage and audit-logged.");
       await fetchSectionData("reviews");
@@ -687,7 +687,7 @@ export function CeoControlCentre({
       <div className="space-y-5">
         <div className="px-2 flex items-center gap-2.5">
           <Image
-            src="/images/skinbeauty-logo.png"
+            src="/images/glowai4u-logo.png"
             alt="GlowAi4U"
             width={34}
             height={34}
@@ -774,7 +774,7 @@ export function CeoControlCentre({
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#E4DFD4] bg-white/95 backdrop-blur px-4 py-3">
         <div className="flex items-center gap-2 min-w-0">
           <Image
-            src="/images/skinbeauty-logo.png"
+            src="/images/glowai4u-logo.png"
             alt="GlowAi4U"
             width={28}
             height={28}
@@ -1953,7 +1953,7 @@ export function CeoControlCentre({
                     Published Plans &amp; Dynamic Pricing Control
                   </h2>
                   <p className="font-body text-[13px] text-[#6B655D]">
-                    Changes publish globally to Supabase and update homepage, checkout, Glow Ai, and dashboards. Existing subscribers retain agreed pricing unless migrated.
+                    Changes publish globally to Supabase and update homepage, checkout, EDITH, and dashboards. Existing subscribers retain agreed pricing unless migrated.
                   </p>
                 </div>
                 <button
@@ -2133,7 +2133,7 @@ export function CeoControlCentre({
                       setPlanDraft(null);
                       setPlanChangeReason("");
                       notifySuccess(
-                        `Published plan "${planDraft.name}" globally across homepage, checkout, Glow Ai & dashboards.`
+                        `Published plan "${planDraft.name}" globally across homepage, checkout, EDITH & dashboards.`
                       );
                       await fetchSectionData("subscriptions");
                     },

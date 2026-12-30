@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlbaModal } from "@/components/AlbaModal";
+import { GlowModal } from "@/components/GlowModal";
 import { Footer } from "@/components/Footer";
 import { ArrowForwardIcon } from "@/components/Icons";
 import { Interactive3DCard } from "@/components/Interactive3DCard";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import { PasswordInput } from "@/components/PasswordInput";
-import type { AlbaDialogState } from "@/data/alba";
+import type { GlowDialogState } from "@/data/glowai4u";
 import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { sanitizeNextPath } from "@/lib/safeRedirect";
 import { createClient } from "@/lib/supabase/client";
@@ -64,7 +64,7 @@ export function AuthPageClient({
   nextPath,
   initialError = "",
 }: AuthPageClientProps) {
-  const [dialog, setDialog] = useState<AlbaDialogState>(null);
+  const [dialog, setDialog] = useState<GlowDialogState>(null);
 
   const [name, setName] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -658,7 +658,7 @@ export function AuthPageClient({
       </main>
 
       <Footer onOpenDialog={setDialog} />
-      <AlbaModal dialog={dialog} onClose={() => setDialog(null)} />
+      <GlowModal dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

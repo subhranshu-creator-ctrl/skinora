@@ -7,12 +7,12 @@ import { ScrollHairline, ScrollRevealBlock } from "@/components/ScrollRevealBloc
 import { ScrollRevealText } from "@/components/ScrollRevealText";
 import {
   SUBSCRIPTION_PLANS,
-  type AlbaDialogState,
+  type GlowDialogState,
   type SubscriptionPlan,
-} from "@/data/alba";
+} from "@/data/glowai4u";
 
 interface PricingSectionProps {
-  onOpenDialog: (dialog: AlbaDialogState) => void;
+  onOpenDialog: (dialog: GlowDialogState) => void;
 }
 
 const DESKTOP_DEPTH_CLASSES = [

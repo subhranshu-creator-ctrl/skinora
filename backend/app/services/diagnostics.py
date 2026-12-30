@@ -8,7 +8,7 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
-logger = logging.getLogger("skinbeauty.diagnostics")
+logger = logging.getLogger("glowai4u.diagnostics")
 
 _MAX_EVENTS = 120
 _events: deque[dict[str, Any]] = deque(maxlen=_MAX_EVENTS)
@@ -68,7 +68,7 @@ def record_diagnostic_event(
     }
     _events.appendleft(entry)
     try:
-        logger.info("[SKINBEAUTY_PY_DIAGNOSTIC] %s", json.dumps(entry))
+        logger.info("[GLOWAI4U_PY_DIAGNOSTIC] %s", json.dumps(entry))
     except Exception:
         pass
 

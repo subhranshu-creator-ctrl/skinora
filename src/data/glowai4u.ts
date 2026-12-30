@@ -411,7 +411,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
 ];
 
-export type AlbaDialogState =
+export type GlowDialogState =
   | { type: "plan"; plan: SubscriptionPlan; billingCycle?: "monthly" | "yearly" }
   | { type: "journey" }
   | { type: "contact" }

@@ -173,7 +173,7 @@ test("2. Founder vs regular user access, credit deduction, and role-tampering pr
     // E. Verified CEO gets Premium unlimited access with 0 deductions
     const ceoUser = await ensureSupabaseUserRecord({
       id: "ceo-supa-1",
-      email: "skinbeauty.support@gmail.com",
+      email: "glowai4u.support@gmail.com",
       name: "Subhranshu Sekhar",
       emailVerified: true,
     });

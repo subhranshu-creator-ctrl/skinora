@@ -18,7 +18,7 @@ from app.core.config import settings
 
 SESSION_COOKIE_NAME = "skinbeauty_session"
 FOUNDER_EMAIL = "jenakanhucharan20@gmail.com"
-CEO_EMAIL = "skinbeauty.support@gmail.com"
+CEO_EMAIL = "glowai4u.support@gmail.com"
 
 
 def is_founder_email(email: str | None) -> bool:

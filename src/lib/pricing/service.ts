@@ -1,4 +1,4 @@
-import type { SubscriptionPlan } from "@/data/alba";
+import type { SubscriptionPlan } from "@/data/glowai4u";
 import {
   createLocalValidatedCheckout,
   findUserSubscriptionLocal,
@@ -34,7 +34,9 @@ function isMissingPricingSchemaError(
 }
 
 function normalizePlanBrandCopy(value: string): string {
-  return value.replace(/skinbeauty4u/gi, "GlowAi4U");
+  return value
+    .replace(/skinbeauty4u/gi, "GlowAi4U")
+    .replace(/skinbeauty/gi, "GlowAi4U");
 }
 
 function mapSupabasePlanRow(

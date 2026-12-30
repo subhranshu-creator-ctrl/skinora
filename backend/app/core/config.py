@@ -58,7 +58,7 @@ class Settings(BaseSettings):
         return email.strip().lower() == founder
 
     def is_ceo_email(self, email: str | None, *, email_verified: bool = False) -> bool:
-        ceo = self.resolved_ceo_email() or "skinbeauty.support@gmail.com"
+        ceo = self.resolved_ceo_email() or "glowai4u.support@gmail.com"
         if not email_verified or not email:
             return False
         return email.strip().lower() == ceo
