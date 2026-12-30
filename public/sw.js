@@ -11,10 +11,7 @@ const PRECACHE_URLS = [
   "/offline",
   "/manifest.webmanifest",
   "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
   "/icons/apple-touch-icon.png",
-  "/images/skinbeauty-emblem.png",
-  "/images/skinbeauty-logo.png",
 ];
 
 const PUBLIC_PAGE_ALLOWLIST = new Set([
@@ -73,6 +70,7 @@ function hasSensitiveQueryParams(searchParams) {
 }
 
 self.addEventListener("install", (event) => {
+  const isInitialInstall = !self.registration.active;
   event.waitUntil(
     caches.open(STATIC_CACHE).then(async (cache) => {
       await Promise.allSettled(
@@ -87,6 +85,9 @@ self.addEventListener("install", (event) => {
           }
         })
       );
+      if (isInitialInstall) {
+        await self.skipWaiting();
+      }
     })
   );
 });

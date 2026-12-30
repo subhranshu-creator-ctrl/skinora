@@ -10,6 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    prefer_related_applications: false,
     background_color: "#FAF8F2",
     theme_color: "#FAF8F2",
     categories: ["beauty", "health", "lifestyle"],

@@ -62,6 +62,7 @@ test("manifest.ts exposes complete Skinbeauty4u PWA metadata and existing PNG ic
   assert.equal(data.start_url, "/");
   assert.equal(data.scope, "/");
   assert.equal(data.display, "standalone");
+  assert.equal(data.prefer_related_applications, false);
   assert.equal(data.background_color, "#FAF8F2");
   assert.equal(data.theme_color, "#FAF8F2");
 

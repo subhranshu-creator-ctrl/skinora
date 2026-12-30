@@ -13,7 +13,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 
-interface BeforeInstallPromptEvent extends Event {
+export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   readonly userChoice: Promise<{
     outcome: "accepted" | "dismissed";
@@ -22,9 +22,17 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
+declare global {
+  interface Window {
+    __sb4uDeferredInstallPrompt?: BeforeInstallPromptEvent | null;
+    __sb4uAppInstalled?: boolean;
+  }
+}
+
 interface PwaContextValue {
   isStandalone: boolean;
   canInstallPrompt: boolean;
+  isIos: boolean;
   isIosSafari: boolean;
   isOnline: boolean;
   updateAvailable: boolean;
@@ -37,6 +45,7 @@ interface PwaContextValue {
 const PwaContext = createContext<PwaContextValue>({
   isStandalone: false,
   canInstallPrompt: false,
+  isIos: false,
   isIosSafari: false,
   isOnline: true,
   updateAvailable: false,
@@ -50,25 +59,45 @@ export function usePwa(): PwaContextValue {
   return useContext(PwaContext);
 }
 
-function detectStandalone(): boolean {
+const DISMISS_SESSION_KEY = "sb4u_pwa_install_pill_dismissed";
+const PROMPT_CONSUMED_EVENT = "sb4u:install-prompt-consumed";
+
+function detectInstalledOrStandalone(): boolean {
   if (typeof window === "undefined") return false;
-  const mediaMatch = window.matchMedia?.("(display-mode: standalone)")?.matches;
-  const navigatorStandalone = Boolean(
+  const standaloneMode =
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.matchMedia?.("(display-mode: window-controls-overlay)")?.matches ||
+    window.matchMedia?.("(display-mode: minimal-ui)")?.matches;
+  const iosStandalone = Boolean(
     (window.navigator as Navigator & { standalone?: boolean }).standalone
   );
-  return Boolean(mediaMatch || navigatorStandalone);
+  const androidTwa =
+    typeof document !== "undefined" &&
+    document.referrer.startsWith("android-app://");
+  return Boolean(
+    standaloneMode ||
+      iosStandalone ||
+      androidTwa ||
+      window.__sb4uAppInstalled === true
+  );
+}
+
+function detectIosDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = window.navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === "MacIntel" &&
+      window.navigator.maxTouchPoints > 1)
+  );
 }
 
 function detectIosSafari(): boolean {
-  if (typeof window === "undefined") return false;
+  if (!detectIosDevice()) return false;
   const ua = window.navigator.userAgent || "";
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (window.navigator.platform === "MacIntel" &&
-      window.navigator.maxTouchPoints > 1);
   const isWebKit = /WebKit/i.test(ua);
   const isOtherIosBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
-  return Boolean(isIos && isWebKit && !isOtherIosBrowser);
+  return Boolean(isWebKit && !isOtherIosBrowser);
 }
 
 function subscribeOnlineStatus(callback: () => void) {
@@ -85,26 +114,98 @@ function getOnlineSnapshot() {
 }
 
 function subscribeStandaloneStatus(callback: () => void) {
-  const mediaQuery = window.matchMedia?.("(display-mode: standalone)");
-  mediaQuery?.addEventListener?.("change", callback);
+  const mqStandalone = window.matchMedia?.("(display-mode: standalone)");
+  const mqMinimal = window.matchMedia?.("(display-mode: minimal-ui)");
+  mqStandalone?.addEventListener?.("change", callback);
+  mqMinimal?.addEventListener?.("change", callback);
   window.addEventListener("appinstalled", callback);
+  window.addEventListener("sb4u:app-installed", callback);
   return () => {
-    mediaQuery?.removeEventListener?.("change", callback);
+    mqStandalone?.removeEventListener?.("change", callback);
+    mqMinimal?.removeEventListener?.("change", callback);
     window.removeEventListener("appinstalled", callback);
+    window.removeEventListener("sb4u:app-installed", callback);
   };
+}
+
+function subscribeDeferredPrompt(callback: () => void) {
+  const onNativePrompt = (event: Event) => {
+    event.preventDefault();
+    window.__sb4uDeferredInstallPrompt = event as BeforeInstallPromptEvent;
+    callback();
+  };
+  const onInstalled = () => {
+    window.__sb4uDeferredInstallPrompt = null;
+    window.__sb4uAppInstalled = true;
+    callback();
+  };
+
+  window.addEventListener("beforeinstallprompt", onNativePrompt);
+  window.addEventListener("sb4u:install-prompt-ready", callback);
+  window.addEventListener(PROMPT_CONSUMED_EVENT, callback);
+  window.addEventListener("appinstalled", onInstalled);
+  window.addEventListener("sb4u:app-installed", callback);
+  return () => {
+    window.removeEventListener("beforeinstallprompt", onNativePrompt);
+    window.removeEventListener("sb4u:install-prompt-ready", callback);
+    window.removeEventListener(PROMPT_CONSUMED_EVENT, callback);
+    window.removeEventListener("appinstalled", onInstalled);
+    window.removeEventListener("sb4u:app-installed", callback);
+  };
+}
+
+function getDeferredPromptSnapshot(): BeforeInstallPromptEvent | null {
+  if (typeof window === "undefined") return null;
+  return window.__sb4uDeferredInstallPrompt ?? null;
 }
 
 function subscribeNoop() {
   return () => {};
 }
 
+function getSessionPillDismissedSnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(DISMISS_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function DownloadInstallIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M10 3v9.5" />
+      <path d="M6.25 9.25L10 13l3.75-3.75" />
+      <path d="M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1" />
+    </svg>
+  );
+}
+
 export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const deferredPrompt = useSyncExternalStore(
+    subscribeDeferredPrompt,
+    getDeferredPromptSnapshot,
+    () => null
+  );
   const isStandalone = useSyncExternalStore(
     subscribeStandaloneStatus,
-    detectStandalone,
+    detectInstalledOrStandalone,
+    () => false
+  );
+  const isIos = useSyncExternalStore(
+    subscribeNoop,
+    detectIosDevice,
     () => false
   );
   const isIosSafari = useSyncExternalStore(
@@ -117,6 +218,14 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     getOnlineSnapshot,
     () => true
   );
+  const initialDismissed = useSyncExternalStore(
+    subscribeNoop,
+    getSessionPillDismissedSnapshot,
+    () => false
+  );
+
+  const [installPillDismissed, setInstallPillDismissed] = useState(false);
+  const [promptInProgress, setPromptInProgress] = useState(false);
   const [retryingConnection, setRetryingConnection] = useState(false);
   const [dismissedOfflineState, setDismissedOfflineState] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -126,35 +235,10 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
   const controllerChangedRef = useRef(false);
 
   const offlineDismissed = isOnline ? false : dismissedOfflineState;
+  const pillHiddenForSession = installPillDismissed || initialDismissed;
 
   useEffect(() => {
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setDeferredPrompt(null);
-      setIosInstructionsOpen(false);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt
-      );
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !("serviceWorker" in navigator)
-    ) {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
       return;
     }
 
@@ -200,7 +284,6 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
           });
         });
 
-        // Proactively check for fresh builds cleanly without blocking UI
         void registration.update().catch(() => {});
       } catch {
         // Silent failure: website works normally if SW is unavailable
@@ -218,28 +301,46 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const dismissInstallPill = useCallback(() => {
+    setInstallPillDismissed(true);
+    try {
+      window.sessionStorage.setItem(DISMISS_SESSION_KEY, "1");
+    } catch {
+      // Ignore storage unavailability
+    }
+  }, []);
+
   const promptInstall = useCallback(async () => {
     if (isStandalone) {
       return "unavailable" as const;
     }
-    if (deferredPrompt) {
+    if (isIos) {
+      setIosInstructionsOpen(true);
+      return "ios" as const;
+    }
+    const currentPrompt =
+      window.__sb4uDeferredInstallPrompt ?? deferredPrompt;
+    if (currentPrompt) {
+      setPromptInProgress(true);
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
+        await currentPrompt.prompt();
+        const choice = await currentPrompt.userChoice;
+        window.__sb4uDeferredInstallPrompt = null;
+        window.dispatchEvent(new CustomEvent(PROMPT_CONSUMED_EVENT));
         if (choice.outcome === "accepted") {
-          setDeferredPrompt(null);
+          setIosInstructionsOpen(false);
+        } else {
+          dismissInstallPill();
         }
         return choice.outcome;
       } catch {
         return "unavailable" as const;
+      } finally {
+        setPromptInProgress(false);
       }
     }
-    if (isIosSafari) {
-      setIosInstructionsOpen(true);
-      return "ios" as const;
-    }
     return "unavailable" as const;
-  }, [deferredPrompt, isIosSafari, isStandalone]);
+  }, [deferredPrompt, dismissInstallPill, isIos, isStandalone]);
 
   const applyUpdate = useCallback(() => {
     const waiting = waitingWorkerRef.current;
@@ -268,10 +369,19 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const showFloatingInstallPill =
+    !isStandalone &&
+    !pillHiddenForSession &&
+    isOnline &&
+    !updateAvailable &&
+    pathname !== "/offline" &&
+    (Boolean(deferredPrompt) || isIos);
+
   const value = useMemo<PwaContextValue>(
     () => ({
       isStandalone,
       canInstallPrompt: Boolean(deferredPrompt),
+      isIos,
       isIosSafari,
       isOnline,
       updateAvailable,
@@ -284,6 +394,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
       applyUpdate,
       deferredPrompt,
       iosInstructionsOpen,
+      isIos,
       isIosSafari,
       isOnline,
       isStandalone,
@@ -295,6 +406,40 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
   return (
     <PwaContext.Provider value={value}>
       {children}
+
+      {/* Visible yet subtle Install Skinbeauty4u pill (never overlaps bottom-right ARIA) */}
+      {showFloatingInstallPill && (
+        <div
+          data-testid="pwa-floating-install-pill"
+          className="fixed bottom-[76px] left-4 sm:bottom-6 sm:left-6 z-40 inline-flex items-center rounded-full border border-[#C5A477]/80 bg-[#FAF8F2]/95 text-[#27211C] shadow-[0_12px_30px_-10px_rgba(39,33,28,0.28)] backdrop-blur-md transition-transform duration-200 hover:-translate-y-0.5"
+        >
+          <button
+            type="button"
+            disabled={promptInProgress}
+            onClick={() => void promptInstall()}
+            aria-label="Install Skinbeauty4u"
+            className="cursor-pointer inline-flex items-center gap-2 pl-3.5 pr-2 py-2 font-body text-[12px] sm:text-[12.5px] font-medium text-[#27211C] hover:text-[#0F3D2E] disabled:opacity-60"
+          >
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#27211C] text-[#FAF8F2]">
+              <DownloadInstallIcon className="h-3 w-3" />
+            </span>
+            <span className="sm:hidden whitespace-nowrap">
+              {promptInProgress ? "Installing..." : "Install App"}
+            </span>
+            <span className="hidden sm:inline whitespace-nowrap">
+              {promptInProgress ? "Installing..." : "Install Skinbeauty4u"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={dismissInstallPill}
+            aria-label="Dismiss Install Skinbeauty4u option"
+            className="cursor-pointer pr-3 pl-1 py-2 text-[11px] text-[#7A6448] hover:text-[#27211C] transition-colors"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Calm offline connectivity notice (never overlaps bottom-right ARIA button) */}
       {!isOnline && !offlineDismissed && pathname !== "/offline" && (
@@ -371,12 +516,13 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
         </aside>
       )}
 
-      {/* iOS Safari Add to Home Screen Instructions Modal */}
+      {/* iOS Add to Home Screen Instructions Modal */}
       {iosInstructionsOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="ios-install-title"
+          data-testid="pwa-ios-install-modal"
           className="fixed inset-0 z-50 bg-[#1B1916]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
         >
           <div className="w-full max-w-[440px] rounded-3xl border border-[#DFD1B4] bg-[#FAF8F2] p-6 text-[#27211C] shadow-2xl flex flex-col gap-4">
@@ -402,15 +548,25 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
 
+            {!isIosSafari && (
+              <p className="rounded-xl border border-[#C5A477]/60 bg-[#F7F1E2] px-3.5 py-2.5 font-body text-[13px] text-[#5C4932]">
+                For full-screen installation on iPhone or iPad, open this page in{" "}
+                <strong className="text-[#27211C]">Safari</strong> first, then follow the steps below.
+              </p>
+            )}
+
             <ol className="flex flex-col gap-3 font-body text-[13.5px] text-[#4D4840]">
               <li className="rounded-xl border border-[#EAE5DA] bg-[#FFFFFF] p-3">
-                <strong className="text-[#27211C]">1. Tap Share</strong> in your Safari toolbar at the bottom or top of the screen.
+                <strong className="text-[#27211C]">1. Tap the Share button</strong>{" "}
+                (square with upward arrow) in Safari&apos;s toolbar.
               </li>
               <li className="rounded-xl border border-[#EAE5DA] bg-[#FFFFFF] p-3">
-                <strong className="text-[#27211C]">2. Choose &ldquo;Add to Home Screen&rdquo;</strong> from the share options list.
+                <strong className="text-[#27211C]">2. Tap &ldquo;Add to Home Screen&rdquo;</strong>{" "}
+                from the share menu.
               </li>
               <li className="rounded-xl border border-[#EAE5DA] bg-[#FFFFFF] p-3">
-                <strong className="text-[#27211C]">3. Tap &ldquo;Add&rdquo;</strong> to launch Skinbeauty4u anytime without browser bars.
+                <strong className="text-[#27211C]">3. Tap &ldquo;Add&rdquo;</strong>{" "}
+                in the top corner to install Skinbeauty4u as an app.
               </li>
             </ol>
 

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AlbaModal } from "@/components/AlbaModal";
 import { CloseIcon, MenuIcon } from "@/components/Icons";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { getPrefersReducedMotion, subscribeScroll } from "@/lib/scrollMotion";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -296,6 +297,7 @@ export function LandingNavbar() {
           </nav>
 
           <div className="flex items-center gap-3 xl:gap-4 pl-2 border-l border-[#C5A47A]/35">
+            <PwaInstallButton variant="header-pill" />
             {authenticated ? (
               <>
                 {userDisplay && (
@@ -407,6 +409,10 @@ export function LandingNavbar() {
             >
               <span>Contact Us</span>
             </button>
+            <PwaInstallButton
+              variant="menu-item"
+              onAction={() => setDrawerOpen(false)}
+            />
             <div className="pt-4 mt-2 border-t border-[#C5A47A]/35 flex flex-col gap-2.5">
               {authenticated && userDisplay && (
                 <span className="px-2 font-tagline text-[12px] text-[#7A6448] truncate">

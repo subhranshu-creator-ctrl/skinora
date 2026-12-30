@@ -117,6 +117,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const EARLY_PWA_CAPTURE_SCRIPT = `(function(){try{window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__sb4uDeferredInstallPrompt=e;window.dispatchEvent(new CustomEvent('sb4u:install-prompt-ready'));});window.addEventListener('appinstalled',function(){window.__sb4uDeferredInstallPrompt=null;window.__sb4uAppInstalled=true;window.dispatchEvent(new CustomEvent('sb4u:app-installed'));});}catch(_){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const hasPortrait = fs.existsSync(
     path.join(process.cwd(), "public", "images", "subhranshu-sekhar.jpg")
@@ -129,6 +131,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${cormorant.variable} ${manrope.variable} ${montserrat.variable} ${dmMono.variable} ${inter.variable} h-full scroll-smooth`}
     >
       <body className="min-h-full flex flex-col bg-surface text-on-surface antialiased selection:bg-accent selection:text-on-accent overflow-x-hidden">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: EARLY_PWA_CAPTURE_SCRIPT,
+          }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
