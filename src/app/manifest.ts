@@ -3,16 +3,16 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/app",
-    name: "Skinbeauty4u",
-    short_name: "Skinbeauty4u",
+    name: "GlowAi4U",
+    short_name: "GlowAi4U",
     description:
-      "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE. AI-powered skin and visible hair analysis, personalised guidance, and official AI assessment reports.",
+      "GlowAi4U — AI-Powered Skincare Analysis, personalised daily routines, and skin progress tracking.",
     start_url: "/app",
     scope: "/",
     display: "standalone",
     prefer_related_applications: false,
-    background_color: "#FAF8F2",
-    theme_color: "#FAF8F2",
+    background_color: "#FAF6F0",
+    theme_color: "#FAF6F0",
     categories: ["beauty", "health", "lifestyle"],
     icons: [
       {
@@ -42,10 +42,10 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       {
-        name: "Start Skin Analysis",
-        short_name: "Skin Scan",
-        description: "Open guided AI skin scan in Skinbeauty4u App",
-        url: "/app?tab=analysis",
+        name: "Analyse My Skin",
+        short_name: "Analyse",
+        description: "Open live GlowAi4U face scanner",
+        url: "/app?screen=11",
         icons: [
           {
             src: "/icons/icon-192x192.png",
@@ -55,10 +55,10 @@ export default function manifest(): MetadataRoute.Manifest {
         ],
       },
       {
-        name: "My Skin Progress",
-        short_name: "Progress",
-        description: "Compare past & recent AI skin analyses",
-        url: "/app?tab=progress",
+        name: "Skin History & Progress",
+        short_name: "History",
+        description: "Compare previous & current skin analyses",
+        url: "/app?screen=17",
         icons: [
           {
             src: "/icons/icon-192x192.png",

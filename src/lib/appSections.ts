@@ -5,17 +5,80 @@ export type AppTabId =
   | "routine"
   | "profile";
 
+export type GlowScreenId =
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15
+  | 16
+  | 17
+  | 18
+  | 19;
+
+export const GLOW_SCREENS: readonly {
+  id: GlowScreenId;
+  label: string;
+  title: string;
+  phase: "onboarding" | "scanner" | "app";
+}[] = [
+  { id: 1, label: "01 · Welcome Screen", title: "Welcome", phase: "onboarding" },
+  { id: 2, label: "02 · Skin Goals", title: "Skin Goals", phase: "onboarding" },
+  { id: 3, label: "03 · Age Selection", title: "Age", phase: "onboarding" },
+  { id: 4, label: "04 · Skin Type", title: "Skin Type", phase: "onboarding" },
+  { id: 5, label: "05 · Skin Concerns", title: "Concerns", phase: "onboarding" },
+  { id: 6, label: "06 · Lifestyle", title: "Lifestyle", phase: "onboarding" },
+  { id: 7, label: "07 · Profile Summary", title: "Skin Profile", phase: "onboarding" },
+  { id: 8, label: "08 · How It Works", title: "How It Works", phase: "scanner" },
+  { id: 9, label: "09 · Scan Preparation", title: "Scan Prep", phase: "scanner" },
+  { id: 10, label: "10 · Privacy & Consent", title: "Privacy", phase: "scanner" },
+  { id: 11, label: "11 · AI Face Scanner", title: "Analyse", phase: "scanner" },
+  { id: 12, label: "12 · Analysis Loading", title: "Analysing", phase: "scanner" },
+  { id: 13, label: "13 · Skin Dashboard", title: "Home", phase: "app" },
+  { id: 14, label: "14 · Detailed Report", title: "Report", phase: "app" },
+  { id: 15, label: "15 · Routine Plan", title: "Routine", phase: "app" },
+  { id: 16, label: "16 · AI Assistant", title: "AI Chat", phase: "app" },
+  { id: 17, label: "17 · Skin Progress", title: "History", phase: "app" },
+  { id: 18, label: "18 · Subscription", title: "Plans", phase: "app" },
+  { id: 19, label: "19 · Profile & Settings", title: "Profile", phase: "app" },
+] as const;
+
+export const GLOW_NAV_SCREENS = new Set<GlowScreenId>([13, 14, 15, 16, 17, 19]);
+
 export const APP_TABS: readonly {
   id: AppTabId;
+  screenId: GlowScreenId;
   label: string;
   shortLabel: string;
 }[] = [
-  { id: "home", label: "Home", shortLabel: "Home" },
-  { id: "analysis", label: "Skin Analysis", shortLabel: "Scan" },
-  { id: "progress", label: "My Progress", shortLabel: "Progress" },
-  { id: "routine", label: "My Routine", shortLabel: "Routine" },
-  { id: "profile", label: "Profile", shortLabel: "Profile" },
+  { id: "home", screenId: 13, label: "Home", shortLabel: "Home" },
+  { id: "progress", screenId: 17, label: "History", shortLabel: "History" },
+  { id: "analysis", screenId: 11, label: "Analyse", shortLabel: "Analyse" },
+  { id: "routine", screenId: 16, label: "AI Assistant", shortLabel: "AI Chat" },
+  { id: "profile", screenId: 19, label: "Profile", shortLabel: "Profile" },
 ] as const;
+
+export function sanitizeGlowScreen(
+  raw: string | string[] | number | null | undefined,
+  fallback: GlowScreenId = 1
+): GlowScreenId {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  const num = typeof val === "number" ? val : Number.parseInt(String(val ?? ""), 10);
+  if (Number.isInteger(num) && num >= 1 && num <= 19) {
+    return num as GlowScreenId;
+  }
+  return fallback;
+}
 
 export function sanitizeAppTab(
   raw: string | string[] | null | undefined
@@ -33,6 +96,21 @@ export function sanitizeAppTab(
     return clean;
   }
   return "home";
+}
+
+export function mapTabToGlowScreen(tab: AppTabId): GlowScreenId {
+  switch (tab) {
+    case "analysis":
+      return 11;
+    case "progress":
+      return 17;
+    case "routine":
+      return 15;
+    case "profile":
+      return 19;
+    default:
+      return 13;
+  }
 }
 
 export interface ProgressComparisonDimensionDelta {

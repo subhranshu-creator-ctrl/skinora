@@ -47,6 +47,8 @@
   --font-inter: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-label: var(--font-dm-mono), ui-monospace, monospace;
   --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+  --font-glow-serif: var(--font-playfair), Georgia, serif;
+  --font-glow-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
 @utility text-display-lg {
@@ -299,6 +301,68 @@ body {
 }
 .animate-ai-scan-beam {
   animation: aiScanBeam 2400ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* GlowAi4U PWA Prototype Utilities */
+.font-glow-serif {
+  font-family: var(--font-playfair), Georgia, serif;
+}
+
+.font-glow-sans {
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes glowScanLine {
+  0% {
+    top: 8%;
+    opacity: 0.25;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    top: 90%;
+    opacity: 0.25;
+  }
+}
+
+.glow-scan-line {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #D95D39, #FCD5C5, #D95D39, transparent);
+  box-shadow: 0 0 14px rgba(217, 93, 57, 0.8);
+  border-radius: 999px;
+  animation: glowScanLine 2.2s ease-in-out infinite;
+}
+
+@keyframes glowPulseRing {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+}
+
+.glow-pulse-ring {
+  animation: glowPulseRing 2.5s ease-in-out infinite;
 }
 
 .btn-3d-tactile {

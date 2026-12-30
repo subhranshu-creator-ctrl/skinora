@@ -55,17 +55,17 @@ function readPngDimensions(buffer) {
   };
 }
 
-test("manifest.ts exposes complete Skinbeauty4u PWA metadata and existing PNG icons", async () => {
+test("manifest.ts exposes complete GlowAi4U PWA metadata and existing PNG icons", async () => {
   const data = manifest();
-  assert.equal(data.name, "Skinbeauty4u");
-  assert.equal(data.short_name, "Skinbeauty4u");
+  assert.equal(data.name, "GlowAi4U");
+  assert.equal(data.short_name, "GlowAi4U");
   assert.equal(data.id, "/app");
   assert.equal(data.start_url, "/app");
   assert.equal(data.scope, "/");
   assert.equal(data.display, "standalone");
   assert.equal(data.prefer_related_applications, false);
-  assert.equal(data.background_color, "#FAF8F2");
-  assert.equal(data.theme_color, "#FAF8F2");
+  assert.equal(data.background_color, "#FAF6F0");
+  assert.equal(data.theme_color, "#FAF6F0");
 
   const requiredIcons = [
     { src: "/icons/icon-192x192.png", width: 192, height: 192, purpose: "any" },

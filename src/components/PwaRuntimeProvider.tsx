@@ -429,13 +429,13 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
               {promptInProgress ? "Installing..." : "Install App"}
             </span>
             <span className="hidden sm:inline whitespace-nowrap">
-              {promptInProgress ? "Installing..." : "Install Skinbeauty4u"}
+              {promptInProgress ? "Installing..." : "Install GlowAi4U"}
             </span>
           </button>
           <button
             type="button"
             onClick={dismissInstallPill}
-            aria-label="Dismiss Install Skinbeauty4u option"
+            aria-label="Dismiss Install GlowAi4U option"
             className="cursor-pointer pr-3 pl-1 py-2 text-[11px] text-[#7A6448] hover:text-[#27211C] transition-colors"
           >
             ✕
@@ -495,7 +495,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
               App Update Ready
             </p>
             <p className="font-body text-[12.5px] text-[#4D4840] truncate">
-              Refresh to load the latest Skinbeauty4u update.
+              Refresh to load the latest GlowAi4U update.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -537,7 +537,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
                   id="ios-install-title"
                   className="font-display text-[24px] text-[#27211C] leading-tight mt-0.5"
                 >
-                  Add Skinbeauty4u to Home Screen
+                  Add GlowAi4U to Home Screen
                 </h2>
               </div>
               <button
@@ -568,7 +568,7 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
               </li>
               <li className="rounded-xl border border-[#EAE5DA] bg-[#FFFFFF] p-3">
                 <strong className="text-[#27211C]">3. Tap &ldquo;Add&rdquo;</strong>{" "}
-                in the top corner to install Skinbeauty4u as an app.
+                in the top corner to install GlowAi4U as an app.
               </li>
             </ol>
 

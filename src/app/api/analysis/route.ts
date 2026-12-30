@@ -234,6 +234,10 @@ export async function POST(request: Request) {
     if (typeof profileRaw === "string" && profileRaw.trim()) {
       try {
         const p = JSON.parse(profileRaw) as Record<string, unknown>;
+        const pLifestyle =
+          p.lifestyle && typeof p.lifestyle === "object" && !Array.isArray(p.lifestyle)
+            ? (p.lifestyle as Record<string, unknown>)
+            : null;
         runtimeConcerns = {
           primaryGoal:
             typeof p.primary_goal === "string"
@@ -247,10 +251,44 @@ export async function POST(request: Request) {
             typeof p.hair_type === "string"
               ? p.hair_type
               : sessionUser.concerns?.hairType || "",
+          age:
+            typeof p.age === "number" && Number.isFinite(p.age)
+              ? Math.round(p.age)
+              : sessionUser.concerns?.age,
           ageRange:
             typeof p.age_range === "string"
               ? p.age_range
               : sessionUser.concerns?.ageRange,
+          skinGoals: Array.isArray(p.skin_goals)
+            ? p.skin_goals.filter((g): g is string => typeof g === "string")
+            : sessionUser.concerns?.skinGoals,
+          primaryConcerns: Array.isArray(p.primary_concerns)
+            ? p.primary_concerns.filter((g): g is string => typeof g === "string")
+            : sessionUser.concerns?.primaryConcerns,
+          lifestyle: pLifestyle
+            ? {
+                sleep:
+                  typeof pLifestyle.sleep === "string"
+                    ? pLifestyle.sleep
+                    : sessionUser.concerns?.lifestyle?.sleep,
+                water:
+                  typeof pLifestyle.water === "string"
+                    ? pLifestyle.water
+                    : sessionUser.concerns?.lifestyle?.water,
+                sun:
+                  typeof pLifestyle.sun === "string"
+                    ? pLifestyle.sun
+                    : sessionUser.concerns?.lifestyle?.sun,
+                routine:
+                  typeof pLifestyle.routine === "string"
+                    ? pLifestyle.routine
+                    : sessionUser.concerns?.lifestyle?.routine,
+                time:
+                  typeof pLifestyle.time === "string"
+                    ? pLifestyle.time
+                    : sessionUser.concerns?.lifestyle?.time,
+              }
+            : sessionUser.concerns?.lifestyle,
           sensitivity:
             typeof p.sensitivity === "string"
               ? p.sensitivity

@@ -44,7 +44,21 @@ export interface UserConcerns {
   skinType: string;
   hairType: string;
   notes: string;
+  age?: number;
   ageRange?: string;
+  skinGoals?: string[];
+  primaryConcerns?: string[];
+  lifestyle?: {
+    sleep?: string;
+    water?: string;
+    sun?: string;
+    routine?: string;
+    time?: string;
+  };
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+  routineRemindersEnabled?: boolean;
+  language?: string;
   sensitivity?: string;
   secondaryGoals?: string[];
   currentRoutine?: string;
@@ -2837,5 +2851,113 @@ export async function updateLocalUserPassword(input: {
     user.passwordHash = input.passwordHash;
     await writeStore(store);
     return { ok: true };
+  });
+}
+
+export async function manageLocalUserSubscription(
+  userId: string,
+  action: "status" | "cancel" | "reactivate" | "restore"
+): Promise<{
+  ok: boolean;
+  message: string;
+  subscription: StoredSubscriptionRecord | null;
+  latestVerifiedPayment?: StoredPaymentRecord | null;
+}> {
+  return withStoreLock(async () => {
+    const store = await readStore();
+    const subIdx = store.subscriptions.findIndex((s) => s.userId === userId);
+    let sub: StoredSubscriptionRecord | null =
+      subIdx >= 0 ? store.subscriptions[subIdx] : null;
+    const nowIso = new Date().toISOString();
+
+    if (
+      sub &&
+      sub.status === "active" &&
+      sub.currentPeriodEnd &&
+      Date.parse(sub.currentPeriodEnd) < Date.now()
+    ) {
+      const updatedSub: StoredSubscriptionRecord = {
+        ...sub,
+        status: sub.cancelAtPeriodEnd ? "cancelled" : "expired",
+        updatedAt: nowIso,
+      };
+      sub = updatedSub;
+      store.subscriptions[subIdx] = updatedSub;
+      await writeStore(store);
+    }
+
+    if (action === "cancel") {
+      if (!sub) {
+        return {
+          ok: false,
+          message: "No active paid subscription found to cancel.",
+          subscription: null,
+        };
+      }
+      const cancelledSub: StoredSubscriptionRecord = {
+        ...sub,
+        cancelAtPeriodEnd: true,
+        updatedAt: nowIso,
+      };
+      sub = cancelledSub;
+      store.subscriptions[subIdx] = cancelledSub;
+      await writeStore(store);
+      return {
+        ok: true,
+        message:
+          "Auto-renewal cancelled. Your current plan stays active until period end.",
+        subscription: sub,
+      };
+    }
+
+    if (action === "reactivate") {
+      if (!sub) {
+        return {
+          ok: false,
+          message: "No existing subscription record found.",
+          subscription: null,
+        };
+      }
+      const reactivatedSub: StoredSubscriptionRecord = {
+        ...sub,
+        cancelAtPeriodEnd: false,
+        status:
+          !sub.currentPeriodEnd || Date.parse(sub.currentPeriodEnd) >= Date.now()
+            ? "active"
+            : sub.status,
+        updatedAt: nowIso,
+      };
+      sub = reactivatedSub;
+      store.subscriptions[subIdx] = reactivatedSub;
+      await writeStore(store);
+      return {
+        ok: true,
+        message: "Subscription renewal reactivated.",
+        subscription: sub,
+      };
+    }
+
+    if (action === "restore") {
+      const latestVerified =
+        store.payments.find(
+          (p) => p.userId === userId && p.verificationStatus === "verified"
+        ) ?? null;
+      return {
+        ok: Boolean(sub || latestVerified),
+        message: sub
+          ? "Verified subscription entitlements synchronized."
+          : latestVerified
+            ? "Latest verified payment found."
+            : "No verified paid purchases found for this account.",
+        subscription: sub,
+        latestVerifiedPayment: latestVerified,
+      };
+    }
+
+    return {
+      ok: true,
+      message: "Subscription status checked.",
+      subscription: sub,
+    };
   });
 }

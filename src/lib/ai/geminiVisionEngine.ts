@@ -310,9 +310,10 @@ export async function runGeminiVisionAnalysis(
   const concernContext = params.concerns
     ? [
         `User self-reported skin profile (NEVER invent unprovided details):`,
-        `- primaryGoal="${params.concerns.primaryGoal}", secondaryGoals="${(params.concerns.secondaryGoals || []).join(", ") || "none"}"`,
-        `- skinType="${params.concerns.skinType}", sensitivity="${params.concerns.sensitivity || "not specified"}", ageRange="${params.concerns.ageRange || "not specified"}", hairType="${params.concerns.hairType}"`,
-        `- currentRoutine="${params.concerns.currentRoutine || "not specified"}", currentProducts="${params.concerns.currentProducts || "none listed"}"`,
+        `- primaryGoal="${params.concerns.primaryGoal}", skinGoals="${(params.concerns.skinGoals || []).join(", ") || "none"}", primaryConcerns="${(params.concerns.primaryConcerns || []).join(", ") || "none"}", secondaryGoals="${(params.concerns.secondaryGoals || []).join(", ") || "none"}"`,
+        `- skinType="${params.concerns.skinType}", sensitivity="${params.concerns.sensitivity || "not specified"}", age="${params.concerns.age ?? (params.concerns.ageRange || "not specified")}", hairType="${params.concerns.hairType}"`,
+        `- lifestyle: sleep="${params.concerns.lifestyle?.sleep || "not specified"}", water="${params.concerns.lifestyle?.water || "not specified"}", sun="${params.concerns.lifestyle?.sun || "not specified"}", dailyTime="${params.concerns.lifestyle?.time || "not specified"}"`,
+        `- currentRoutine="${params.concerns.currentRoutine || params.concerns.lifestyle?.routine || "not specified"}", currentProducts="${params.concerns.currentProducts || "none listed"}"`,
         `- ingredientSensitivities="${(params.concerns.ingredientSensitivities || []).join(", ") || "none"}", productReactions="${params.concerns.productReactions || "none"}"`,
         `- notes="${params.concerns.notes}"`,
         `IMPORTANT Phase 2 rule: Never suggest any active ingredient listed in ingredientSensitivities or productReactions. Explicitly distinguish self-reported skin profile from single-photo visual cues, and never stack strong exfoliants with retinoids.`,

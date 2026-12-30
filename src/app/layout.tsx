@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, DM_Mono, Inter, Manrope, Montserrat } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  DM_Mono,
+  Inter,
+  Manrope,
+  Montserrat,
+  Playfair_Display,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import { AriaAssistant } from "@/components/AriaAssistant";
 import { PwaRuntimeProvider } from "@/components/PwaRuntimeProvider";
 import {
@@ -45,6 +53,21 @@ const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-playfair",
+  display: "swap",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
@@ -92,7 +115,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "Skinbeauty4u",
+    title: "GlowAi4U",
     statusBarStyle: "default",
   },
   icons: {
@@ -111,7 +134,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FAF8F2",
+  themeColor: "#FAF6F0",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -128,7 +151,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${cormorant.variable} ${manrope.variable} ${montserrat.variable} ${dmMono.variable} ${inter.variable} h-full scroll-smooth`}
+      className={`${cormorant.variable} ${manrope.variable} ${montserrat.variable} ${dmMono.variable} ${inter.variable} ${playfair.variable} ${jakarta.variable} h-full scroll-smooth`}
     >
       <body className="min-h-full flex flex-col bg-surface text-on-surface antialiased selection:bg-accent selection:text-on-accent overflow-x-hidden">
         <script

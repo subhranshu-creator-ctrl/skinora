@@ -29,12 +29,12 @@ export function PwaInstallButton({
     try {
       const result = await promptInstall();
       if (result === "accepted") {
-        setFeedback("Skinbeauty4u is installing on your device.");
+        setFeedback("GlowAi4U is installing on your device.");
       } else if (result === "dismissed") {
         setFeedback("Installation cancelled. You can install anytime from here.");
       } else if (result === "unavailable") {
         setFeedback(
-          "Use your browser menu (Install app / Add to Home Screen) to install Skinbeauty4u."
+          "Use your browser menu (Install app / Add to Home Screen) to install GlowAi4U."
         );
       }
       onAction?.();
@@ -56,7 +56,7 @@ export function PwaInstallButton({
         data-testid="header-pwa-install-btn"
         className="cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 rounded-full border border-[#C5A47A]/65 bg-[#FAF8F2] px-3.5 py-1.5 font-tagline text-[11.5px] font-medium tracking-[0.04em] text-[#27211C] transition-colors duration-200 hover:border-[#8D6E42] hover:bg-[#F3ECE0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
       >
-        <span>{installing ? "Installing..." : "Install Skinbeauty4u"}</span>
+        <span>{installing ? "Installing..." : "Install GlowAi4U"}</span>
       </button>
     );
   }
@@ -74,7 +74,7 @@ export function PwaInstallButton({
         data-testid="mobile-menu-pwa-install-btn"
         className="cursor-pointer w-full text-left flex items-center justify-between py-2.5 px-2 rounded-md font-tagline text-[14px] font-medium tracking-[0.05em] text-[#7A6448] hover:text-[#27211C] hover:bg-surface/40 transition-colors disabled:opacity-60"
       >
-        <span>{installing ? "Installing Skinbeauty4u..." : "Install Skinbeauty4u"}</span>
+        <span>{installing ? "Installing GlowAi4U..." : "Install GlowAi4U"}</span>
       </button>
     );
   }
@@ -92,7 +92,7 @@ export function PwaInstallButton({
         data-testid="footer-pwa-install-btn"
         className="cursor-pointer font-body text-body-md text-accent hover:text-on-dark-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent text-left disabled:opacity-60"
       >
-        {installing ? "Installing..." : "Install Skinbeauty4u"}
+        {installing ? "Installing..." : "Install GlowAi4U"}
       </button>
     );
   }
@@ -100,19 +100,19 @@ export function PwaInstallButton({
   return (
     <section
       data-testid="dashboard-pwa-install-card"
-      className="rounded-2xl border border-[#DFD1B4] bg-gradient-to-br from-[#FBF8F0] to-[#FFFFFF] p-6 flex flex-col gap-4"
+      className="rounded-2xl border border-[#EDE5DC] bg-white p-6 flex flex-col gap-4"
     >
       <div>
-        <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+        <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#D95D39]">
           Mobile &amp; Desktop App
         </span>
-        <h3 className="font-display text-[22px] text-[#27211C] mt-0.5">
-          Skinbeauty4u App Experience
+        <h3 className="font-display text-[22px] text-[#1C1A17] mt-0.5">
+          GlowAi4U App Experience
         </h3>
-        <p className="font-body text-[13.5px] text-[#5D584F] mt-1 leading-relaxed">
+        <p className="font-body text-[13.5px] text-[#6E655F] mt-1 leading-relaxed">
           {isStandalone
-            ? "Skinbeauty4u is already installed and running in standalone app mode."
-            : "Install Skinbeauty4u directly to your home screen or desktop for instant full-screen access without browser toolbars."}
+            ? "GlowAi4U is already installed and running in standalone app mode."
+            : "Install GlowAi4U directly to your home screen or desktop for instant full-screen access without browser toolbars."}
         </p>
       </div>
 
@@ -123,9 +123,9 @@ export function PwaInstallButton({
               type="button"
               disabled={installing}
               onClick={() => void handleInstallClick()}
-              className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] border border-[#C5A477]/70 px-5 py-2 font-body text-[13px] font-medium hover:bg-[#3A312A] transition-colors disabled:opacity-60"
+              className="cursor-pointer rounded-full bg-[#D95D39] text-white px-5 py-2 font-body text-[13px] font-semibold hover:bg-[#C04B2B] transition-colors disabled:opacity-60"
             >
-              {installing ? "Installing..." : "Install Skinbeauty4u"}
+              {installing ? "Installing..." : "Install GlowAi4U"}
             </button>
           ) : isIos ? (
             <button
