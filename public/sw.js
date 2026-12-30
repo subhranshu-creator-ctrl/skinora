@@ -170,7 +170,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static Next.js hashed assets and public Skinbeauty4u brand/icon images
+  // Static Next.js hashed assets and public GlowAi4U brand/icon images
   if (isCacheablePublicAsset(url.pathname)) {
     event.respondWith(
       (async () => {

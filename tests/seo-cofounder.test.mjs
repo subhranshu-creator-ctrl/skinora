@@ -191,4 +191,14 @@ test("Co-founder SEO registry, JSON-LD, sitemap & robots enforce Co-Founder & CE
     true,
     "Second Google Search Console verification tag must be present in root layout"
   );
+  assert.equal(
+    fs.existsSync(path.join(projectRoot, "public/images/skinbeauty-logo.png")),
+    true,
+    "Official logo referenced by OFFICIAL_LOGO_URL must exist on disk"
+  );
+  assert.equal(
+    aboutClientContent.includes("skinbeauty4u.in"),
+    false,
+    "About page link must use canonical SITE_URL rather than legacy .in domain"
+  );
 });

@@ -29,7 +29,7 @@ export async function POST() {
     title: "GlowAi4U Notifications Active",
     body: "You will be notified here when your AI skin & hair analysis report is ready.",
     url: "/dashboard?tab=settings",
-    tag: "skinbeauty4u-test",
+    tag: "glowai4u-test",
   });
 
   if (delivery.sent === 0) {

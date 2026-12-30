@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
+import { BRAND_NAME, BRAND_TAGLINE, SITE_URL } from "@/lib/seo";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 export interface MemberRegistrationEmailParams {
@@ -15,8 +16,6 @@ export interface MemberRegistrationEmailOutcome {
   message: string;
 }
 
-const OFFICIAL_WEBSITE_URL = "https://skinora-sand.vercel.app";
-
 function escapeHtml(input: string): string {
   return input
     .replace(/&/g, "&amp;")
@@ -29,48 +28,48 @@ function escapeHtml(input: string): string {
 function buildRegistrationEmailContent(params: MemberRegistrationEmailParams) {
   const safeName = params.fullName.trim() || "Valued Member";
   const safeId = params.memberId.trim().toUpperCase();
-  const subject = `Welcome to GlowAi4U — Your Member ID (${safeId})`;
+  const subject = `Welcome to ${BRAND_NAME} — Your Member ID (${safeId})`;
 
   const text = [
     `Hello ${safeName},`,
     "",
-    "Welcome to GlowAi4U! Your account has been successfully created.",
+    `Welcome to ${BRAND_NAME}! Your account has been successfully created.`,
     "",
-    `Your unique GlowAi4U Member ID: ${safeId}`,
+    `Your unique ${BRAND_NAME} Member ID: ${safeId}`,
     "",
     "Dual Login Instructions:",
     `- Sign in anytime using either your registered email (${params.toEmail}) OR your Member ID (${safeId}) along with your password.`,
     "- Keep your Member ID saved safely — it stays permanent even if you update your name or email.",
     "",
-    `Official Website: ${OFFICIAL_WEBSITE_URL}`,
+    `Official Website: ${SITE_URL}`,
     `Support Email: ${SUPPORT_EMAIL}`,
     "",
-    "YOUR SKIN, YOUR HAIR, OUR SCIENCE",
-    "— The GlowAi4U Team",
+    BRAND_TAGLINE,
+    `— The ${BRAND_NAME} Team`,
   ].join("\n");
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #27211C; background: #FAF8F2; padding: 28px;">
       <div style="max-width: 580px; margin: 0 auto; background: #FFFFFF; border: 1px solid #C5A477; border-radius: 16px; padding: 30px;">
-        <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 8px;">GlowAi4U · WELCOME</p>
-        <h1 style="margin: 0 0 12px; font-size: 24px; font-weight: 500; color: #27211C;">Welcome to GlowAi4U, ${escapeHtml(safeName)}!</h1>
+        <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 8px;">${escapeHtml(BRAND_NAME)} · WELCOME</p>
+        <h1 style="margin: 0 0 12px; font-size: 24px; font-weight: 500; color: #27211C;">Welcome to ${escapeHtml(BRAND_NAME)}, ${escapeHtml(safeName)}!</h1>
         <p style="margin: 0 0 20px; line-height: 1.6; color: #4A433D;">
-          Your account has been successfully created. Save your unique GlowAi4U Member ID below for fast, secure dual login and your Digital Member Card.
+          Your account has been successfully created. Save your unique ${escapeHtml(BRAND_NAME)} Member ID below for fast, secure dual login and your Digital Member Card.
         </p>
 
         <div style="background: #FBF6EA; border: 1px solid #C5A477; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 20px;">
-          <p style="font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 6px;">YOUR UNIQUE GlowAi4U MEMBER ID</p>
+          <p style="font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #7A6448; margin: 0 0 6px;">YOUR UNIQUE ${escapeHtml(BRAND_NAME)} MEMBER ID</p>
           <p style="font-family: monospace; font-size: 24px; font-weight: 700; letter-spacing: 0.08em; color: #27211C; margin: 0;">${escapeHtml(safeId)}</p>
         </div>
 
         <h2 style="font-size: 15px; margin: 0 0 8px; color: #27211C;">How to Sign In</h2>
         <p style="margin: 0 0 18px; line-height: 1.6; color: #4A433D;">
-          You can log in using either your registered email address (<strong>${escapeHtml(params.toEmail)}</strong>) <strong>or</strong> your GlowAi4U Member ID (<strong>${escapeHtml(safeId)}</strong>) with your password.
+          You can log in using either your registered email address (<strong>${escapeHtml(params.toEmail)}</strong>) <strong>or</strong> your ${escapeHtml(BRAND_NAME)} Member ID (<strong>${escapeHtml(safeId)}</strong>) with your password.
         </p>
 
         <hr style="border: 0; border-top: 1px solid #EFECE4; margin: 20px 0;" />
         <p style="font-size: 12.5px; color: #6B655D; margin: 0 0 6px;">
-          Website: <a href="${OFFICIAL_WEBSITE_URL}" style="color: #0F3D2E;">${OFFICIAL_WEBSITE_URL}</a>
+          Website: <a href="${SITE_URL}" style="color: #0F3D2E;">${SITE_URL}</a>
         </p>
         <p style="font-size: 12.5px; color: #6B655D; margin: 0;">
           Support: <a href="mailto:${SUPPORT_EMAIL}" style="color: #0F3D2E;">${SUPPORT_EMAIL}</a>
@@ -94,7 +93,7 @@ export async function sendMemberRegistrationEmail(
         process.env.RESEND_FROM_EMAIL?.trim() ||
         process.env.EMAIL_FROM?.trim() ||
         process.env.SUPPORT_FROM_EMAIL?.trim() ||
-        "GlowAi4U <onboarding@resend.dev>";
+        `${BRAND_NAME} <onboarding@resend.dev>`;
       const resend = new Resend(resendKey);
       const { data, error } = await resend.emails.send({
         from: fromAddress,
@@ -139,7 +138,7 @@ export async function sendMemberRegistrationEmail(
       const secure =
         secureEnv === "true" ? true : secureEnv === "false" ? false : port === 465;
       const fromAddress =
-        process.env.SUPPORT_FROM_EMAIL?.trim() || `GlowAi4U <${smtpUser}>`;
+        process.env.SUPPORT_FROM_EMAIL?.trim() || `${BRAND_NAME} <${smtpUser}>`;
       const transporter = nodemailer.createTransport({
         host,
         port,

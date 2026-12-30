@@ -21,7 +21,7 @@ COSMETIC_DISCLAIMER = (
 )
 
 # Deterministic GlowAi4U formulation-category catalogue (matches ProductsSection upcoming lineup)
-SKINBEAUTY_PRODUCT_CATALOGUE: list[dict[str, Any]] = [
+GLOWAI4U_PRODUCT_CATALOGUE: list[dict[str, Any]] = [
     {
         "id": "sb-skin-cleanser-amino",
         "name": "Amino Balance Gentle Gel Cleanser",
@@ -86,6 +86,9 @@ SKINBEAUTY_PRODUCT_CATALOGUE: list[dict[str, Any]] = [
         "catalog_status": "upcoming_store_release",
     },
 ]
+
+# Backward-compatible module alias preserved for existing callers/tests.
+SKINBEAUTY_PRODUCT_CATALOGUE = GLOWAI4U_PRODUCT_CATALOGUE
 
 
 def _match_ingredients_and_products(
@@ -157,7 +160,7 @@ def _match_ingredients_and_products(
             )
 
     matched_products: list[dict[str, Any]] = []
-    for item in SKINBEAUTY_PRODUCT_CATALOGUE:
+    for item in GLOWAI4U_PRODUCT_CATALOGUE:
         if item["domain"] != domain:
             continue
         score = sum(1 for tag in item["targets"] if tag in combined)

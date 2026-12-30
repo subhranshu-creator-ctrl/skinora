@@ -1,4 +1,8 @@
-export const SITE_URL = "https://skinora-sand.vercel.app";
+const DEFAULT_SITE_URL = "https://skinora-sand.vercel.app";
+export const SITE_URL =
+  (process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_URL)
+    .trim()
+    .replace(/\/+$/, "") || DEFAULT_SITE_URL;
 export const BRAND_NAME = "GlowAi4U";
 export const BRAND_TAGLINE = "YOUR SKIN, YOUR HAIR, OUR SCIENCE";
 export const OFFICIAL_LOGO_URL = `${SITE_URL}/images/skinbeauty-logo.png`;

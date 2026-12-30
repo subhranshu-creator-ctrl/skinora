@@ -3,32 +3,12 @@ import { Resend } from "resend";
 import { MAX_TEXT_JSON_BYTES, readJsonBodyWithLimit } from "@/lib/ai/security";
 import { getSessionUser } from "@/lib/auth";
 import { findAnalysisForUser, type StoredAnalysis } from "@/lib/serverStore";
-import { getSupabaseConfig } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
 import { attemptWhatsAppReportDelivery } from "@/lib/whatsapp/service";
 
 async function findOwnedAnalysis(
   userId: string,
   analysisId: string
 ): Promise<StoredAnalysis | null> {
-  if (getSupabaseConfig().configured) {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data } = await supabase
-          .from("analysis_records")
-          .select("payload")
-          .eq("id", analysisId)
-          .eq("user_id", userId)
-          .maybeSingle();
-        if (data?.payload) {
-          return data.payload as StoredAnalysis;
-        }
-      }
-    } catch {
-      // Fallback cleanly
-    }
-  }
   return findAnalysisForUser(userId, analysisId);
 }
 

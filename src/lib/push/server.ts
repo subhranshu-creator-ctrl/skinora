@@ -1,6 +1,7 @@
 import { sendNotification } from "web-push";
 import { createServiceRoleSupabaseClient } from "@/lib/memberId/service";
 import { createClient } from "@/lib/supabase/server";
+import { SUPPORT_EMAIL } from "@/lib/support/constants";
 
 export interface PushSubscriptionPayload {
   endpoint: string;
@@ -30,7 +31,7 @@ function getVapidEnv() {
   const publicKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "").trim();
   const privateKey = (process.env.VAPID_PRIVATE_KEY || "").trim();
   const rawSubject = (
-    process.env.VAPID_SUBJECT || "mailto:skinbeauty.support@gmail.com"
+    process.env.VAPID_SUBJECT || `mailto:${SUPPORT_EMAIL}`
   ).trim();
   const subject =
     rawSubject.startsWith("mailto:") || rawSubject.startsWith("https://")
@@ -244,7 +245,7 @@ export async function sendPushNotificationToUser(
     title: message.title,
     body: message.body,
     url: safeUrl,
-    tag: message.tag || "skinbeauty4u-update",
+    tag: message.tag || "glowai4u-update",
   });
 
   let sent = 0;

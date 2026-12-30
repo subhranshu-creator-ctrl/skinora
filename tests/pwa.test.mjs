@@ -355,4 +355,12 @@ test("push_notifications SQL migration enforces per-user RLS and revokes anon", 
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/i);
   assert.match(sql, /auth\.uid\(\)\s*=\s*user_id/i);
   assert.match(sql, /REVOKE ALL ON TABLE public\.push_subscriptions FROM anon/i);
+
+  const pushTestRouteSrc = await fs.readFile(
+    path.join(projectRoot, "src/app/api/push/test/route.ts"),
+    "utf8"
+  );
+  assert.match(pushTestRouteSrc, /GlowAi4U Notifications Active/);
+  assert.match(pushTestRouteSrc, /glowai4u-test/);
+  assert.equal(pushTestRouteSrc.includes("skinbeauty4u-test"), false);
 });

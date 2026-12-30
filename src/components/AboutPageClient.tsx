@@ -7,6 +7,7 @@ import { AlbaModal } from "@/components/AlbaModal";
 import { Footer } from "@/components/Footer";
 import { LandingNavbar } from "@/components/LandingNavbar";
 import type { AlbaDialogState } from "@/data/alba";
+import { BRAND_NAME, SITE_URL } from "@/lib/seo";
 
 export function AboutPageClient() {
   const [dialog, setDialog] = useState<AlbaDialogState>(null);
@@ -193,15 +194,15 @@ export function AboutPageClient() {
               <strong className="font-semibold text-on-surface">
                 Back to{" "}
                 <em className="font-display italic font-medium text-[1.06em]">
-                  GlowAi4U
+                  {BRAND_NAME}
                 </em>
                 :
               </strong>{" "}
               <a
-                href="https://skinbeauty4u.in"
+                href={SITE_URL}
                 className="underline underline-offset-4 decoration-[#C5A477] text-on-surface hover:text-[#7A6448] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary break-all"
               >
-                https://skinbeauty4u.in
+                {SITE_URL}
               </a>
             </p>
           </section>

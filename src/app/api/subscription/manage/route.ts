@@ -47,22 +47,33 @@ export async function POST(request: Request) {
   }
 
   if (getSupabaseConfig().configured) {
-    try {
-      const supabase = await createClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc("manage_user_subscription", {
-          p_action: rawAction,
-        });
-        if (!error && data && typeof data === "object") {
-          return NextResponse.json(
-            { source: "supabase", ...(data as Record<string, unknown>) },
-            { status: 200, headers: { "Cache-Control": "no-store" } }
-          );
-        }
-      }
-    } catch {
-      // Fallback to local store sync if migration not yet applied
+    const supabase = await createClient();
+    if (!supabase) {
+      return NextResponse.json(
+        {
+          error: "Subscription service is temporarily unavailable.",
+          code: "SUBSCRIPTION_SERVICE_UNAVAILABLE",
+        },
+        { status: 503 }
+      );
     }
+    const { data, error } = await supabase.rpc("manage_user_subscription", {
+      p_action: rawAction,
+    });
+    if (error || !data || typeof data !== "object") {
+      return NextResponse.json(
+        {
+          error:
+            "Unable to manage subscription in Supabase right now. Please try again shortly.",
+          code: "SUBSCRIPTION_SERVICE_UNAVAILABLE",
+        },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json(
+      { source: "supabase", ...(data as Record<string, unknown>) },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const localResult = await manageLocalUserSubscription(user.id, rawAction);
