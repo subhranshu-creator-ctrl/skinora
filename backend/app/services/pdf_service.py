@@ -429,7 +429,7 @@ def generate_skin_analysis_pdf(
         ax.text(
             0.94,
             0.942,
-            f"Skinbeauty4u Official Consultancy Document | {tier}",
+            f"Skinbeauty4u Official AI Report | {tier}",
             fontsize=7.6,
             color="#E2EAE5",
             ha="right",
@@ -753,7 +753,7 @@ def generate_skin_analysis_pdf(
             _render_flow_page(page_cursor, "4. VISIBLE HAIR SCOPE, IMAGE QUALITY & CONFIDENCE", p_lines)
             page_cursor += 1
         for p_lines in consult_pages:
-            _render_flow_page(page_cursor, "5. PERSONALISED SKINCARE CONSULTATION & ROUTINES", p_lines)
+            _render_flow_page(page_cursor, "5. PERSONALISED SKINCARE GUIDANCE & ROUTINES", p_lines)
             page_cursor += 1
 
         # FINAL PAGE: 1. Product Notes -> 2. AI Report Verification -> 3. Thin Gold Divider -> 4-7. Meet Our CEO

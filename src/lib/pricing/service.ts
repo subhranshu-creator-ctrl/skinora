@@ -323,6 +323,9 @@ export async function createServerValidatedCheckout(params: {
   if (!cleanPlanId) {
     throw new Error("PLAN_ID_REQUIRED");
   }
+  if (cleanPlanId === "consultancy" || cleanPlanId === "consultancy_report") {
+    throw new Error("CONSULTANCY_DISCONTINUED");
+  }
 
   if (getSupabaseConfig().configured) {
     const supabase = await createClient();

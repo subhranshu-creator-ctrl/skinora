@@ -1288,7 +1288,7 @@ export function AiAnalysisDashboard({
         return;
       }
 
-      setScanStageText("Saving consultancy report & synchronizing credits...");
+      setScanStageText("Saving AI analysis report & synchronizing credits...");
       attemptIdempotencyKeyRef.current = null;
 
       const confirmedUser: PublicUser = data.user ?? {
@@ -1626,7 +1626,7 @@ export function AiAnalysisDashboard({
                     { label: "Basic analyses", value: "Unlimited" },
                     { label: "Advanced analyses", value: "Unlimited" },
                     { label: "Hair analyses", value: "Unlimited" },
-                    { label: "Consultancy reports", value: "Unlimited" },
+                    { label: "AI PDF reports", value: "Unlimited" },
                   ].map((item) => (
                     <div
                       key={item.label}
@@ -1949,12 +1949,6 @@ export function AiAnalysisDashboard({
                   >
                     <span>Upgrade Plan</span>
                     <ArrowForwardIcon className="h-4 w-4" />
-                  </Link>
-                  <Link
-                    href="/#consult"
-                    className="btn-3d-tactile inline-flex items-center rounded-full border border-[#292721]/40 px-5 py-2.5 font-body text-label-md text-[#292721] hover:bg-[#F5F1E8]/60"
-                  >
-                    Consultancy — ₹129
                   </Link>
                 </div>
               </div>

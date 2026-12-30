@@ -945,7 +945,7 @@ export function SkinIntelligenceReport({
               <div className="rounded-2xl bg-[#FAF8F4] border border-[#C5A477]/50 p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
                   <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
-                    Personalised Skincare Consultation
+                    Personalised Skincare Guidance
                   </span>
                   <p className="font-body text-body-md text-on-surface text-pretty">
                     {skinConsultation.assessment_summary}

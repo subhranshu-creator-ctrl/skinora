@@ -21,7 +21,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: "AI Analysis", href: "/#skin", sectionId: "skin" },
   { label: "Pricing", href: "/#pricing", sectionId: "pricing" },
   { label: "Products", href: "/#products", sectionId: "products" },
-  { label: "Consult", href: "/#consult", sectionId: "consult" },
 ];
 
 export function LandingNavbar() {

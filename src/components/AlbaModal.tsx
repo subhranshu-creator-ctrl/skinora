@@ -191,7 +191,7 @@ export function AlbaModal({ dialog, onClose }: AlbaModalProps) {
               </div>
             ) : isCeoUser ? (
               <div className="rounded-lg border border-[#C5A47A] bg-[#F7F1E6] px-4 py-3 text-body-md text-[#5C4932]">
-                <span className="font-semibold">Premium Membership Active</span> — Unlimited Basic &amp; Premium Skin Analysis, Hair Analysis, Consultancy Reports, and all Premium features are unlocked with no subscription payment or credit deductions.
+                <span className="font-semibold">Premium Membership Active</span> — Unlimited Basic &amp; Premium Skin Analysis, Hair Analysis, AI Assessment Reports, and all Premium features are unlocked with no subscription payment or credit deductions.
               </div>
             ) : checkoutConfirmation ? (
               <div className="rounded-lg border border-[#0F3D2E]/35 bg-[#EAF2EE] px-4 py-3 text-body-md text-[#0F3D2E] space-y-1">

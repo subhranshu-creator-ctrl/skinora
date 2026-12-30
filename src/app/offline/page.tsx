@@ -28,7 +28,7 @@ export default function OfflinePage() {
           </h1>
           <p className="font-body text-[14.5px] leading-relaxed text-[#5D584F] max-w-[44ch] mx-auto">
             Skinbeauty4u could not reach the network. Public brand pages you have
-            already visited remain available offline, and any PDF consultancy
+            already visited remain available offline, and any PDF analysis
             reports saved to your device remain in your Downloads folder.
           </p>
         </div>

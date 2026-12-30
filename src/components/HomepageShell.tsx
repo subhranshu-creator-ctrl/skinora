@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { AlbaDialogState } from "@/data/alba";
 import type { WebsiteSettingsConfig } from "@/lib/serverStore";
 import { AlbaModal } from "@/components/AlbaModal";
-import { ConsultSection } from "@/components/ConsultSection";
 import { DailyRitualsSection } from "@/components/DailyRitualsSection";
 import { Footer } from "@/components/Footer";
 import { LandingHeroSection } from "@/components/LandingHeroSection";
@@ -69,7 +68,6 @@ export function HomepageShell() {
         <DailyRitualsSection />
         <PricingSection onOpenDialog={setDialog} />
         <ProductsSection />
-        <ConsultSection />
       </main>
 
       <Footer onOpenDialog={setDialog} />

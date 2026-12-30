@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AiAnalysisDashboard } from "@/components/AiAnalysisDashboard";
 import { AlbaModal } from "@/components/AlbaModal";
-import { ConsultSection } from "@/components/ConsultSection";
 import { DigitalMemberIdCard } from "@/components/DigitalMemberIdCard";
 import { DigitalVerificationCard } from "@/components/DigitalVerificationCard";
 import { DownloadPdfButton } from "@/components/DownloadPdfButton";
@@ -346,9 +345,8 @@ export function UserDashboardShell({
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
 
-  // Plan & consultancy dialog
+  // Plan dialog
   const [albaDialog, setAlbaDialog] = useState<AlbaDialogState>(null);
-  const [showConsultancyFlow, setShowConsultancyFlow] = useState(false);
 
   // Profile form state
   const [primaryGoal, setPrimaryGoal] = useState(
@@ -1350,7 +1348,7 @@ export function UserDashboardShell({
                     Welcome back, {user.name}
                   </h2>
                   <p className="font-body text-[14.5px] text-[#5D584F] leading-relaxed">
-                    Your private beauty-tech workspace tracks completed AI skin and hair assessments, downloadable PDF consultancy reports, and personalized care preferences.
+                    Your private beauty-tech workspace tracks completed AI skin and hair assessments, downloadable PDF analysis reports, and personalized care preferences.
                   </p>
                 </div>
 
@@ -1550,7 +1548,7 @@ export function UserDashboardShell({
                   {dashboard.history.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-[#FAF8F2] p-5">
                       <p className="font-body text-[13.5px] text-[#5D584F]">
-                        Your recent AI analyses and downloadable PDF consultancy reports will appear here as soon as you complete a scan.
+                        Your recent AI analyses and downloadable PDF analysis reports will appear here as soon as you complete a scan.
                       </p>
                     </div>
                   ) : (
@@ -2272,7 +2270,7 @@ export function UserDashboardShell({
                     No PDF reports available yet
                   </p>
                   <p className="font-body text-[14px] text-[#5D584F] max-w-[48ch]">
-                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">Skinbeauty4u</em> PDF consultancy report with verification ID.
+                    Complete an Advanced AI Skin or Hair Analysis to generate an official <em className="font-display italic text-[16px]">Skinbeauty4u</em> PDF analysis report with verification ID.
                   </p>
                   <button
                     type="button"
@@ -2393,102 +2391,54 @@ export function UserDashboardShell({
           {activeSection === "payments" && (
             <div className="flex flex-col gap-6">
               {/* Current Account Membership & Credits */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 rounded-2xl border border-[#D9E2DC] bg-[#FFFFFF] p-6 flex flex-col gap-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
-                        Active Account Plan
-                      </span>
-                      <h2 className="font-display text-[28px] text-[#27211C]">
-                        {membershipLabel}
-                      </h2>
-                    </div>
-                    <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3.5 py-1 font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
-                      Active
+              <section className="rounded-2xl border border-[#D9E2DC] bg-[#FFFFFF] p-6 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#0F3D2E]">
+                      Active Account Plan
                     </span>
+                    <h2 className="font-display text-[28px] text-[#27211C]">
+                      {membershipLabel}
+                    </h2>
                   </div>
-
-                  <p className="font-body text-[14px] text-[#5D584F]">
-                    {hasUnlimited
-                      ? "Your account holds full complimentary unlimited access to all Basic & Advanced Skin and Hair AI analyses and official PDF reports without credit deductions."
-                      : "Free accounts include 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) with separate counters verified securely on the backend."}
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
-                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
-                        Basic AI Credits
-                      </span>
-                      <p className="font-display text-[24px] text-[#27211C] mt-0.5">
-                        {hasUnlimited
-                          ? "Unlimited"
-                          : user.plan === "free"
-                            ? `${user.basicCredits}/2`
-                            : user.basicCredits}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
-                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
-                        Advanced AI Credits
-                      </span>
-                      <p className="font-display text-[24px] text-[#27211C] mt-0.5">
-                        {hasUnlimited
-                          ? "Unlimited"
-                          : user.plan === "free"
-                            ? `${user.advancedCredits}/2`
-                            : user.advancedCredits}
-                      </p>
-                    </div>
-                  </div>
+                  <span className="rounded-full bg-[#EAF2EE] border border-[#B8D0C3] px-3.5 py-1 font-label text-[10.5px] uppercase tracking-[0.1em] text-[#0F3D2E]">
+                    Active
+                  </span>
                 </div>
 
-                {/* ₹129 One-Time Consultancy Card */}
-                <div className="lg:col-span-5 rounded-2xl border border-[#C5A477]/70 bg-gradient-to-br from-[#FAF8F2] to-[#F3EBE0] p-6 flex flex-col justify-between gap-4">
-                  <div className="flex flex-col gap-2">
-                    <span className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#7A6448]">
-                      Personal Consultancy
+                <p className="font-body text-[14px] text-[#5D584F]">
+                  {hasUnlimited
+                    ? "Your account holds full complimentary unlimited access to all Basic & Advanced Skin and Hair AI analyses and official PDF reports without credit deductions."
+                    : "Free accounts include 2 Basic AI Skin Analyses and 2 Advanced AI Skin Analyses (4 total) with separate counters verified securely on the backend."}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
+                    <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                      Basic AI Credits
                     </span>
-                    <h3 className="font-display text-[24px] text-[#27211C]">
-                      {dashboard.consultancyOffer.title}
-                    </h3>
-                    <p className="font-body text-[13.5px] text-[#5D584F] leading-relaxed">
-                      {dashboard.consultancyOffer.description}
+                    <p className="font-display text-[24px] text-[#27211C] mt-0.5">
+                      {hasUnlimited
+                        ? "Unlimited"
+                        : user.plan === "free"
+                          ? `${user.basicCredits}/2`
+                          : user.basicCredits}
                     </p>
                   </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#DFD2C0]">
-                    <div>
-                      <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#7A6448]">
-                        One-Time Fee
-                      </span>
-                      <p className="font-display text-[24px] text-[#27211C]">
-                        {hasUnlimited
-                          ? "Complimentary"
-                          : `₹${dashboard.consultancyOffer.priceInr}`}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowConsultancyFlow((prev) => !prev)}
-                      className="cursor-pointer rounded-full bg-[#27211C] text-[#FAF8F2] px-5 py-2.5 font-body text-[13px] font-medium hover:bg-[#3A352E] transition-colors"
-                    >
-                      {showConsultancyFlow
-                        ? "Hide Request Form"
-                        : hasUnlimited
-                          ? "Request Report"
-                          : "Book Consultancy — ₹129"}
-                    </button>
+                  <div className="rounded-xl border border-[#E4DFD4] bg-[#FAF8F2] p-3.5">
+                    <span className="font-label text-[10px] uppercase tracking-[0.1em] text-[#6B655D]">
+                      Advanced AI Credits
+                    </span>
+                    <p className="font-display text-[24px] text-[#27211C] mt-0.5">
+                      {hasUnlimited
+                        ? "Unlimited"
+                        : user.plan === "free"
+                          ? `${user.advancedCredits}/2`
+                          : user.advancedCredits}
+                    </p>
                   </div>
                 </div>
               </section>
-
-              {showConsultancyFlow && (
-                <section className="rounded-2xl border border-[#C5A477]/65 bg-[#FFFFFF] overflow-hidden">
-                  <ConsultSection />
-                </section>
-              )}
 
               {/* Dynamic Published Plans Overview */}
               {!hasUnlimited && (
@@ -3283,7 +3233,7 @@ export function UserDashboardShell({
                     Send a Support Enquiry
                   </h2>
                   <p className="font-body text-[13.5px] text-[#5D584F] mt-1">
-                    Need help with an AI report, consultancy booking, or your account? Reach our support team directly at skinbeauty.support@gmail.com.
+                    Need help with an AI report, subscription, or your account? Reach our support team directly at skinbeauty.support@gmail.com.
                   </p>
                 </div>
 

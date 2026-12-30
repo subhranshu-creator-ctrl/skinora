@@ -30,7 +30,7 @@ export function ContactPageClient() {
               Get in Touch with Skinbeauty4u
             </h1>
             <p className="font-body text-body-lg text-on-surface-variant max-w-[58ch] leading-relaxed">
-              Have a question about AI skin analysis, consultancy reports, account access, or partnerships? Send your enquiry directly to our support team.
+              Have a question about AI skin analysis, reports, account access, or partnerships? Send your enquiry directly to our support team.
             </p>
           </header>
 

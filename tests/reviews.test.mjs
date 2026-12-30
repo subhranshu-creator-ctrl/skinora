@@ -571,15 +571,14 @@ test("Dashboard review invitation lifecycle is idempotent and respects dismissal
   assert.equal(afterSubmit.status, "submitted");
 });
 
-test("Sliding footer reviews carousel renders below Consultancy Form without fake data or approval requirements", () => {
+test("Sliding footer reviews carousel renders inside Footer without fake data or approval requirements, and Consultancy section is removed", () => {
   const homeSrc = fs.readFileSync(
     path.join(projectRoot, "src/components/HomepageShell.tsx"),
     "utf8"
   );
-  const consultIdx = homeSrc.indexOf("<ConsultSection");
+  assert.equal(homeSrc.includes("ConsultSection"), false);
   const footerIdx = homeSrc.indexOf("<Footer");
-  assert.equal(consultIdx > 0, true);
-  assert.equal(footerIdx > consultIdx, true);
+  assert.equal(footerIdx > 0, true);
 
   const footerSrc = fs.readFileSync(
     path.join(projectRoot, "src/components/Footer.tsx"),

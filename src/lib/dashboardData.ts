@@ -80,11 +80,6 @@ export interface DashboardPayload {
   agreedSubscription: StoredSubscriptionRecord | null;
   whatsappIntegration: WhatsAppIntegrationStatus;
   backendStatus: "online" | "unavailable";
-  consultancyOffer: {
-    title: string;
-    priceInr: number;
-    description: string;
-  };
   reviewState: DashboardReviewState;
 }
 
@@ -295,12 +290,6 @@ export async function getDashboardDataForUser(
     agreedSubscription,
     whatsappIntegration: getWhatsAppDeliveryStatus(),
     backendStatus: fastApiOutcome.reachable ? "online" : "unavailable",
-    consultancyOffer: {
-      title: "1-on-1 Personalised Skin Consultancy Report",
-      priceInr: 129,
-      description:
-        "One-time personalised dermatological-grade cosmetic consultation report and custom care routine preparation.",
-    },
     reviewState,
   };
 }

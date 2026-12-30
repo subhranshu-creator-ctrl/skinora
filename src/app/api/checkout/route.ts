@@ -61,6 +61,13 @@ export async function POST(request: Request) {
     );
   }
 
+  if (planId === "consultancy" || planId === "consultancy_report") {
+    return NextResponse.json(
+      { error: "Consultancy bookings are no longer available. Please choose an AI membership plan." },
+      { status: 400 }
+    );
+  }
+
   try {
     // Price is calculated 100% server-side from published DB catalog / grandfathered terms.
     // Any client-sent price field is intentionally ignored.

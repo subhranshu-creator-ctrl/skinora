@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     url: SITE_URL,
     title: "Skinbeauty4u — AI-Powered Skin Analysis | YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     description:
-      "Explore AI-assisted skin analysis, personalised skincare routines, and skin consultancy reports on Skinbeauty4u.",
+      "Explore AI-assisted skin analysis, personalised skincare routines, and AI skin analysis reports on Skinbeauty4u.",
     siteName: BRAND_NAME,
     images: [{ url: OFFICIAL_LOGO_URL, alt: "Skinbeauty4u Official Logo" }],
   },
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Skinbeauty4u — AI-Powered Skin Analysis | YOUR SKIN, YOUR HAIR, OUR SCIENCE",
     description:
-      "Explore AI-assisted skin analysis, personalised skincare routines, and skin consultancy reports on Skinbeauty4u.",
+      "Explore AI-assisted skin analysis, personalised skincare routines, and AI skin analysis reports on Skinbeauty4u.",
     images: [OFFICIAL_LOGO_URL],
   },
 };

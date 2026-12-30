@@ -697,7 +697,7 @@ function buildStandardHeaderFooter(params: {
       size: 7.8,
       font: "F1",
       color: "0.90 0.94 0.92 rg",
-      text: `Official Skinbeauty4u Consultancy | ${tierUpper}`,
+      text: `Official Skinbeauty4u AI Report | ${tierUpper}`,
     },
     {
       x: 36,
@@ -1029,7 +1029,7 @@ export function generateOfficialStoredAnalysisPdf(
 
   // Page 5: Personalised Consultation & Routines
   const consultPages = makePaginatedSection(
-    "5. PERSONALISED SKINCARE CONSULTATION & ROUTINES",
+    "5. PERSONALISED SKINCARE GUIDANCE & ROUTINES",
     (addH, addB, addBullet) => {
       addH("5A. PERSONALISED RECOMMENDATIONS & PRODUCT SUITABILITY");
       analysis.recommendations.forEach((r) => addBullet("Observation-Linked Recommendation", r));

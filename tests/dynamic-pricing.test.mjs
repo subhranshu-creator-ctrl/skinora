@@ -350,3 +350,36 @@ test("Supabase dynamic pricing migration enforces RLS, history table, server che
   assert.ok(sql.includes("agreed_monthly_price_inr"));
   assert.ok(sql.includes("grandfathered"));
 });
+
+test("Consultancy feature and ₹129 booking plan are completely removed across UI and checkout", async () => {
+  assert.equal(
+    fs.existsSync(path.join(projectRoot, "src/components/ConsultSection.tsx")),
+    false
+  );
+
+  for (const relPath of [
+    "src/components/LandingNavbar.tsx",
+    "src/components/HomepageShell.tsx",
+    "src/components/UserDashboardShell.tsx",
+    "src/components/AiAnalysisDashboard.tsx",
+    "src/lib/dashboardData.ts",
+    "src/app/api/aria/route.ts",
+  ]) {
+    const content = fs.readFileSync(path.join(projectRoot, relPath), "utf8");
+    assert.equal(content.includes("/#consult"), false, `${relPath} must not link to /#consult`);
+    assert.equal(content.includes("ConsultSection"), false, `${relPath} must not reference ConsultSection`);
+    assert.equal(content.includes("consultancyOffer"), false, `${relPath} must not reference consultancyOffer`);
+    assert.equal(content.includes("129"), false, `${relPath} must not reference ₹129 consultancy`);
+  }
+
+  for (const discontinuedSlug of ["consultancy", "consultancy_report"]) {
+    const res = await checkoutRoute.POST(
+      new Request("http://localhost/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: discontinuedSlug, billingCycle: "monthly" }),
+      })
+    );
+    assert.equal(res.status, 400);
+  }
+});

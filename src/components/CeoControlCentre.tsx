@@ -1502,7 +1502,7 @@ export function CeoControlCentre({
                   type="text"
                   value={creditReason}
                   onChange={(e) => setCreditReason(e.target.value)}
-                  placeholder="Mandatory reason (e.g., Refund for failed analysis or complimentary consultation grant)"
+                  placeholder="Mandatory reason (e.g., Refund for failed analysis or complimentary credit grant)"
                   className="flex-1 min-w-[240px] rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2 font-body text-[13.5px]"
                 />
                 <button
@@ -1848,7 +1848,7 @@ export function CeoControlCentre({
                   {payments.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-[#6B655D]">
-                        No payment transactions stored yet. Manual UPI &amp; consultancy payment records appear here once submitted.
+                        No payment transactions stored yet. Manual UPI &amp; subscription payment records appear here once submitted.
                       </td>
                     </tr>
                   ) : (

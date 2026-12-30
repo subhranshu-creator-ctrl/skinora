@@ -146,7 +146,7 @@ export function AboutPageClient() {
             <p>
               We use the information you provide to create and manage your
               account, analyse uploaded skin images, prepare your personalised
-              Skin Consultancy Report, support progress tracking when you choose
+              Skin Analysis Report, support progress tracking when you choose
               to save it, maintain platform security, and improve our services.
             </p>
 

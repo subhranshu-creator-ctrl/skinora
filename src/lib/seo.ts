@@ -45,7 +45,7 @@ const LEADERSHIP_REGISTRY: PublicLeadershipProfile[] = [
     paragraphs: [
       "Subhranshu Sekhar Panda (publicly known as Subhranshu Sekhar) serves as Co-Founder and Chief Executive Officer (CEO) of Skinbeauty4u, guiding the platform's overall product vision, architecture direction, and digital customer experience.",
       "Background & Journey: Driven by a strong interest in practical beauty-technology and accessible self-care education, Subhranshu co-founded Skinbeauty4u to transform fragmented online skincare guesswork into a structured, transparent, digital-first experience.",
-      "Role & Contributions to Skinbeauty4u: As Co-Founder and CEO, he oversees the core AI skin and visible hair analysis workflows, structured consultancy report design, user privacy safeguards, transparent pricing governance, and end-to-end platform quality across the Skinbeauty4u ecosystem.",
+      "Role & Contributions to Skinbeauty4u: As Co-Founder and CEO, he oversees the core AI skin and visible hair analysis workflows, structured AI assessment report design, user privacy safeguards, transparent pricing governance, and end-to-end platform quality across the Skinbeauty4u ecosystem.",
       "Leadership Principle: Subhranshu champions calm, honest beauty-tech communication — clearly separating cosmetic visual insights from medical diagnosis while helping everyday users make informed personal-care choices with confidence.",
     ],
     whyFounded: [

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Skinbeauty4u",
     short_name: "Skinbeauty4u",
     description:
-      "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE. AI-powered skin and visible hair analysis, personalised guidance, and official consultancy reports.",
+      "Skinbeauty4u — YOUR SKIN, YOUR HAIR, OUR SCIENCE. AI-powered skin and visible hair analysis, personalised guidance, and official AI assessment reports.",
     start_url: "/",
     scope: "/",
     display: "standalone",

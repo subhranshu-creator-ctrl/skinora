@@ -359,7 +359,7 @@ test("CEO controls user suspension, credit adjustments, enquiries, payments, web
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         announcementEnabled: true,
-        announcementText: "New Year Consultation Reports Live",
+        announcementText: "New Year AI Skin Analysis Live",
         publicReviewsVisible: false,
       }),
     })
