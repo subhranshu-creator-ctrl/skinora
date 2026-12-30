@@ -260,6 +260,10 @@ export function AriaAssistant() {
   const isOpen = panelState === "open";
   const hasMessages = messages.length > 0;
 
+  if (pathname?.startsWith("/app")) {
+    return null;
+  }
+
   return (
     <>
       {/* FLOATING ARIA LAUNCHER BUTTON */}

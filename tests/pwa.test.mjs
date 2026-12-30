@@ -59,7 +59,8 @@ test("manifest.ts exposes complete Skinbeauty4u PWA metadata and existing PNG ic
   const data = manifest();
   assert.equal(data.name, "Skinbeauty4u");
   assert.equal(data.short_name, "Skinbeauty4u");
-  assert.equal(data.start_url, "/");
+  assert.equal(data.id, "/app");
+  assert.equal(data.start_url, "/app");
   assert.equal(data.scope, "/");
   assert.equal(data.display, "standalone");
   assert.equal(data.prefer_related_applications, false);
@@ -247,6 +248,14 @@ test("sw.js never caches private/API/auth/Supabase requests and safely isolates 
     null
   );
   assert.equal(
+    dispatchFetch("https://skinora-sand.vercel.app/app"),
+    null
+  );
+  assert.equal(
+    dispatchFetch("https://skinora-sand.vercel.app/app?tab=progress"),
+    null
+  );
+  assert.equal(
     dispatchFetch("https://skinora-sand.vercel.app/ceo"),
     null
   );
@@ -287,6 +296,14 @@ test("sw.js never caches private/API/auth/Supabase requests and safely isolates 
   assert.ok(dashboardOfflinePromise);
   const dashboardOfflineRes = await dashboardOfflinePromise;
   assert.equal(dashboardOfflineRes.body, "offline-shell");
+
+  const appOfflinePromise = dispatchFetch(
+    "https://skinora-sand.vercel.app/app?tab=progress",
+    { mode: "navigate" }
+  );
+  assert.ok(appOfflinePromise);
+  const appOfflineRes = await appOfflinePromise;
+  assert.equal(appOfflineRes.body, "offline-shell");
 });
 
 test("Push subscription validation and VAPID public config never expose private keys", () => {

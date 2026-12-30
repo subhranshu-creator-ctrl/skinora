@@ -369,7 +369,9 @@ export function PwaRuntimeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const inDedicatedApp = pathname?.startsWith("/app") ?? false;
   const showFloatingInstallPill =
+    !inDedicatedApp &&
     !isStandalone &&
     !pillHiddenForSession &&
     isOnline &&

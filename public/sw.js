@@ -26,6 +26,7 @@ const PUBLIC_PAGE_ALLOWLIST = new Set([
 
 const PRIVATE_ROUTE_PREFIXES = [
   "/api/",
+  "/app",
   "/dashboard",
   "/ai-analysis/dashboard",
   "/ceo",
