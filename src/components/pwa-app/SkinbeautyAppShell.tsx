@@ -1297,6 +1297,27 @@ export function SkinbeautyAppShell({
                 </p>
               )}
 
+              {latestReportTyped?.product_compatibility && (
+                <div className="rounded-xl border border-[#DFD2BE] bg-[#FAF8F2] p-3.5 flex flex-col gap-1.5">
+                  <p className="font-label text-[10px] uppercase tracking-[0.12em] text-[#8D6E42]">
+                    Product Compatibility ({latestReportTyped.product_compatibility.overall_status.replace(/_/g, " ")})
+                  </p>
+                  <p className="font-body text-[12.5px] text-[#4C443B]">
+                    {latestReportTyped.product_compatibility.compatibility_summary}
+                  </p>
+                  {latestReportTyped.product_compatibility.conflicts.map((c) => (
+                    <p key={c} className="font-body text-[12px] text-[#8E2F26]">
+                      • {c}
+                    </p>
+                  ))}
+                  {latestReportTyped.product_compatibility.sensitivity_overlaps.map((s) => (
+                    <p key={s} className="font-body text-[12px] text-[#8E2F26]">
+                      • {s}
+                    </p>
+                  ))}
+                </div>
+              )}
+
               {user.concerns?.ingredientSensitivities &&
                 user.concerns.ingredientSensitivities.length > 0 && (
                   <div className="rounded-xl border border-[#DFC7A1] bg-[#FAF4EA] p-3">

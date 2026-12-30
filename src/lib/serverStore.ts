@@ -44,6 +44,7 @@ export interface UserConcerns {
   skinType: string;
   hairType: string;
   notes: string;
+  ageRange?: string;
   sensitivity?: string;
   secondaryGoals?: string[];
   currentRoutine?: string;

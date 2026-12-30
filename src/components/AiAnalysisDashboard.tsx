@@ -703,6 +703,7 @@ export function AiAnalysisDashboard({
           skinType,
           hairType,
           notes: concernNotes,
+          ageRange: ageRange !== "Not specified" ? ageRange : undefined,
           sensitivity: skinSensitivity,
           currentRoutine,
           currentProducts,
@@ -1191,10 +1192,14 @@ export function AiAnalysisDashboard({
           skin_type: skinType,
           sensitivity: skinSensitivity,
           primary_goal: primaryGoal,
+          secondary_goals: categoryLabels,
           hair_type: hairType,
           ...(hairGoals.trim() ? { hair_goals: hairGoals.trim() } : {}),
           current_routine: currentRoutine,
           current_products: currentProducts,
+          ingredient_sensitivities: ingredientSensitivities,
+          product_reactions: productReactions,
+          notes: concernNotes,
         })
       );
 

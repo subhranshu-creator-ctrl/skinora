@@ -218,9 +218,13 @@ export async function POST(request: Request) {
     }
 
     let clientQuality: ClientQualityTelemetry | null = null;
-    if (typeof qualityRaw === "string" && qualityRaw.trim()) {
+    const rawQualityField =
+      typeof qualityRaw === "string" && qualityRaw.trim()
+        ? qualityRaw
+        : formData.get("client_quality");
+    if (typeof rawQualityField === "string" && rawQualityField.trim()) {
       try {
-        clientQuality = JSON.parse(qualityRaw) as ClientQualityTelemetry;
+        clientQuality = JSON.parse(rawQualityField) as ClientQualityTelemetry;
       } catch {
         clientQuality = null;
       }
@@ -243,11 +247,38 @@ export async function POST(request: Request) {
             typeof p.hair_type === "string"
               ? p.hair_type
               : sessionUser.concerns?.hairType || "",
+          ageRange:
+            typeof p.age_range === "string"
+              ? p.age_range
+              : sessionUser.concerns?.ageRange,
           sensitivity:
             typeof p.sensitivity === "string"
               ? p.sensitivity
               : sessionUser.concerns?.sensitivity,
-          notes: sessionUser.concerns?.notes || "",
+          currentRoutine:
+            typeof p.current_routine === "string"
+              ? p.current_routine
+              : sessionUser.concerns?.currentRoutine,
+          currentProducts:
+            typeof p.current_products === "string"
+              ? p.current_products
+              : sessionUser.concerns?.currentProducts,
+          productReactions:
+            typeof p.product_reactions === "string"
+              ? p.product_reactions
+              : sessionUser.concerns?.productReactions,
+          secondaryGoals: Array.isArray(p.secondary_goals)
+            ? p.secondary_goals.filter((g): g is string => typeof g === "string")
+            : sessionUser.concerns?.secondaryGoals,
+          ingredientSensitivities: Array.isArray(p.ingredient_sensitivities)
+            ? p.ingredient_sensitivities.filter(
+                (s): s is string => typeof s === "string"
+              )
+            : sessionUser.concerns?.ingredientSensitivities,
+          notes:
+            typeof p.notes === "string"
+              ? p.notes
+              : sessionUser.concerns?.notes || "",
         };
       } catch {
         // Keep stored concerns
@@ -565,9 +596,12 @@ export async function POST(request: Request) {
             ? inspected.base64Data
             : null;
 
-        const cleanRecommendations = visionResult.output.recommendations
-          .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
-          .slice(0, 5);
+        const cleanRecommendations =
+          structured.filteredRecommendations.length > 0
+            ? structured.filteredRecommendations
+            : visionResult.output.recommendations
+                .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+                .slice(0, 5);
         const cleanProductNote =
           typeof visionResult.output.recommendedProductsNote === "string"
             ? visionResult.output.recommendedProductsNote

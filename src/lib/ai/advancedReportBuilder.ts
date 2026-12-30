@@ -1,4 +1,8 @@
 import type { AnalysisFocusId, AnalysisTierId } from "@/data/alba";
+import {
+  buildPersonalizedSkinConsultation,
+  scrubMedicalAndUnsupportedClaims,
+} from "@/lib/ai/consultationEngine";
 import type { OpenCvSkinInspection } from "@/lib/ai/cvBridge";
 import type { UserConcerns } from "@/lib/serverStore";
 
@@ -807,12 +811,43 @@ export function buildStructuredReportPayload(
         landmark_method: "gemini_vision_regions",
       };
 
-  const summary = scrubUnsupportedClaims(String(raw.summary || ""));
+  const summary = scrubMedicalAndUnsupportedClaims(String(raw.summary || ""));
+  const rawRecList = Array.isArray(raw.recommendations)
+    ? raw.recommendations.map(String)
+    : [];
+  const consultation = buildPersonalizedSkinConsultation({
+    concerns: params.concerns,
+    tier: params.tier,
+    focus: params.focus,
+    dimensions: cleanDims,
+    structuredConcerns,
+    itaToneBand: cv?.colorimetry_cielab?.ita_tone_band
+      ? String(cv.colorimetry_cielab.ita_tone_band)
+      : "Assessed visually",
+    landmarkMethod: mergedQuality.landmark_method,
+    visibleRegionCount: cleanRegions.filter((r) => r.visible).length,
+    totalRegions: cleanRegions.length || 8,
+    cvInspection: cv,
+    rawMorningSteps: amSteps,
+    rawEveningSteps: pmSteps,
+    rawCautious: Array.isArray(raw.cautious_ingredients)
+      ? raw.cautious_ingredients.map(String)
+      : undefined,
+    rawHabits: Array.isArray(raw.practical_habits)
+      ? raw.practical_habits.map(String)
+      : undefined,
+    rawRecommendations: rawRecList,
+    positiveCharacteristics: cleanRegions
+      .filter((r) => r.visible && r.severity_label === "None")
+      .map((r) => `${r.label}: Calm visible surface continuity`),
+  });
+
   const limitationsDisclaimer =
-    "Cosmetic visual assessment from one front-facing photograph only. Cannot establish physiological hydration levels, confirm skin-barrier integrity, evaluate crown/rear scalp, or diagnose medical conditions.";
+    "Cosmetic visual & personal-care consultation from one front-facing photograph and your self-reported profile. Cannot establish physiological hydration levels, confirm skin-barrier integrity, evaluate crown/rear scalp, or diagnose medical conditions.";
 
   return {
     summary,
+    filteredRecommendations: consultation.filtered_recommendations,
     advancedReport: {
       tier: params.tier,
       summary,
@@ -837,53 +872,41 @@ export function buildStructuredReportPayload(
           hairScore !== null ? null : "Not assessable: insufficient clear visible hair framing in this photograph.",
         findings: cleanHairFindings,
       },
-      profile_vs_observed: {
-        user_reported: {
-          skin_type: params.concerns?.skinType || "Not provided",
-          sensitivity: params.concerns?.sensitivity || "Not provided",
-          primary_goal: params.concerns?.primaryGoal || "Not provided",
-          current_routine: params.concerns?.currentRoutine || "Not provided",
-        },
-        ai_observed: {
-          focus: params.focus,
-          ita_tone_band: cv?.colorimetry_cielab?.ita_tone_band ?? "Assessed visually",
-          landmark_method: mergedQuality.landmark_method,
-          visible_region_count: cleanRegions.filter((r) => r.visible).length,
-          total_regions: cleanRegions.length || 8,
-        },
-      },
+      profile_vs_observed: consultation.profile_vs_observed,
+      ingredient_guidance: consultation.ingredient_guidance,
+      product_compatibility: consultation.product_compatibility,
+      plan_30_days: consultation.plan_30_days,
       skin_consultation: {
         assessment_summary: summary,
         main_visible_concerns: structuredConcerns.map((c) => c.concern_name),
-        positive_characteristics: cleanRegions
-          .filter((r) => r.visible && r.severity_label === "None")
-          .map((r) => `${r.label}: Calm visible surface continuity`),
-        cautious_ingredients: Array.isArray(raw.cautious_ingredients)
-          ? raw.cautious_ingredients.map(String)
-          : ["Introduce one active at a time and avoid stacking strong exfoliants with retinoids."],
-        practical_habits: Array.isArray(raw.practical_habits)
-          ? raw.practical_habits.map(String)
-          : ["Capture follow-up photos under matched front window lighting."],
-        professional_guidance_note: limitationsDisclaimer,
+        positive_characteristics: consultation.positive_characteristics,
+        morning_routine: consultation.morning_steps,
+        evening_routine: consultation.evening_steps,
+        recommended_ingredients: consultation.ingredient_guidance
+          .filter((i) => !i.avoid_due_to_sensitivity && i.match_status === "recommended")
+          .map((i) => i.name),
+        cautious_ingredients: consultation.cautious_ingredients,
+        practical_habits: consultation.practical_habits,
+        professional_guidance_note: consultation.professional_guidance_note,
       },
       recommendations: {
-        morning_routine: amSteps.map((s) => `${s.step_name}: ${s.how_to_use}`),
-        evening_routine: pmSteps.map((s) => `${s.step_name}: ${s.how_to_use}`),
+        morning_routine: consultation.morning_routine_lines,
+        evening_routine: consultation.evening_routine_lines,
         weekly_routine: ["Capture check-ins in even daylight without beauty filters."],
         type_specific: [],
         concern_specific: structuredConcerns.map(
           (c) => `${c.concern_name} (${c.location}): ${c.recommended_care}`
         ),
-        morning_steps: amSteps,
-        evening_steps: pmSteps,
+        morning_steps: consultation.morning_steps,
+        evening_steps: consultation.evening_steps,
         disclaimer: limitationsDisclaimer,
       },
       vision_status: {
         available: true,
         status: "success",
         notice: cv
-          ? "Hybrid OpenCV landmark + CIELAB colorimetry + Gemini Vision cosmetic assessment."
-          : "Structured single-photo cosmetic assessment generated via Gemini Vision with deterministic quality validation.",
+          ? "Hybrid OpenCV landmark + CIELAB colorimetry + Gemini Vision + Phase 2 Personalized Consultation."
+          : "Structured single-photo cosmetic assessment generated via Gemini Vision with deterministic Phase 2 consultation rules.",
       },
     },
   };

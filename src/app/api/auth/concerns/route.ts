@@ -17,6 +17,7 @@ export async function PATCH(request: Request) {
       skinType?: unknown;
       hairType?: unknown;
       notes?: unknown;
+      ageRange?: unknown;
       sensitivity?: unknown;
       secondaryGoals?: unknown;
       currentRoutine?: unknown;
@@ -32,6 +33,8 @@ export async function PATCH(request: Request) {
     const hairType =
       typeof body.hairType === "string" ? body.hairType.trim() : "";
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+    const ageRange =
+      typeof body.ageRange === "string" ? body.ageRange.trim().slice(0, 40) : undefined;
     const sensitivity =
       typeof body.sensitivity === "string" ? body.sensitivity.trim().slice(0, 60) : undefined;
     const currentRoutine =
@@ -63,6 +66,7 @@ export async function PATCH(request: Request) {
       skinType: skinType.slice(0, 80),
       hairType: hairType.slice(0, 80),
       notes: notes.slice(0, 600),
+      ageRange,
       sensitivity,
       secondaryGoals,
       currentRoutine,

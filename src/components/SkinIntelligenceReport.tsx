@@ -83,6 +83,7 @@ export interface IngredientItem {
   compatibility_notes: string;
   personalized_relevance: string;
   avoid_due_to_sensitivity: boolean;
+  match_status?: "recommended" | "optional" | "caution" | "avoid";
 }
 
 export interface ThirtyDayPhaseItem {
@@ -169,6 +170,15 @@ export interface ProgressComparisonData {
   routine_adjustment_suggestions?: string[];
 }
 
+export interface ProductCompatibilityAssessment {
+  overall_status: "compatible" | "caution" | "conflict_detected";
+  detected_actives_in_current_products?: string[];
+  conflicts: string[];
+  sensitivity_overlaps: string[];
+  routine_gaps: string[];
+  compatibility_summary: string;
+}
+
 export interface Phase1SkinReportPayload {
   analysis_id: string;
   tier: "basic" | "advanced";
@@ -205,10 +215,13 @@ export interface Phase1SkinReportPayload {
   region_assessments?: FacialRegionData[];
   structured_concerns?: StructuredConcernItem[];
   ingredient_guidance?: IngredientItem[];
+  product_compatibility?: ProductCompatibilityAssessment | null;
   plan_30_days?: ThirtyDayPhaseItem[];
   profile_vs_observed?: {
+    distinction_note?: string;
     user_reported?: Record<string, unknown>;
     ai_observed?: Record<string, unknown>;
+    alignment_insights?: string[];
   };
   progress_comparison?: ProgressComparisonData | null;
   detailed_findings?: VisionCharacteristicFindingData[];
@@ -280,6 +293,9 @@ export function SkinIntelligenceReport({
   const comparison = report.progress_comparison;
   const userReported = report.profile_vs_observed?.user_reported ?? {};
   const aiObserved = report.profile_vs_observed?.ai_observed ?? {};
+  const alignmentInsights = report.profile_vs_observed?.alignment_insights ?? [];
+  const profileDistinctionNote = report.profile_vs_observed?.distinction_note;
+  const productCompatibility = report.product_compatibility;
   const detailedFindings = report.detailed_findings ?? [];
   const shineAssessment = report.surface_shine_assessment;
   const skinConsultation = report.skin_consultation;
@@ -570,63 +586,92 @@ export function SkinIntelligenceReport({
             </div>
 
             {(Object.keys(userReported).length > 0 || Object.keys(aiObserved).length > 0) && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-2xl bg-surface border border-[#C5A477]/45 p-5 flex flex-col gap-2">
-                  <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
-                    Your Self-Reported Profile
-                  </span>
-                  <div className="grid grid-cols-2 gap-2 font-body text-[13.5px] text-on-surface-variant">
-                    <span>
-                      <strong className="text-on-surface">Skin Type:</strong>{" "}
-                      {String(userReported.skin_type ?? "Not provided")}
+              <div className="flex flex-col gap-3">
+                {profileDistinctionNote && (
+                  <p className="rounded-xl border border-[#C5A477]/45 bg-[#FAF8F4] px-4 py-2.5 font-body text-[12.5px] text-[#5D584F]">
+                    <strong className="text-[#292721]">Self-Reported vs Image Observation:</strong>{" "}
+                    {profileDistinctionNote}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-2xl bg-surface border border-[#C5A477]/45 p-5 flex flex-col gap-2">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
+                      Your Self-Reported Profile
                     </span>
-                    <span>
-                      <strong className="text-on-surface">Sensitivity:</strong>{" "}
-                      {String(userReported.sensitivity ?? "Not provided")}
-                    </span>
-                    <span>
-                      <strong className="text-on-surface">Primary Goal:</strong>{" "}
-                      {String(userReported.primary_goal ?? "Not provided")}
-                    </span>
-                    <span>
-                      <strong className="text-on-surface">Routine:</strong>{" "}
-                      {String(userReported.current_routine ?? "Not provided")}
-                    </span>
+                    <div className="grid grid-cols-2 gap-2 font-body text-[13.5px] text-on-surface-variant">
+                      <span>
+                        <strong className="text-on-surface">Skin Type:</strong>{" "}
+                        {String(userReported.skin_type ?? "Not provided")}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Sensitivity:</strong>{" "}
+                        {String(userReported.sensitivity ?? "Not provided")}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Primary Goal:</strong>{" "}
+                        {String(userReported.primary_goal ?? "Not provided")}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Routine:</strong>{" "}
+                        {String(userReported.current_routine ?? "Not provided")}
+                      </span>
+                    </div>
+                    {typeof userReported.current_products === "string" &&
+                      userReported.current_products !== "Not specified" && (
+                        <p className="font-body text-[12.5px] text-on-surface-variant">
+                          <strong className="text-on-surface">Current products:</strong>{" "}
+                          {userReported.current_products}
+                        </p>
+                      )}
+                    {Array.isArray(userReported.ingredient_sensitivities) &&
+                      userReported.ingredient_sensitivities.length > 0 && (
+                        <p className="font-body text-[12.5px] text-[#8E2A2A]">
+                          Avoidance flags: {userReported.ingredient_sensitivities.join(", ")}
+                        </p>
+                      )}
                   </div>
-                  {Array.isArray(userReported.ingredient_sensitivities) &&
-                    userReported.ingredient_sensitivities.length > 0 && (
-                      <p className="font-body text-[12.5px] text-[#8E2A2A]">
-                        Avoidance flags: {userReported.ingredient_sensitivities.join(", ")}
-                      </p>
-                    )}
+
+                  <div className="rounded-2xl bg-[#EDE5D8]/50 border border-[#C5A477]/45 p-5 flex flex-col gap-2">
+                    <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
+                      AI-Observed Camera Telemetry
+                    </span>
+                    <div className="grid grid-cols-2 gap-2 font-body text-[13.5px] text-on-surface-variant">
+                      <span>
+                        <strong className="text-on-surface">CIELAB Tone Band:</strong>{" "}
+                        {String(aiObserved.ita_tone_band ?? "Unavailable")}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Visible Zones:</strong>{" "}
+                        {String(aiObserved.visible_region_count ?? 0)} /{" "}
+                        {String(aiObserved.total_regions ?? 8)}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Lighting / WB:</strong>{" "}
+                        {report.quality_metrics.lighting_status} /{" "}
+                        {report.quality_metrics.white_balance_status}
+                      </span>
+                      <span>
+                        <strong className="text-on-surface">Shadows / Filter:</strong>{" "}
+                        {report.quality_metrics.shadow_status ?? "low"}
+                        {report.quality_metrics.beauty_filter_detected ? " · Smooth filter noted" : ""}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="rounded-2xl bg-[#EDE5D8]/50 border border-[#C5A477]/45 p-5 flex flex-col gap-2">
-                  <span className="font-label text-mono-xs uppercase tracking-[0.12em] text-[#7A6448]">
-                    AI-Observed Camera Telemetry
-                  </span>
-                  <div className="grid grid-cols-2 gap-2 font-body text-[13.5px] text-on-surface-variant">
-                    <span>
-                      <strong className="text-on-surface">CIELAB Tone Band:</strong>{" "}
-                      {String(aiObserved.ita_tone_band ?? "Unavailable")}
+                {alignmentInsights.length > 0 && (
+                  <div className="rounded-2xl bg-surface border border-[#C5A477]/45 px-5 py-3.5 flex flex-col gap-1.5">
+                    <span className="font-label text-[10px] uppercase tracking-[0.12em] text-[#7A6448]">
+                      Profile &amp; Observation Reconciliation
                     </span>
-                    <span>
-                      <strong className="text-on-surface">Visible Zones:</strong>{" "}
-                      {String(aiObserved.visible_region_count ?? 0)} /{" "}
-                      {String(aiObserved.total_regions ?? 8)}
-                    </span>
-                    <span>
-                      <strong className="text-on-surface">Lighting / WB:</strong>{" "}
-                      {report.quality_metrics.lighting_status} /{" "}
-                      {report.quality_metrics.white_balance_status}
-                    </span>
-                    <span>
-                      <strong className="text-on-surface">Shadows / Filter:</strong>{" "}
-                      {report.quality_metrics.shadow_status ?? "low"}
-                      {report.quality_metrics.beauty_filter_detected ? " · Smooth filter noted" : ""}
-                    </span>
+                    <ul className="flex flex-col gap-1 font-body text-[12.5px] text-on-surface">
+                      {alignmentInsights.map((note) => (
+                        <li key={note}>· {note}</li>
+                      ))}
+                    </ul>
                   </div>
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -1079,6 +1124,60 @@ export function SkinIntelligenceReport({
               </div>
             )}
 
+            {productCompatibility && (
+              <div
+                data-testid="product-compatibility-card"
+                className={`rounded-2xl border p-5 flex flex-col gap-3 ${
+                  productCompatibility.overall_status === "conflict_detected"
+                    ? "border-[#8E2A2A]/50 bg-[#8E2A2A]/5"
+                    : productCompatibility.overall_status === "caution"
+                      ? "border-[#C5A477]/70 bg-[#FAF6EC]"
+                      : "border-[#B9CDBF] bg-[#F2F7F4]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-mono-xs uppercase tracking-[0.14em] text-[#7A6448]">
+                    Product &amp; Ingredient Compatibility Check
+                  </span>
+                  <span
+                    className={`rounded-full px-3 py-0.5 font-label text-[10px] uppercase ${
+                      productCompatibility.overall_status === "conflict_detected"
+                        ? "bg-[#8E2A2A] text-[#FAF8F2]"
+                        : productCompatibility.overall_status === "caution"
+                          ? "bg-[#EDE5D8] text-[#6E5634]"
+                          : "bg-[#175B3A]/15 text-[#175B3A]"
+                    }`}
+                  >
+                    {productCompatibility.overall_status.replace(/_/g, " ")}
+                  </span>
+                </div>
+                <p className="font-body text-[13.5px] text-on-surface">
+                  {productCompatibility.compatibility_summary}
+                </p>
+                {productCompatibility.conflicts.length > 0 && (
+                  <ul className="flex flex-col gap-1 font-body text-[12.5px] text-[#8E2A2A]">
+                    {productCompatibility.conflicts.map((item) => (
+                      <li key={item}>· Conflict alert: {item}</li>
+                    ))}
+                  </ul>
+                )}
+                {productCompatibility.sensitivity_overlaps.length > 0 && (
+                  <ul className="flex flex-col gap-1 font-body text-[12.5px] text-[#8E2A2A]">
+                    {productCompatibility.sensitivity_overlaps.map((item) => (
+                      <li key={item}>· Sensitivity match: {item}</li>
+                    ))}
+                  </ul>
+                )}
+                {productCompatibility.routine_gaps.length > 0 && (
+                  <ul className="flex flex-col gap-1 font-body text-[12.5px] text-[#6E5634]">
+                    {productCompatibility.routine_gaps.map((item) => (
+                      <li key={item}>· Protection note: {item}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             {ingredients.length > 0 && (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1101,9 +1200,26 @@ export function SkinIntelligenceReport({
                           : "border-[#C5A477]/45 bg-surface"
                       }`}
                     >
-                      <span className="font-body text-label-md font-medium text-on-surface">
-                        {ing.name}
-                      </span>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-body text-label-md font-medium text-on-surface">
+                          {ing.name}
+                        </span>
+                        {ing.match_status && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-label text-[9px] uppercase shrink-0 ${
+                              ing.match_status === "avoid"
+                                ? "bg-[#8E2A2A]/15 text-[#8E2A2A]"
+                                : ing.match_status === "caution"
+                                  ? "bg-[#C5A477]/25 text-[#6E5634]"
+                                  : ing.match_status === "recommended"
+                                    ? "bg-[#175B3A]/15 text-[#175B3A]"
+                                    : "bg-[#EDE5D8] text-[#5D584F]"
+                            }`}
+                          >
+                            {ing.match_status}
+                          </span>
+                        )}
+                      </div>
                       <p className="font-body text-[12.5px] text-on-surface-variant">
                         {ing.purpose}
                       </p>

@@ -97,6 +97,12 @@ export function AppSkinScanner({
   const [ingredientSensitivities, setIngredientSensitivities] = useState<string[]>(
     user.concerns?.ingredientSensitivities ?? []
   );
+  const [currentProducts, setCurrentProducts] = useState(
+    user.concerns?.currentProducts || ""
+  );
+  const [productReactions, setProductReactions] = useState(
+    user.concerns?.productReactions || ""
+  );
   const [concernNotes, setConcernNotes] = useState(
     user.concerns?.notes || ""
   );
@@ -255,6 +261,8 @@ export function AppSkinScanner({
           skinType,
           sensitivity,
           currentRoutine,
+          currentProducts: currentProducts.trim(),
+          productReactions: productReactions.trim(),
           secondaryGoals,
           ingredientSensitivities,
           notes: concernNotes.trim(),
@@ -310,7 +318,7 @@ export function AppSkinScanner({
       formData.append("image_consent", "true");
       formData.append("retain_image", "true");
       if (browserQuality) {
-        formData.append("client_quality", JSON.stringify(browserQuality));
+        formData.append("quality_report_json", JSON.stringify(browserQuality));
       }
       formData.append(
         "skin_profile_json",
@@ -319,7 +327,10 @@ export function AppSkinScanner({
           sensitivity,
           primary_goal: primaryGoal,
           current_routine: currentRoutine,
+          current_products: currentProducts.trim(),
+          product_reactions: productReactions.trim(),
           ingredient_sensitivities: ingredientSensitivities,
+          notes: concernNotes.trim(),
         })
       );
 
@@ -588,6 +599,36 @@ export function AppSkinScanner({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="app-current-products" className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                Current Products (Optional)
+              </label>
+              <input
+                id="app-current-products"
+                type="text"
+                value={currentProducts}
+                onChange={(e) => setCurrentProducts(e.target.value)}
+                placeholder="e.g., Gel cleanser, Retinol, SPF 50"
+                className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="app-product-reactions" className="font-label text-[10.5px] uppercase tracking-[0.12em] text-[#7A6448]">
+                Past Reactions (Optional)
+              </label>
+              <input
+                id="app-product-reactions"
+                type="text"
+                value={productReactions}
+                onChange={(e) => setProductReactions(e.target.value)}
+                placeholder="e.g., Stinging with strong Vitamin C"
+                className="rounded-xl border border-[#D8D0BE] bg-[#FAF8F2] px-3.5 py-2.5 font-body text-[13.5px] text-[#27211C]"
+              />
             </div>
           </div>
 

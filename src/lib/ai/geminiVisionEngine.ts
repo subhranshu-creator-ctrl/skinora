@@ -308,7 +308,15 @@ export async function runGeminiVisionAnalysis(
     : "Authenticated user gender: not specified.";
 
   const concernContext = params.concerns
-    ? `User profile: primaryGoal="${params.concerns.primaryGoal}", skinType="${params.concerns.skinType}", hairType="${params.concerns.hairType}", sensitivity="${params.concerns.sensitivity || "not specified"}", notes="${params.concerns.notes}".`
+    ? [
+        `User self-reported skin profile (NEVER invent unprovided details):`,
+        `- primaryGoal="${params.concerns.primaryGoal}", secondaryGoals="${(params.concerns.secondaryGoals || []).join(", ") || "none"}"`,
+        `- skinType="${params.concerns.skinType}", sensitivity="${params.concerns.sensitivity || "not specified"}", ageRange="${params.concerns.ageRange || "not specified"}", hairType="${params.concerns.hairType}"`,
+        `- currentRoutine="${params.concerns.currentRoutine || "not specified"}", currentProducts="${params.concerns.currentProducts || "none listed"}"`,
+        `- ingredientSensitivities="${(params.concerns.ingredientSensitivities || []).join(", ") || "none"}", productReactions="${params.concerns.productReactions || "none"}"`,
+        `- notes="${params.concerns.notes}"`,
+        `IMPORTANT Phase 2 rule: Never suggest any active ingredient listed in ingredientSensitivities or productReactions. Explicitly distinguish self-reported skin profile from single-photo visual cues, and never stack strong exfoliants with retinoids.`,
+      ].join("\n")
     : "No prior questionnaire details provided. Do not assume unprovided personal details.";
   const categoryList =
     params.categories.length > 0 ? params.categories.join(", ") : "Skin condition";
