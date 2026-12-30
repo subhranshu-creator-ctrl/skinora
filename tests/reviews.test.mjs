@@ -42,15 +42,9 @@ globalThis.__sb4uBuildMockSupabase = () => {
       this.orderAsc = true;
       this.limitCount = null;
     }
-<<<<<<< HEAD
     select(cols = "") {
       if (this.op === "select") this.op = "select";
       this.selectCols = String(cols || "");
-=======
-    select(cols = "*") {
-      if (this.op === "select") this.op = "select";
-      this.selectCols = cols;
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
       return this;
     }
     insert(row) {
@@ -324,7 +318,6 @@ globalThis.__sb4uBuildMockSupabase = () => {
     async rpc(fnName, params) {
       if (fnName === "ensure_user_profile") {
         const actor = db.currentAuthUser;
-<<<<<<< HEAD
         const userId = params?.p_user_id || actor?.id || "user-mock";
         let existing = db.profiles.find((p) => p.id === userId);
         if (!existing) {
@@ -358,31 +351,6 @@ globalThis.__sb4uBuildMockSupabase = () => {
           db.profiles.push(existing);
         }
         return { data: existing, error: null };
-=======
-        if (!actor) {
-          return { data: null, error: { code: "42501", message: "AUTHENTICATION_REQUIRED" } };
-        }
-        const email = String(actor.email || "").trim().toLowerCase();
-        const isCeo = email === "skinbeauty.support@gmail.com";
-        return {
-          data: {
-            id: actor.id,
-            email,
-            full_name: params?.p_full_name || actor.user_metadata?.full_name || "Member",
-            plan: isCeo ? "premium" : "free",
-            basic_credits: isCeo ? 999999 : 2,
-            advanced_credits: isCeo ? 999999 : 2,
-            free_allowance_version: 2,
-            concerns: null,
-            skin_type: null,
-            hair_type: null,
-            primary_goal: null,
-            concern_notes: null,
-            created_at: new Date().toISOString(),
-          },
-          error: null,
-        };
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
       }
       if (fnName === "ceo_delete_review") {
         const actor = db.currentAuthUser;
@@ -668,13 +636,6 @@ test("End-to-end Automatic Reviews workflow: eligibility, auto-publish, duplicat
         accountStatus: "active",
       },
     });
-<<<<<<< HEAD
-=======
-    globalThis.__sb4uRevDb.profiles.push({
-      user_id: cust.id,
-      full_name: cust.name,
-    });
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
     globalThis.__sb4uRevCookies[authMod.SESSION_COOKIE_NAME] =
       authMod.createSessionToken(cust.id);
 

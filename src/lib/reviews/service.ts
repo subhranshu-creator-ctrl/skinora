@@ -381,7 +381,6 @@ async function resolveReviewTargetAnalysis(params: {
       ? params.requestedAnalysisId.trim()
       : "";
 
-<<<<<<< HEAD
   if (requestedId && !isValidReviewId(requestedId)) {
     throw new ReviewServiceError(
       "The selected skin analysis was not found under your account.",
@@ -391,8 +390,6 @@ async function resolveReviewTargetAnalysis(params: {
   }
 
   let legacyReviewSchema = false;
-=======
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
   let existingRows: {
     id: string;
     analysis_id?: string | null;
@@ -400,16 +397,11 @@ async function resolveReviewTargetAnalysis(params: {
     deleted_at?: string | null;
   }[] = [];
 
-<<<<<<< HEAD
   const fullExisting = await params.client
-=======
-  const existingFull = await params.client
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
     .from("user_reviews")
     .select("id, analysis_id, status, deleted_at")
     .eq("user_id", params.authUserId);
 
-<<<<<<< HEAD
   if (fullExisting.error && isMissingUpgradeColumnError(fullExisting.error)) {
     legacyReviewSchema = true;
     const legacyExisting = await params.client
@@ -421,18 +413,6 @@ async function resolveReviewTargetAnalysis(params: {
     }
   } else if (!fullExisting.error && Array.isArray(fullExisting.data)) {
     existingRows = fullExisting.data as typeof existingRows;
-=======
-  if (!existingFull.error && Array.isArray(existingFull.data)) {
-    existingRows = existingFull.data as typeof existingRows;
-  } else if (existingFull.error && isMissingUpgradeColumnError(existingFull.error)) {
-    const existingLegacy = await params.client
-      .from("user_reviews")
-      .select("id, status")
-      .eq("user_id", params.authUserId);
-    if (!existingLegacy.error && Array.isArray(existingLegacy.data)) {
-      existingRows = existingLegacy.data as typeof existingRows;
-    }
->>>>>>> cc980c94a4e6b9bdcd6e0c248969072cd97205fb
   }
 
   const activeReviews = existingRows.filter(
