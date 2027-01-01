@@ -479,23 +479,23 @@ export function GlowOnboardingFlow({
     return (
       <section
         data-testid={`glow-screen-${screen}`}
-        className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]"
+        className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]"
       >
-        {/* Persistent Progress Header (stays mounted smoothly without flicker) */}
+        {/* Persistent Gold & Cream Progress Header */}
         <div className="flex items-center gap-3 mb-6">
           <button
             type="button"
             data-testid="onboarding-back-btn"
             onClick={handleQuestionBack}
             aria-label="Back"
-            className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17] active:scale-95 transition"
+            className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A] active:scale-95 transition"
           >
             <IconChevronLeft />
           </button>
 
           <div className="flex-1 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[#6E655F]">
-              <span data-testid="onboarding-progress-label">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#6E6559]">
+              <span data-testid="onboarding-progress-label" className="text-[#8D6E42]">
                 Question {q.questionNumber} of {q.totalQuestions}
               </span>
               {questionMeta.next && (
@@ -504,9 +504,9 @@ export function GlowOnboardingFlow({
                 </span>
               )}
             </div>
-            <div className="h-1.5 bg-[#FDECE5] rounded-full overflow-hidden">
+            <div className="h-1.5 bg-[#ECE3D0] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#D95D39] rounded-full transition-[width] duration-300 ease-out"
+                className="h-full bg-gradient-to-r from-[#C5A477] to-[#9E7B42] rounded-full transition-[width] duration-300 ease-out"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -517,22 +517,22 @@ export function GlowOnboardingFlow({
               type="button"
               data-testid="onboarding-skip-btn"
               onClick={handleQuestionNext}
-              className="cursor-pointer px-2.5 py-1.5 rounded-full text-xs font-semibold text-[#6E655F] hover:text-[#D95D39] hover:bg-[#FDECE5]/60 transition"
+              className="cursor-pointer px-2.5 py-1.5 rounded-full text-xs font-semibold text-[#6E6559] hover:text-[#8D6E42] hover:bg-[#F4EFE5] transition"
             >
               Skip
             </button>
           )}
         </div>
 
-        {/* Animated Question Card Body (only inner card slides on step change) */}
+        {/* Animated Question Card Body (only inner card slides cleanly on step change) */}
         <div key={stepKey} className={`flex-1 flex flex-col ${cardAnimClass}`}>
           {/* QUESTION 1: SKIN GOALS */}
           {screen === 2 && (
             <>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="space-y-2.5 flex-1">
                 {GOALS_OPTIONS.map((goal) => {
@@ -542,18 +542,18 @@ export function GlowOnboardingFlow({
                       key={goal}
                       type="button"
                       onClick={() => toggleGoal(goal)}
-                      className={`cursor-pointer w-full p-4 rounded-2xl text-left flex items-center justify-between transition-all duration-150 active:scale-[0.985] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer w-full p-4 rounded-2xl text-left flex items-center justify-between transition-all duration-150 active:scale-[0.985] shadow-[0_6px_18px_-10px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39] text-[#1C1A17] font-semibold"
-                          : "bg-white border-transparent text-[#1C1A17] hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35 text-[#241F1A] font-semibold"
+                          : "bg-white border-[#ECE3D0]/80 text-[#241F1A] hover:border-[#C5A477]/70"
                       }`}
                     >
                       <span className="text-[13px]">{goal}</span>
                       <span
                         className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
                           active
-                            ? "bg-[#D95D39] text-white"
-                            : "border border-[#EDE5DC]"
+                            ? "bg-[#9E7B42] text-white"
+                            : "border border-[#D8CCB6]"
                         }`}
                       >
                         {active && <IconCheck className="w-3 h-3" />}
@@ -568,7 +568,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -579,14 +579,14 @@ export function GlowOnboardingFlow({
           {/* QUESTION 2: AGE SELECTION */}
           {screen === 3 && (
             <>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="flex-1 flex flex-col items-center justify-center gap-4">
-                <div className="w-full bg-white rounded-3xl shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] p-7 flex flex-col items-center border border-[#EDE5DC]/70">
-                  <span className="text-[11px] uppercase tracking-widest text-[#6E655F] font-semibold mb-4">
+                <div className="w-full bg-white rounded-3xl shadow-[0_12px_32px_-14px_rgba(36,31,26,0.08)] p-7 flex flex-col items-center border border-[#E6DEC8]">
+                  <span className="text-[11px] uppercase tracking-[0.16em] text-[#8D6E42] font-semibold mb-4">
                     Your Age
                   </span>
                   <div className="flex items-center gap-6 mb-5">
@@ -594,21 +594,21 @@ export function GlowOnboardingFlow({
                       type="button"
                       aria-label="Decrease age"
                       onClick={() => setAge((a) => Math.max(18, a - 1))}
-                      className="cursor-pointer w-12 h-12 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center active:scale-95 transition"
+                      className="cursor-pointer w-12 h-12 rounded-2xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center active:scale-95 transition hover:border-[#B69156]"
                     >
                       <IconMinus />
                     </button>
                     <div className="text-center min-w-[90px]">
-                      <span className="font-glow-serif text-6xl font-semibold text-[#1C1A17]">
+                      <span className="font-glow-serif text-6xl font-semibold text-[#241F1A]">
                         {age}
                       </span>
-                      <p className="text-xs text-[#6E655F] mt-1">years old</p>
+                      <p className="text-xs text-[#6E6559] mt-1">years old</p>
                     </div>
                     <button
                       type="button"
                       aria-label="Increase age"
                       onClick={() => setAge((a) => Math.min(65, a + 1))}
-                      className="cursor-pointer w-12 h-12 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center active:scale-95 transition"
+                      className="cursor-pointer w-12 h-12 rounded-2xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center active:scale-95 transition hover:border-[#B69156]"
                     >
                       <IconPlus />
                     </button>
@@ -620,9 +620,9 @@ export function GlowOnboardingFlow({
                     max={65}
                     value={age}
                     onChange={(e) => setAge(Number.parseInt(e.target.value, 10))}
-                    className="w-full accent-[#D95D39] cursor-pointer"
+                    className="w-full accent-[#9E7B42] cursor-pointer"
                   />
-                  <div className="w-full flex justify-between text-[11px] text-[#6E655F] mt-2">
+                  <div className="w-full flex justify-between text-[11px] text-[#6E6559] mt-2">
                     <span>18</span>
                     <span>30</span>
                     <span>45</span>
@@ -640,8 +640,8 @@ export function GlowOnboardingFlow({
                           onClick={() => setAge(preset.value)}
                           className={`cursor-pointer px-3 py-1 rounded-full text-[11px] font-medium transition border ${
                             near
-                              ? "bg-[#FDECE5] border-[#D95D39] text-[#D95D39] font-semibold"
-                              : "bg-[#FAF6F0] border-transparent text-[#6E655F] hover:border-[#FCD5C5]"
+                              ? "bg-[#FBF6EC] border-[#B69156] text-[#8D6E42] font-semibold"
+                              : "bg-[#FAF7F1] border-[#E6DEC8]/70 text-[#6E6559] hover:border-[#C5A477]"
                           }`}
                         >
                           {preset.label}
@@ -651,8 +651,8 @@ export function GlowOnboardingFlow({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-[#6E655F] bg-white/75 px-4 py-2.5 rounded-2xl">
-                  <IconLock className="w-3.5 h-3.5 text-[#4A8C6F] shrink-0" />
+                <div className="flex items-center gap-2 text-xs text-[#6E6559] bg-white/85 border border-[#E6DEC8] px-4 py-2.5 rounded-2xl">
+                  <IconLock className="w-3.5 h-3.5 text-[#437C63] shrink-0" />
                   <span>Used only to tune your skin recommendations.</span>
                 </div>
               </div>
@@ -662,7 +662,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -673,10 +673,10 @@ export function GlowOnboardingFlow({
           {/* QUESTION 3: SKIN TYPE (One-tap answer cards with smooth auto-advance) */}
           {screen === 4 && (
             <>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-6">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-6">{q.subtitle}</p>
 
               <div className="grid grid-cols-2 gap-3.5 flex-1 content-start">
                 {SKIN_TYPE_CARDS.map((card) => {
@@ -692,31 +692,31 @@ export function GlowOnboardingFlow({
                           navigateStep(5, "forward")
                         );
                       }}
-                      className={`cursor-pointer p-4 rounded-3xl text-left flex flex-col justify-between h-36 transition-all duration-150 active:scale-[0.97] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer p-4 rounded-3xl text-left flex flex-col justify-between h-36 transition-all duration-150 active:scale-[0.97] shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39]"
-                          : "bg-white border-transparent hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35"
+                          : "bg-white border-[#E6DEC8]/80 hover:border-[#C5A477]"
                       }`}
                     >
                       <div className="flex items-start justify-between">
                         <div
                           className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${
                             active
-                              ? "bg-[#D95D39] text-white"
-                              : "bg-[#FAF6F0] text-[#D95D39]"
+                              ? "bg-[#241F1A] text-[#E6C896]"
+                              : "bg-[#FAF7F1] text-[#8D6E42] border border-[#E6DEC8]/70"
                           }`}
                         >
                           <IconSkinType type={card.name} />
                         </div>
                         {active && (
-                          <span className="w-5 h-5 rounded-full bg-[#D95D39] text-white flex items-center justify-center">
+                          <span className="w-5 h-5 rounded-full bg-[#9E7B42] text-white flex items-center justify-center">
                             <IconCheck className="w-3 h-3" />
                           </span>
                         )}
                       </div>
                       <div>
-                        <p className="text-sm font-semibold text-[#1C1A17]">{card.name}</p>
-                        <p className="text-[11px] text-[#6E655F] leading-tight mt-0.5">
+                        <p className="text-sm font-semibold text-[#241F1A]">{card.name}</p>
+                        <p className="text-[11px] text-[#6E6559] leading-tight mt-0.5">
                           {card.desc}
                         </p>
                       </div>
@@ -726,14 +726,14 @@ export function GlowOnboardingFlow({
               </div>
 
               <div className="pt-5 space-y-2">
-                <p className="text-center text-[11px] text-[#6E655F]">
+                <p className="text-center text-[11px] text-[#6E6559]">
                   Tap a card to select &amp; advance automatically
                 </p>
                 <button
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue with {skinType}
                 </button>
@@ -746,12 +746,12 @@ export function GlowOnboardingFlow({
             <>
               <div className="flex items-start justify-between gap-2 mb-5">
                 <div>
-                  <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1">
+                  <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1">
                     {q.title}
                   </h2>
-                  <p className="text-xs text-[#6E655F]">{q.subtitle}</p>
+                  <p className="text-xs text-[#6E6559]">{q.subtitle}</p>
                 </div>
-                <span className="shrink-0 px-3 py-1 rounded-full bg-[#FDECE5] text-[#D95D39] text-xs font-bold">
+                <span className="shrink-0 px-3 py-1 rounded-full bg-[#FBF6EC] border border-[#C5A477]/55 text-[#8D6E42] text-xs font-bold">
                   {concerns.length} / 3
                 </span>
               </div>
@@ -764,14 +764,14 @@ export function GlowOnboardingFlow({
                       key={item}
                       type="button"
                       onClick={() => toggleConcern(item)}
-                      className={`cursor-pointer p-4 rounded-2xl text-left text-[13px] font-medium flex items-center justify-between gap-2 transition-all duration-150 active:scale-[0.98] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer p-4 rounded-2xl text-left text-[13px] font-medium flex items-center justify-between gap-2 transition-all duration-150 active:scale-[0.98] shadow-[0_6px_18px_-10px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39] text-[#D95D39] font-semibold"
-                          : "bg-white border-transparent text-[#1C1A17] hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35 text-[#8D6E42] font-semibold"
+                          : "bg-white border-[#ECE3D0]/80 text-[#241F1A] hover:border-[#C5A477]"
                       }`}
                     >
                       <span>{item}</span>
-                      {active && <IconCheck className="w-3.5 h-3.5 shrink-0" />}
+                      {active && <IconCheck className="w-3.5 h-3.5 shrink-0 text-[#9E7B42]" />}
                     </button>
                   );
                 })}
@@ -782,7 +782,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -793,13 +793,13 @@ export function GlowOnboardingFlow({
           {/* QUESTION 5: SLEEP DURATION (ONE-TAP AUTO-ADVANCE) */}
           {screen === 6 && lifestyleSubStep === 0 && (
             <>
-              <div className="w-11 h-11 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center mb-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center mb-3">
                 <IconMoon className="w-5 h-5" />
               </div>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="space-y-3 flex-1">
                 {SLEEP_OPTIONS.map((opt) => {
@@ -815,21 +815,21 @@ export function GlowOnboardingFlow({
                           navigateStep(6, "forward", 1)
                         );
                       }}
-                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39]"
-                          : "bg-white border-transparent hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35"
+                          : "bg-white border-[#E6DEC8]/80 hover:border-[#C5A477]"
                       }`}
                     >
                       <div>
-                        <p className="text-sm font-semibold text-[#1C1A17]">{opt.label}</p>
+                        <p className="text-sm font-semibold text-[#241F1A]">{opt.label}</p>
                         {opt.description && (
-                          <p className="text-xs text-[#6E655F] mt-0.5">{opt.description}</p>
+                          <p className="text-xs text-[#6E6559] mt-0.5">{opt.description}</p>
                         )}
                       </div>
                       <span
                         className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${
-                          active ? "bg-[#D95D39] text-white" : "border border-[#EDE5DC]"
+                          active ? "bg-[#9E7B42] text-white" : "border border-[#D8CCB6]"
                         }`}
                       >
                         {active && <IconCheck className="w-3 h-3" />}
@@ -844,7 +844,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -855,13 +855,13 @@ export function GlowOnboardingFlow({
           {/* QUESTION 6: WATER INTAKE (ONE-TAP AUTO-ADVANCE) */}
           {screen === 6 && lifestyleSubStep === 1 && (
             <>
-              <div className="w-11 h-11 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center mb-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center mb-3">
                 <IconDroplets className="w-5 h-5" />
               </div>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="space-y-3 flex-1">
                 {WATER_OPTIONS.map((opt) => {
@@ -877,21 +877,21 @@ export function GlowOnboardingFlow({
                           navigateStep(6, "forward", 2)
                         );
                       }}
-                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39]"
-                          : "bg-white border-transparent hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35"
+                          : "bg-white border-[#E6DEC8]/80 hover:border-[#C5A477]"
                       }`}
                     >
                       <div>
-                        <p className="text-sm font-semibold text-[#1C1A17]">{opt.label}</p>
+                        <p className="text-sm font-semibold text-[#241F1A]">{opt.label}</p>
                         {opt.description && (
-                          <p className="text-xs text-[#6E655F] mt-0.5">{opt.description}</p>
+                          <p className="text-xs text-[#6E6559] mt-0.5">{opt.description}</p>
                         )}
                       </div>
                       <span
                         className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${
-                          active ? "bg-[#D95D39] text-white" : "border border-[#EDE5DC]"
+                          active ? "bg-[#9E7B42] text-white" : "border border-[#D8CCB6]"
                         }`}
                       >
                         {active && <IconCheck className="w-3 h-3" />}
@@ -906,7 +906,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -917,13 +917,13 @@ export function GlowOnboardingFlow({
           {/* QUESTION 7: SUN EXPOSURE (ONE-TAP AUTO-ADVANCE) */}
           {screen === 6 && lifestyleSubStep === 2 && (
             <>
-              <div className="w-11 h-11 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center mb-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center mb-3">
                 <IconSun className="w-5 h-5" />
               </div>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="space-y-3 flex-1">
                 {SUN_OPTIONS.map((opt) => {
@@ -939,21 +939,21 @@ export function GlowOnboardingFlow({
                           navigateStep(6, "forward", 3)
                         );
                       }}
-                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border ${
+                      className={`cursor-pointer w-full p-4 rounded-3xl text-left flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.985] shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border ${
                         active
-                          ? "bg-[#FDECE5]/75 border-[#D95D39]"
-                          : "bg-white border-transparent hover:border-[#FCD5C5]"
+                          ? "bg-[#FBF6EC] border-[#B69156] ring-1 ring-[#C5A477]/35"
+                          : "bg-white border-[#E6DEC8]/80 hover:border-[#C5A477]"
                       }`}
                     >
                       <div>
-                        <p className="text-sm font-semibold text-[#1C1A17]">{opt.label}</p>
+                        <p className="text-sm font-semibold text-[#241F1A]">{opt.label}</p>
                         {opt.description && (
-                          <p className="text-xs text-[#6E655F] mt-0.5">{opt.description}</p>
+                          <p className="text-xs text-[#6E6559] mt-0.5">{opt.description}</p>
                         )}
                       </div>
                       <span
                         className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${
-                          active ? "bg-[#D95D39] text-white" : "border border-[#EDE5DC]"
+                          active ? "bg-[#9E7B42] text-white" : "border border-[#D8CCB6]"
                         }`}
                       >
                         {active && <IconCheck className="w-3 h-3" />}
@@ -968,7 +968,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Continue
                 </button>
@@ -979,16 +979,16 @@ export function GlowOnboardingFlow({
           {/* QUESTION 8: ROUTINE, TIME & INGREDIENT SENSITIVITIES (COMPLETES QUESTIONNAIRE) */}
           {screen === 6 && lifestyleSubStep === 3 && (
             <>
-              <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1.5">
+              <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1.5">
                 {q.title}
               </h2>
-              <p className="text-xs text-[#6E655F] mb-5">{q.subtitle}</p>
+              <p className="text-xs text-[#6E6559] mb-5">{q.subtitle}</p>
 
               <div className="space-y-3.5 flex-1">
-                <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
+                <div className="bg-white rounded-2xl p-4 shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8]/80">
                   <div className="flex items-center gap-2 mb-3">
-                    <IconSparkles className="w-4 h-4 text-[#D95D39]" />
-                    <span className="text-xs font-semibold text-[#1C1A17]">
+                    <IconSparkles className="w-4 h-4 text-[#8D6E42]" />
+                    <span className="text-xs font-semibold text-[#241F1A]">
                       Current skincare routine
                     </span>
                   </div>
@@ -1002,14 +1002,14 @@ export function GlowOnboardingFlow({
                           onClick={() => setRoutine(opt.value)}
                           className={`cursor-pointer p-2.5 rounded-xl text-left transition border ${
                             active
-                              ? "bg-[#FDECE5] border-[#D95D39] text-[#D95D39]"
-                              : "bg-[#FAF6F0] border-transparent text-[#6E655F]"
+                              ? "bg-[#FBF6EC] border-[#B69156] text-[#8D6E42]"
+                              : "bg-[#FAF7F1] border-[#E6DEC8]/60 text-[#6E6559]"
                           }`}
                         >
-                          <p className="text-xs font-semibold text-[#1C1A17]">
+                          <p className="text-xs font-semibold text-[#241F1A]">
                             {opt.label}
                           </p>
-                          <p className="text-[10px] leading-tight mt-0.5 text-[#6E655F]">
+                          <p className="text-[10px] leading-tight mt-0.5 text-[#6E6559]">
                             {opt.desc}
                           </p>
                         </button>
@@ -1018,10 +1018,10 @@ export function GlowOnboardingFlow({
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
+                <div className="bg-white rounded-2xl p-4 shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8]/80">
                   <div className="flex items-center gap-2 mb-3">
-                    <IconClock className="w-4 h-4 text-[#D95D39]" />
-                    <span className="text-xs font-semibold text-[#1C1A17]">
+                    <IconClock className="w-4 h-4 text-[#8D6E42]" />
+                    <span className="text-xs font-semibold text-[#241F1A]">
                       Daily time available
                     </span>
                   </div>
@@ -1035,8 +1035,8 @@ export function GlowOnboardingFlow({
                           onClick={() => setDailyTime(opt.value)}
                           className={`cursor-pointer py-2.5 rounded-xl text-xs font-semibold transition border ${
                             active
-                              ? "bg-[#FDECE5] text-[#D95D39] border-[#D95D39]/50"
-                              : "bg-[#FAF6F0] text-[#6E655F] border-transparent"
+                              ? "bg-[#FBF6EC] text-[#8D6E42] border-[#B69156]"
+                              : "bg-[#FAF7F1] text-[#6E6559] border-[#E6DEC8]/60"
                           }`}
                         >
                           {opt.label}
@@ -1046,8 +1046,8 @@ export function GlowOnboardingFlow({
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)]">
-                  <span className="text-xs font-semibold text-[#1C1A17] block mb-2.5">
+                <div className="bg-white rounded-2xl p-4 shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8]/80">
+                  <span className="text-xs font-semibold text-[#241F1A] block mb-2.5">
                     Ingredient sensitivities (optional)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1066,8 +1066,8 @@ export function GlowOnboardingFlow({
                           }
                           className={`cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-medium border transition ${
                             picked
-                              ? "bg-[#E07A5F]/15 border-[#D95D39] text-[#C04B2B]"
-                              : "bg-[#FAF6F0] border-transparent text-[#6E655F]"
+                              ? "bg-[#FBF6EC] border-[#B69156] text-[#8D6E42] font-semibold"
+                              : "bg-[#FAF7F1] border-[#E6DEC8]/70 text-[#6E6559]"
                           }`}
                         >
                           {ing}
@@ -1083,7 +1083,7 @@ export function GlowOnboardingFlow({
                   type="button"
                   data-testid="onboarding-continue-btn"
                   onClick={handleQuestionNext}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   View My Profile Preview
                 </button>
@@ -1101,87 +1101,87 @@ export function GlowOnboardingFlow({
     const chips = Array.from(new Set([...goals.slice(0, 3), ...concerns]));
 
     return (
-      <section data-testid="glow-screen-7" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]">
+      <section data-testid="glow-screen-7" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]">
         <div className="flex items-center gap-3 mb-5">
           <button
             type="button"
             data-testid="onboarding-back-btn"
             onClick={() => navigateStep(6, "back", 3)}
             aria-label="Back"
-            className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17]"
+            className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A]"
           >
             <IconChevronLeft />
           </button>
-          <div className="flex-1 h-1.5 bg-[#FDECE5] rounded-full overflow-hidden">
-            <div className="h-full bg-[#D95D39] rounded-full" style={{ width: "100%" }} />
+          <div className="flex-1 h-1.5 bg-[#ECE3D0] rounded-full overflow-hidden">
+            <div className="h-full bg-gradient-to-r from-[#C5A477] to-[#9E7B42] rounded-full" style={{ width: "100%" }} />
           </div>
-          <span className="text-[11px] font-semibold text-[#4A8C6F]">Ready</span>
+          <span className="text-[11px] font-semibold text-[#437C63]">Ready</span>
         </div>
 
         <div className={`flex-1 flex flex-col ${cardAnimClass}`}>
-          <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1">
+          <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1">
             Your skin profile
           </h2>
-          <p className="text-xs text-[#6E655F] mb-4">
+          <p className="text-xs text-[#6E6559] mb-4">
             Self-reported baseline built from your saved answers.
           </p>
 
           <div className="flex-1 space-y-3.5">
-            <div className="bg-white rounded-3xl p-4 shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] flex flex-col items-center">
+            <div className="bg-white rounded-3xl p-4 shadow-[0_10px_28px_-14px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex flex-col items-center">
               <svg viewBox="0 0 220 190" className="w-48 h-44" role="img" aria-label="Self-reported skin profile chart">
-                <polygon points="110,25 178,64 178,136 110,175 42,136 42,64" fill="#FAF6F0" stroke="#EDE5DC" strokeWidth="1" />
-                <polygon points="110,50 156,76 156,124 110,150 64,124 64,76" fill="none" stroke="#EDE5DC" strokeWidth="1" />
-                <polygon points="110,75 133,88 133,112 110,125 87,112 87,88" fill="none" stroke="#EDE5DC" strokeWidth="1" />
+                <polygon points="110,25 178,64 178,136 110,175 42,136 42,64" fill="#FAF7F1" stroke="#E6DEC8" strokeWidth="1" />
+                <polygon points="110,50 156,76 156,124 110,150 64,124 64,76" fill="none" stroke="#E6DEC8" strokeWidth="1" />
+                <polygon points="110,75 133,88 133,112 110,125 87,112 87,88" fill="none" stroke="#E6DEC8" strokeWidth="1" />
                 <polygon
                   points={polygonStr}
-                  fill="#D95D39"
-                  fillOpacity="0.18"
-                  stroke="#D95D39"
+                  fill="#C5A477"
+                  fillOpacity="0.22"
+                  stroke="#9E7B42"
                   strokeWidth="2"
                 />
                 {radarPoints.map((pt, i) => (
-                  <circle key={i} cx={pt.x} cy={pt.y} r="3" fill="#D95D39" />
+                  <circle key={i} cx={pt.x} cy={pt.y} r="3" fill="#9E7B42" />
                 ))}
-                <text x="110" y="16" textAnchor="middle" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="110" y="16" textAnchor="middle" fontSize="9" fill="#6E6559" fontWeight="600">
                   Hydration
                 </text>
-                <text x="184" y="64" textAnchor="start" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="184" y="64" textAnchor="start" fontSize="9" fill="#6E6559" fontWeight="600">
                   Clarity
                 </text>
-                <text x="184" y="140" textAnchor="start" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="184" y="140" textAnchor="start" fontSize="9" fill="#6E6559" fontWeight="600">
                   Glow
                 </text>
-                <text x="110" y="186" textAnchor="middle" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="110" y="186" textAnchor="middle" fontSize="9" fill="#6E6559" fontWeight="600">
                   Texture
                 </text>
-                <text x="36" y="140" textAnchor="end" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="36" y="140" textAnchor="end" fontSize="9" fill="#6E6559" fontWeight="600">
                   Balance
                 </text>
-                <text x="36" y="64" textAnchor="end" fontSize="9" fill="#6E655F" fontWeight="600">
+                <text x="36" y="64" textAnchor="end" fontSize="9" fill="#6E6559" fontWeight="600">
                   Protection
                 </text>
               </svg>
-              <div className="w-full grid grid-cols-2 gap-2.5 mt-2 pt-3 border-t border-[#EDE5DC]/60 text-xs">
+              <div className="w-full grid grid-cols-2 gap-2.5 mt-2 pt-3 border-t border-[#E6DEC8]/70 text-xs">
                 <div>
-                  <span className="text-[#6E655F]">Skin Type</span>
-                  <p className="font-semibold text-[#1C1A17]">{skinType}</p>
+                  <span className="text-[#6E6559]">Skin Type</span>
+                  <p className="font-semibold text-[#241F1A]">{skinType}</p>
                 </div>
                 <div>
-                  <span className="text-[#6E655F]">Age</span>
-                  <p className="font-semibold text-[#1C1A17]">{age} yrs</p>
+                  <span className="text-[#6E6559]">Age</span>
+                  <p className="font-semibold text-[#241F1A]">{age} yrs</p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] space-y-2.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] space-y-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]">
                 Goals &amp; Concerns
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {chips.map((ch) => (
                   <span
                     key={ch}
-                    className="px-2.5 py-1 rounded-full bg-[#FDECE5] text-[#D95D39] text-[11px] font-medium"
+                    className="px-2.5 py-1 rounded-full bg-[#FBF6EC] border border-[#C5A477]/45 text-[#8D6E42] text-[11px] font-medium"
                   >
                     {ch}
                   </span>
@@ -1189,22 +1189,22 @@ export function GlowOnboardingFlow({
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-between text-xs">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex items-center justify-between text-xs">
               <div>
-                <span className="text-[#6E655F]">Sleep</span>
-                <p className="font-semibold">{sleep}</p>
+                <span className="text-[#6E6559]">Sleep</span>
+                <p className="font-semibold text-[#241F1A]">{sleep}</p>
               </div>
               <div>
-                <span className="text-[#6E655F]">Water</span>
-                <p className="font-semibold">{water}</p>
+                <span className="text-[#6E6559]">Water</span>
+                <p className="font-semibold text-[#241F1A]">{water}</p>
               </div>
               <div>
-                <span className="text-[#6E655F]">Sun</span>
-                <p className="font-semibold">{sun}</p>
+                <span className="text-[#6E6559]">Sun</span>
+                <p className="font-semibold text-[#241F1A]">{sun}</p>
               </div>
               <div>
-                <span className="text-[#6E655F]">Time</span>
-                <p className="font-semibold">{dailyTime}</p>
+                <span className="text-[#6E6559]">Time</span>
+                <p className="font-semibold text-[#241F1A]">{dailyTime}</p>
               </div>
             </div>
           </div>
@@ -1213,14 +1213,14 @@ export function GlowOnboardingFlow({
             <button
               type="button"
               onClick={() => navigateStep(8, "forward")}
-              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
             >
               See How It Works
             </button>
             <button
               type="button"
               onClick={() => completeQuestionnaireToScreen(13)}
-              className="cursor-pointer w-full py-2 text-xs font-semibold text-[#6E655F] hover:text-[#1C1A17]"
+              className="cursor-pointer w-full py-2 text-xs font-semibold text-[#6E6559] hover:text-[#241F1A]"
             >
               Go directly to Dashboard
             </button>
@@ -1233,78 +1233,80 @@ export function GlowOnboardingFlow({
   /* SCREEN 08 — HOW GLOWAI4U WORKS */
   if (screen === 8) {
     return (
-      <section data-testid="glow-screen-8" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]">
+      <section data-testid="glow-screen-8" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]">
         <div className="flex items-center justify-between mb-6">
           <button
             type="button"
             onClick={() => navigateStep(7, "back")}
             aria-label="Back"
-            className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17]"
+            className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A]"
           >
             <IconChevronLeft />
           </button>
-          <span className="text-xs font-semibold text-[#D95D39]">How it works</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8D6E42]">
+            How it works
+          </span>
           <button
             type="button"
             onClick={() => navigateStep(10, "forward")}
-            className="cursor-pointer text-xs font-semibold text-[#6E655F] hover:text-[#D95D39]"
+            className="cursor-pointer text-xs font-semibold text-[#6E6559] hover:text-[#8D6E42]"
           >
             Skip
           </button>
         </div>
 
         <div className={`flex-1 flex flex-col ${cardAnimClass}`}>
-          <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1">
+          <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1">
             Four calm steps to clearer skin
           </h2>
-          <p className="text-xs text-[#6E655F] mb-6">
+          <p className="text-xs text-[#6E6559] mb-6">
             Simple, private, and designed around consistency.
           </p>
 
           <div className="space-y-3 flex-1">
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center shrink-0">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center shrink-0">
                 <IconCamera />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#1C1A17]">1. Capture your face</h3>
-                <p className="text-xs text-[#6E655F] mt-0.5 leading-relaxed">
+                <h3 className="text-sm font-semibold text-[#241F1A]">1. Capture your face</h3>
+                <p className="text-xs text-[#6E6559] mt-0.5 leading-relaxed">
                   Take one guided selfie in natural daylight — no filters or makeup needed.
                 </p>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center shrink-0">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center shrink-0">
                 <IconScanFace />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#1C1A17]">2. AI analyses visible traits</h3>
-                <p className="text-xs text-[#6E655F] mt-0.5 leading-relaxed">
+                <h3 className="text-sm font-semibold text-[#241F1A]">2. AI analyses visible traits</h3>
+                <p className="text-xs text-[#6E6559] mt-0.5 leading-relaxed">
                   OpenCV landmarks &amp; Gemini inspect hydration cues, pores, texture, tone, and clarity.
                 </p>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center shrink-0">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#F6EFE2] border border-[#E6DEC8] text-[#8D6E42] flex items-center justify-center shrink-0">
                 <IconSparkles className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#1C1A17]">3. Personalised insights</h3>
-                <p className="text-xs text-[#6E655F] mt-0.5 leading-relaxed">
+                <h3 className="text-sm font-semibold text-[#241F1A]">3. Personalised insights</h3>
+                <p className="text-xs text-[#6E6559] mt-0.5 leading-relaxed">
                   Receive a clean morning &amp; evening routine matched to your skin profile.
                 </p>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-[#E8F3EE] text-[#4A8C6F] flex items-center justify-center shrink-0">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_6px_20px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#E9F3EE] text-[#437C63] flex items-center justify-center shrink-0">
                 <IconTrendingUp />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-[#1C1A17]">4. Track your progress</h3>
-                <p className="text-xs text-[#6E655F] mt-0.5 leading-relaxed">
+                <h3 className="text-sm font-semibold text-[#241F1A]">4. Track your progress</h3>
+                <p className="text-xs text-[#6E6559] mt-0.5 leading-relaxed">
                   Rescan over time to compare changes under consistent daylight.
                 </p>
               </div>
@@ -1315,7 +1317,7 @@ export function GlowOnboardingFlow({
             <button
               type="button"
               onClick={() => navigateStep(9, "forward")}
-              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
             >
               Next: Photo Guide
             </button>
@@ -1328,46 +1330,48 @@ export function GlowOnboardingFlow({
   /* SCREEN 09 — SCAN PREPARATION */
   if (screen === 9) {
     return (
-      <section data-testid="glow-screen-9" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]">
+      <section data-testid="glow-screen-9" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]">
         <div className="flex items-center justify-between mb-6">
           <button
             type="button"
             onClick={() => navigateStep(8, "back")}
             aria-label="Back"
-            className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17]"
+            className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A]"
           >
             <IconChevronLeft />
           </button>
-          <span className="text-xs font-semibold text-[#D95D39]">Scan prep</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8D6E42]">
+            Scan prep
+          </span>
           <button
             type="button"
             onClick={() => navigateStep(10, "forward")}
-            className="cursor-pointer text-xs font-semibold text-[#6E655F] hover:text-[#D95D39]"
+            className="cursor-pointer text-xs font-semibold text-[#6E6559] hover:text-[#8D6E42]"
           >
             Skip
           </button>
         </div>
 
         <div className={`flex-1 flex flex-col ${cardAnimClass}`}>
-          <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1">
+          <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1">
             For the best accuracy
           </h2>
-          <p className="text-xs text-[#6E655F] mb-5">
+          <p className="text-xs text-[#6E6559] mb-5">
             A quick checklist before we open the camera.
           </p>
 
-          <div className="bg-white rounded-3xl p-5 shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] space-y-4 flex-1">
+          <div className="bg-white rounded-3xl p-5 shadow-[0_10px_28px_-14px_rgba(36,31,26,0.08)] border border-[#E6DEC8] space-y-4 flex-1">
             {SCAN_PREP_ITEMS.map((txt, idx) => (
               <div key={txt} className="flex items-center gap-3.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center shrink-0 text-xs font-bold">
+                <div className="w-9 h-9 rounded-xl bg-[#FBF6EC] border border-[#C5A477]/45 text-[#8D6E42] flex items-center justify-center shrink-0 text-xs font-bold">
                   0{idx + 1}
                 </div>
-                <span className="text-sm font-medium text-[#1C1A17]">{txt}</span>
+                <span className="text-sm font-medium text-[#241F1A]">{txt}</span>
               </div>
             ))}
 
-            <div className="mt-4 p-3.5 rounded-2xl bg-[#FAF6F0] text-xs text-[#6E655F] flex items-start gap-2.5">
-              <IconInfo className="w-4 h-4 text-[#D95D39] shrink-0 mt-0.5" />
+            <div className="mt-4 p-3.5 rounded-2xl bg-[#FAF7F1] border border-[#E6DEC8] text-xs text-[#6E6559] flex items-start gap-2.5">
+              <IconInfo className="w-4 h-4 text-[#8D6E42] shrink-0 mt-0.5" />
               <span>
                 Even lighting improves image-quality scoring and helps avoid
                 shadow-related misreadings.
@@ -1379,7 +1383,7 @@ export function GlowOnboardingFlow({
             <button
               type="button"
               onClick={() => navigateStep(10, "forward")}
-              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition"
+              className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
             >
               Prepare My Skin Scan
             </button>
@@ -1391,55 +1395,57 @@ export function GlowOnboardingFlow({
 
   /* SCREEN 10 — PRIVACY AND CONSENT */
   return (
-    <section data-testid="glow-screen-10" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]">
+    <section data-testid="glow-screen-10" className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]">
       <div className="flex items-center justify-between mb-5">
         <button
           type="button"
           onClick={() => navigateStep(9, "back")}
           aria-label="Back"
-          className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17]"
+          className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A]"
         >
           <IconChevronLeft />
         </button>
-        <span className="text-xs font-semibold text-[#D95D39]">Privacy</span>
+        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8D6E42]">
+          Privacy
+        </span>
         <div className="w-9" />
       </div>
 
       <div className={`flex-1 flex flex-col ${cardAnimClass}`}>
-        <div className="w-12 h-12 rounded-2xl bg-[#FDECE5] text-[#D95D39] flex items-center justify-center mb-4">
+        <div className="w-12 h-12 rounded-2xl bg-[#FBF6EC] border border-[#C5A477]/50 text-[#8D6E42] flex items-center justify-center mb-4">
           <IconShieldCheck />
         </div>
-        <h2 className="font-glow-serif text-2xl font-semibold text-[#1C1A17] mb-1">
+        <h2 className="font-glow-serif text-2xl font-semibold text-[#241F1A] mb-1">
           Before you scan
         </h2>
-        <p className="text-xs text-[#6E655F] mb-5">
+        <p className="text-xs text-[#6E6559] mb-5">
           Clear, honest details on how your photograph is handled.
         </p>
 
-        <div className="bg-white rounded-3xl p-5 shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] space-y-4 text-xs text-[#1C1A17] leading-relaxed flex-1">
+        <div className="bg-white rounded-3xl p-5 shadow-[0_10px_28px_-14px_rgba(36,31,26,0.08)] border border-[#E6DEC8] space-y-4 text-xs text-[#241F1A] leading-relaxed flex-1">
           <div className="flex items-start gap-3">
-            <IconCamera className="w-4 h-4 text-[#D95D39] shrink-0 mt-0.5" />
+            <IconCamera className="w-4 h-4 text-[#8D6E42] shrink-0 mt-0.5" />
             <p>
               <strong className="block mb-0.5">Photo processing</strong>
               We capture one photograph solely to evaluate visible skin characteristics.
             </p>
           </div>
           <div className="flex items-start gap-3">
-            <IconCpu className="w-4 h-4 text-[#D95D39] shrink-0 mt-0.5" />
+            <IconCpu className="w-4 h-4 text-[#8D6E42] shrink-0 mt-0.5" />
             <p>
               <strong className="block mb-0.5">How AI analysis works</strong>
               Your image is securely transmitted to our authenticated OpenCV + Gemini pipeline and returned as structured skincare insights.
             </p>
           </div>
           <div className="flex items-start gap-3">
-            <IconTrash2 className="w-4 h-4 text-[#D95D39] shrink-0 mt-0.5" />
+            <IconTrash2 className="w-4 h-4 text-[#8D6E42] shrink-0 mt-0.5" />
             <p>
               <strong className="block mb-0.5">Control &amp; deletion</strong>
               You can view or permanently delete any saved scan or report from History at any time.
             </p>
           </div>
-          <div className="p-3.5 rounded-2xl bg-[#FDECE5]/65 text-[#1C1A17] flex items-start gap-2.5 border border-[#FCD5C5]">
-            <IconInfo className="w-4 h-4 text-[#E07A5F] shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-[#FBF6EC] text-[#241F1A] flex items-start gap-2.5 border border-[#C5A477]/45">
+            <IconInfo className="w-4 h-4 text-[#8D6E42] shrink-0 mt-0.5" />
             <p>
               <strong>Not a medical diagnosis.</strong> GlowAi4U provides cosmetic
               AI estimates only. Consult a licensed dermatologist for persistent or
@@ -1453,12 +1459,12 @@ export function GlowOnboardingFlow({
             type="button"
             data-testid="glow-consent-agree-btn"
             onClick={() => completeQuestionnaireToScreen(11)}
-            className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition flex items-center justify-center gap-2"
+            className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition flex items-center justify-center gap-2"
           >
-            <IconCheckCircle className="w-4 h-4" />
+            <IconCheckCircle className="w-4 h-4 text-[#E6C896]" />
             <span>I Agree &amp; Start Scan</span>
           </button>
-          <p className="text-center text-[11px] text-[#6E655F]">
+          <p className="text-center text-[11px] text-[#6E6559]">
             Zero biometric face-recognition resale. Credits apply only on successful completion.
           </p>
         </div>

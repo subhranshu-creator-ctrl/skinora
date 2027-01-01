@@ -343,8 +343,8 @@ body {
   left: 10%;
   right: 10%;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #D95D39, #FCD5C5, #D95D39, transparent);
-  box-shadow: 0 0 14px rgba(217, 93, 57, 0.8);
+  background: linear-gradient(90deg, transparent, #9E7B42, #F3E2C1, #C5A477, transparent);
+  box-shadow: 0 0 14px rgba(182, 145, 86, 0.72);
   border-radius: 999px;
   animation: glowScanLine 2.2s ease-in-out infinite;
 }

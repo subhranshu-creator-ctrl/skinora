@@ -102,19 +102,19 @@ export function GlowProfileScreen({
   return (
     <section
       data-testid="glow-screen-19"
-      className="flex flex-col min-h-full px-5 pt-6 pb-24 bg-[#FAF6F0]"
+      className="flex flex-col min-h-full px-5 pt-6 pb-24 bg-[#FAF7F1]"
     >
-      {/* Header matching prototype */}
+      {/* Profile Header Card */}
       <div className="flex items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-12 h-12 rounded-2xl bg-[#FDECE5] text-[#D95D39] font-glow-serif font-bold text-xl flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-[#241F1A] border border-[#C5A477]/65 text-[#E6C896] font-glow-serif font-bold text-xl flex items-center justify-center shrink-0 shadow-sm">
             {(user.name || user.email || "G").charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <h1 className="font-glow-serif text-xl font-semibold text-[#1C1A17] leading-tight truncate">
+            <h1 className="font-glow-serif text-xl font-semibold text-[#241F1A] leading-tight truncate">
               {user.name}
             </h1>
-            <p className="text-xs text-[#6E655F] truncate">
+            <p className="text-xs text-[#6E6559] truncate">
               {user.concerns?.skinType || "Skin Profile"} •{" "}
               {user.concerns?.age ? `Age ${user.concerns.age}` : user.email}
             </p>
@@ -123,7 +123,7 @@ export function GlowProfileScreen({
         <button
           type="button"
           onClick={() => setEditingProfile((v) => !v)}
-          className="cursor-pointer rounded-full bg-white border border-[#EDE5DC] px-3 py-1.5 text-[11px] font-semibold text-[#D95D39]"
+          className="cursor-pointer rounded-full bg-white border border-[#E6DEC8] hover:border-[#C5A477] px-3.5 py-1.5 text-[11px] font-semibold text-[#8D6E42] transition"
         >
           {editingProfile ? "Cancel" : "Edit"}
         </button>
@@ -132,16 +132,16 @@ export function GlowProfileScreen({
       {editingProfile && (
         <form
           onSubmit={(e) => void handleSaveProfile(e)}
-          className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border border-[#EDE5DC] space-y-3 mb-4"
+          className="bg-white rounded-3xl p-4 shadow-[0_8px_24px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] space-y-3 mb-4"
         >
-          <p className="text-xs font-semibold text-[#1C1A17]">Edit Personal Information</p>
+          <p className="text-xs font-semibold text-[#241F1A]">Edit Personal Information</p>
           <input
             type="text"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Full name"
-            className="w-full rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3 py-2 text-xs text-[#1C1A17]"
+            className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3 py-2 text-xs text-[#241F1A] focus:border-[#B69156] focus:outline-none"
           />
           <input
             type="email"
@@ -149,66 +149,66 @@ export function GlowProfileScreen({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address"
-            className="w-full rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3 py-2 text-xs text-[#1C1A17]"
+            className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3 py-2 text-xs text-[#241F1A] focus:border-[#B69156] focus:outline-none"
           />
           <input
             type="tel"
             value={whatsappNumber}
             onChange={(e) => setWhatsappNumber(e.target.value)}
             placeholder="WhatsApp number with country code (optional)"
-            className="w-full rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3 py-2 text-xs text-[#1C1A17]"
+            className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3 py-2 text-xs text-[#241F1A] focus:border-[#B69156] focus:outline-none"
           />
           <button
             type="submit"
             disabled={savingProfile}
-            className="cursor-pointer w-full py-2.5 rounded-xl bg-[#D95D39] text-white text-xs font-semibold disabled:opacity-60"
+            className="cursor-pointer w-full py-2.5 rounded-xl bg-[#241F1A] text-[#FAF7F1] border border-[#C5A477]/45 text-xs font-semibold disabled:opacity-60"
           >
             {savingProfile ? "Saving..." : "Save Profile"}
           </button>
         </form>
       )}
 
-      {/* Main Prototype Menu Card */}
-      <div className="bg-white rounded-2xl shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] divide-y divide-[#EDE5DC]/60 text-xs mb-4">
+      {/* Main Navigation Menu Card */}
+      <div className="bg-white rounded-3xl shadow-[0_8px_24px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] divide-y divide-[#E6DEC8]/70 text-xs mb-4 overflow-hidden">
         <button
           type="button"
           onClick={() => onNavigate(2)}
-          className="cursor-pointer w-full p-4 flex items-center justify-between"
+          className="cursor-pointer w-full p-4 flex items-center justify-between hover:bg-[#FAF7F1]/70 transition"
         >
-          <span className="flex items-center gap-3 font-medium">
-            <IconUser className="w-4 h-4 text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconUser className="w-4 h-4 text-[#8D6E42]" />
             <span>Skin Preferences</span>
           </span>
-          <IconChevronRight className="text-[#6E655F]" />
+          <IconChevronRight className="text-[#6E6559]" />
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate(17)}
-          className="cursor-pointer w-full p-4 flex items-center justify-between"
+          className="cursor-pointer w-full p-4 flex items-center justify-between hover:bg-[#FAF7F1]/70 transition"
         >
-          <span className="flex items-center gap-3 font-medium">
-            <IconFileText className="text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconFileText className="w-4 h-4 text-[#8D6E42]" />
             <span>Previous Reports</span>
           </span>
-          <IconChevronRight className="text-[#6E655F]" />
+          <IconChevronRight className="text-[#6E6559]" />
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate(18)}
-          className="cursor-pointer w-full p-4 flex items-center justify-between"
+          className="cursor-pointer w-full p-4 flex items-center justify-between hover:bg-[#FAF7F1]/70 transition"
         >
-          <span className="flex items-center gap-3 font-medium">
-            <IconCrown className="text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconCrown className="w-4 h-4 text-[#8D6E42]" />
             <span>Subscription</span>
           </span>
-          <span className="text-[#D95D39] font-semibold">Manage</span>
+          <span className="text-[#8D6E42] font-semibold">Manage</span>
         </button>
 
         <div className="w-full p-4 flex items-center justify-between">
-          <span className="flex items-center gap-3 font-medium">
-            <IconBell className="text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconBell className="w-4 h-4 text-[#8D6E42]" />
             <span>Routine Reminders</span>
           </span>
           <input
@@ -216,32 +216,32 @@ export function GlowProfileScreen({
             aria-label="Toggle routine reminders"
             checked={remindersEnabled}
             onChange={(e) => void handleToggleReminders(e.target.checked)}
-            className="accent-[#D95D39] w-4 h-4 cursor-pointer"
+            className="accent-[#9E7B42] w-4 h-4 cursor-pointer"
           />
         </div>
 
         <button
           type="button"
           onClick={() => onNavigate(10)}
-          className="cursor-pointer w-full p-4 flex items-center justify-between"
+          className="cursor-pointer w-full p-4 flex items-center justify-between hover:bg-[#FAF7F1]/70 transition"
         >
-          <span className="flex items-center gap-3 font-medium">
-            <IconShieldCheck className="w-4 h-4 text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconShieldCheck className="w-4 h-4 text-[#8D6E42]" />
             <span>Privacy &amp; Data Controls</span>
           </span>
-          <IconChevronRight className="text-[#6E655F]" />
+          <IconChevronRight className="text-[#6E6559]" />
         </button>
 
         <button
           type="button"
           onClick={() => setShowSupport((v) => !v)}
-          className="cursor-pointer w-full p-4 flex items-center justify-between"
+          className="cursor-pointer w-full p-4 flex items-center justify-between hover:bg-[#FAF7F1]/70 transition"
         >
-          <span className="flex items-center gap-3 font-medium">
-            <IconHelpCircle className="text-[#D95D39]" />
+          <span className="flex items-center gap-3 font-medium text-[#241F1A]">
+            <IconHelpCircle className="w-4 h-4 text-[#8D6E42]" />
             <span>Help &amp; Support</span>
           </span>
-          <IconChevronRight className="text-[#6E655F]" />
+          <IconChevronRight className="text-[#6E6559]" />
         </button>
       </div>
 
@@ -250,10 +250,10 @@ export function GlowProfileScreen({
         <button
           type="button"
           onClick={() => setShowIdCard((v) => !v)}
-          className="cursor-pointer w-full bg-white rounded-2xl p-3.5 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] text-xs font-semibold text-[#1C1A17] flex items-center justify-between"
+          className="cursor-pointer w-full bg-white rounded-2xl p-3.5 shadow-[0_6px_18px_-10px_rgba(36,31,26,0.08)] border border-[#E6DEC8] text-xs font-semibold text-[#241F1A] flex items-center justify-between hover:border-[#C5A477] transition"
         >
           <span>Digital Member ID Card ({user.memberId || "Active"})</span>
-          <span className="text-[#D95D39]">{showIdCard ? "Hide" : "View"}</span>
+          <span className="text-[#8D6E42]">{showIdCard ? "Hide" : "View"}</span>
         </button>
         {showIdCard && (
           <div className="mt-3">
@@ -263,7 +263,7 @@ export function GlowProfileScreen({
       </div>
 
       {showSupport && (
-        <div className="bg-white rounded-2xl p-4 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] mb-4">
+        <div className="bg-white rounded-2xl p-4 shadow-[0_8px_22px_-12px_rgba(36,31,26,0.08)] border border-[#E6DEC8] mb-4">
           <SupportEnquiryForm
             onSuccessDone={() => {
               setShowSupport(false);
@@ -284,15 +284,15 @@ export function GlowProfileScreen({
       <div className="space-y-2 mb-4 text-xs">
         <Link
           href="/dashboard"
-          className="block w-full bg-white rounded-2xl p-3.5 shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] font-medium text-[#1C1A17] flex items-center justify-between"
+          className="w-full bg-white rounded-2xl p-3.5 shadow-[0_6px_18px_-10px_rgba(36,31,26,0.08)] border border-[#E6DEC8] font-medium text-[#241F1A] flex items-center justify-between hover:border-[#C5A477] transition"
         >
           <span>Open Full Web Dashboard</span>
-          <IconChevronRight className="text-[#6E655F]" />
+          <IconChevronRight className="text-[#6E6559]" />
         </Link>
         {user.isCeo && (
           <Link
             href="/ceo"
-            className="block w-full bg-[#FDECE5] rounded-2xl p-3.5 font-semibold text-[#D95D39] flex items-center justify-between"
+            className="w-full bg-[#FBF6EC] border border-[#C5A477]/65 rounded-2xl p-3.5 font-semibold text-[#8D6E42] flex items-center justify-between"
           >
             <span>CEO Control Center</span>
             <IconChevronRight />
@@ -311,7 +311,7 @@ export function GlowProfileScreen({
             setSigningOut(false);
           }
         }}
-        className="cursor-pointer w-full py-3 rounded-2xl bg-white text-[#E07A5F] font-semibold text-xs shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border border-[#EDE5DC] disabled:opacity-60"
+        className="cursor-pointer w-full py-3 rounded-2xl bg-white text-[#8E4722] font-semibold text-xs shadow-sm border border-[#E6DEC8] hover:border-[#B86A3A]/50 disabled:opacity-60 transition"
       >
         {signingOut ? "Signing Out..." : "Log Out"}
       </button>

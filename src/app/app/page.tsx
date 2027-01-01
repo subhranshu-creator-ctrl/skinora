@@ -50,6 +50,7 @@ async function AppEntryGate({ searchParams }: AppPageProps) {
     <GlowAi4UAppShell
       initialData={initialData}
       initialScreen={initialScreen}
+      hasExplicitScreen={hasScreen || resolved?.tab !== undefined}
       forceOnboarding={forceOnboarding}
     />
   );
@@ -59,10 +60,10 @@ export default function AppEntryPage({ searchParams }: AppPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh bg-[#FAF6F0] text-[#1C1A17] flex items-center justify-center px-6">
+        <div className="min-h-dvh bg-[#FAF7F1] text-[#241F1A] flex items-center justify-center px-6">
           <div className="flex flex-col items-center gap-3 text-center">
-            <span className="h-7 w-7 rounded-full border-2 border-[#D95D39] border-t-transparent animate-spin" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D95D39]">
+            <span className="h-7 w-7 rounded-full border-2 border-[#9E7B42] border-t-transparent animate-spin" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8D6E42]">
               Loading GlowAi4U...
             </p>
           </div>

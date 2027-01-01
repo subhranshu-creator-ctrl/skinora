@@ -5,10 +5,10 @@ import { useState } from "react";
 import { PasswordInput } from "@/components/PasswordInput";
 import {
   IconArrowRight,
+  IconBatteryFull,
   IconChevronLeft,
   IconInfo,
   IconWifi,
-  IconBatteryFull,
 } from "@/components/pwa-app/GlowIcons";
 import { normalizeUserGender, type UserGender } from "@/lib/memberId/gender";
 import { createClient } from "@/lib/supabase/client";
@@ -234,13 +234,13 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
   };
 
   return (
-    <div className="min-h-dvh w-full font-glow-sans text-[#1C1A17] flex items-center justify-center lg:p-6 bg-[linear-gradient(135deg,#F5ECE3_0%,#FAF6F0_50%,#FDECE5_100%)]">
-      {/* Desktop shell mirrors attached GlowAi4U prototype proportions */}
-      <main className="relative w-full h-[100dvh] lg:w-[393px] lg:h-[844px] lg:rounded-[44px] lg:shadow-[0_28px_80px_-20px_rgba(28,26,23,0.22),0_0_0_10px_#1C1A17,0_0_0_12px_#3A3531] bg-[#FAF6F0] flex flex-col overflow-hidden">
-        {/* Status Bar (Desktop cosmetic only matching prototype) */}
-        <div className="hidden lg:flex items-center justify-between px-7 pt-3 pb-1 text-[11px] font-semibold text-[#1C1A17] shrink-0 z-30">
+    <div className="min-h-dvh w-full font-glow-sans text-[#241F1A] flex items-center justify-center lg:p-6 bg-[linear-gradient(145deg,#F3ECE0_0%,#FAF7F1_50%,#EFE7D6_100%)]">
+      {/* Native mobile / tablet / desktop studio shell */}
+      <main className="relative w-full h-[100dvh] md:max-w-[440px] md:h-[min(868px,calc(100dvh-2rem))] md:rounded-[38px] lg:w-[412px] lg:h-[852px] lg:rounded-[42px] md:shadow-[0_28px_80px_-20px_rgba(36,31,26,0.22),0_0_0_1px_rgba(197,164,119,0.45)] lg:shadow-[0_28px_80px_-20px_rgba(36,31,26,0.25),0_0_0_9px_#241F1A,0_0_0_11px_rgba(197,164,119,0.5)] bg-[#FAF7F1] flex flex-col overflow-hidden">
+        {/* Status Bar (Desktop cosmetic only) */}
+        <div className="hidden lg:flex items-center justify-between px-7 pt-3 pb-1 text-[11px] font-semibold text-[#241F1A] shrink-0 z-30">
           <span>9:41</span>
-          <div className="w-24 h-6 bg-[#1C1A17] rounded-full" />
+          <div className="w-24 h-6 bg-[#241F1A] rounded-full" />
           <div className="flex items-center gap-1.5">
             <IconWifi className="w-3.5 h-3.5" />
             <IconBatteryFull className="w-4 h-4" />
@@ -252,23 +252,31 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
           {stage === "welcome" && (
             <section
               data-testid="app-welcome-screen"
-              className="flex flex-col justify-between min-h-full px-6 py-8 bg-gradient-to-b from-[#FDECE5] via-[#FAF6F0] to-[#FAF6F0]"
+              className="flex flex-col justify-between min-h-full px-6 py-7 bg-gradient-to-b from-[#F4EDE0]/80 via-[#FAF7F1] to-[#FAF7F1]"
             >
-              {/* Top bar */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#D95D39] flex items-center justify-center text-white font-glow-serif font-bold text-lg shadow-sm">
-                    G
+              {/* Top Brand Lockup */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/glowai4u-emblem.png"
+                    alt="GlowAi4U emblem"
+                    className="w-9 h-9 rounded-full object-contain border border-[#C5A477]/65 bg-white p-0.5 shadow-sm"
+                  />
+                  <div>
+                    <span className="block font-glow-serif italic font-semibold text-[21px] leading-none tracking-tight text-[#241F1A]">
+                      GlowAi4U
+                    </span>
+                    <span className="block text-[9px] uppercase tracking-[0.14em] text-[#8D6E42] font-semibold mt-0.5">
+                      Beauty Science
+                    </span>
                   </div>
-                  <span className="font-glow-serif font-semibold text-xl tracking-tight text-[#1C1A17]">
-                    GlowAi4U
-                  </span>
                 </div>
                 <select
                   aria-label="Select app language"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className="text-xs font-medium bg-white/90 text-[#1C1A17] px-3 py-1.5 rounded-full border border-[#EDE5DC] shadow-sm outline-none cursor-pointer"
+                  className="text-xs font-semibold bg-white/95 text-[#241F1A] px-3 py-1.5 rounded-full border border-[#E6DEC8] shadow-sm outline-none cursor-pointer"
                 >
                   <option value="English">EN</option>
                   <option value="हिन्दी">HI</option>
@@ -277,19 +285,19 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                 </select>
               </div>
 
-              {/* Hero Illustration matching prototype */}
-              <div className="my-6 flex flex-col items-center">
+              {/* Architectural Facial Geometry Illustration in Gold & Cream */}
+              <div className="my-5 flex flex-col items-center">
                 <div className="relative w-60 h-60 flex items-center justify-center">
-                  <div className="absolute inset-4 rounded-full bg-[#FCD5C5]/50 blur-2xl" />
+                  <div className="absolute inset-4 rounded-full bg-[#E8D5B5]/45 blur-2xl" />
                   <svg viewBox="0 0 240 240" className="relative w-56 h-56 drop-shadow-sm">
                     <circle
                       cx="120"
                       cy="120"
                       r="102"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeOpacity="0.18"
-                      strokeWidth="1.5"
+                      stroke="#B69156"
+                      strokeOpacity="0.32"
+                      strokeWidth="1.4"
                       strokeDasharray="6 8"
                     />
                     <circle
@@ -297,99 +305,99 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                       cy="120"
                       r="88"
                       fill="#FFFFFF"
-                      fillOpacity="0.72"
-                      stroke="#FCD5C5"
-                      strokeWidth="2"
+                      fillOpacity="0.82"
+                      stroke="#DFCEA9"
+                      strokeWidth="1.8"
                     />
                     <path
                       d="M84 98 C84 62, 156 62, 156 98 C156 142, 140 170, 120 170 C100 170, 84 142, 84 98 Z"
-                      fill="#FDECE5"
-                      stroke="#D95D39"
-                      strokeWidth="2"
+                      fill="#F7F0E2"
+                      stroke="#9E7B42"
+                      strokeWidth="1.9"
                     />
                     <path
                       d="M98 106 Q106 100 113 106"
                       fill="none"
-                      stroke="#1C1A17"
+                      stroke="#241F1A"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                     />
                     <path
                       d="M127 106 Q134 100 142 106"
                       fill="none"
-                      stroke="#1C1A17"
+                      stroke="#241F1A"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                     />
                     <path
                       d="M120 108 L120 128 Q116 132 122 133"
                       fill="none"
-                      stroke="#D95D39"
+                      stroke="#9E7B42"
                       strokeWidth="1.5"
                       strokeLinecap="round"
                     />
                     <path
                       d="M108 144 Q120 152 132 144"
                       fill="none"
-                      stroke="#D95D39"
+                      stroke="#9E7B42"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                     />
-                    <circle cx="96" cy="94" r="3" fill="#4A8C6F" />
-                    <circle cx="144" cy="94" r="3" fill="#D95D39" />
-                    <circle cx="94" cy="128" r="3" fill="#D95D39" />
-                    <circle cx="146" cy="128" r="3" fill="#4A8C6F" />
-                    <circle cx="120" cy="78" r="3" fill="#D95D39" />
+                    <circle cx="96" cy="94" r="3" fill="#437C63" />
+                    <circle cx="144" cy="94" r="3" fill="#B69156" />
+                    <circle cx="94" cy="128" r="3" fill="#B69156" />
+                    <circle cx="146" cy="128" r="3" fill="#437C63" />
+                    <circle cx="120" cy="78" r="3" fill="#9E7B42" />
                     <path
                       d="M120 78 L96 94 L94 128 L120 170 L146 128 L144 94 Z"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeOpacity="0.28"
+                      stroke="#B69156"
+                      strokeOpacity="0.4"
                       strokeWidth="1"
                     />
                     <path
                       d="M180 62 L183 70 L191 73 L183 76 L180 84 L177 76 L169 73 L177 70 Z"
-                      fill="#D95D39"
+                      fill="#C5A477"
                     />
                     <path
                       d="M58 158 L60 163 L65 165 L60 167 L58 172 L56 167 L51 165 L56 163 Z"
-                      fill="#4A8C6F"
+                      fill="#437C63"
                     />
                     <path
                       d="M46 66 L46 46 L66 46"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeWidth="2.5"
+                      stroke="#B69156"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
                     />
                     <path
                       d="M174 46 L194 46 L194 66"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeWidth="2.5"
+                      stroke="#B69156"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
                     />
                     <path
                       d="M194 174 L194 194 L174 194"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeWidth="2.5"
+                      stroke="#B69156"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
                     />
                     <path
                       d="M66 194 L46 194 L46 174"
                       fill="none"
-                      stroke="#D95D39"
-                      strokeWidth="2.5"
+                      stroke="#B69156"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
                     />
                   </svg>
                 </div>
 
-                <div className="mt-2 flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-full shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] border border-[#EDE5DC]">
-                  <span className="w-2 h-2 rounded-full bg-[#4A8C6F]" />
-                  <span className="text-xs font-medium text-[#1C1A17]">
-                    AI-powered • 10 visible skin metrics
+                <div className="mt-2 flex items-center gap-2 bg-white px-4 py-1.5 rounded-full shadow-[0_4px_16px_-6px_rgba(36,31,26,0.08)] border border-[#E6DEC8]">
+                  <span className="w-2 h-2 rounded-full bg-[#437C63]" />
+                  <span className="text-xs font-medium text-[#241F1A]">
+                    AI-powered · 10 visible skin metrics
                   </span>
                 </div>
               </div>
@@ -397,14 +405,14 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
               {/* Copy & CTA */}
               <div className="space-y-4">
                 <div className="text-center space-y-2">
-                  <h1 className="font-glow-serif text-[32px] leading-[1.16] font-semibold text-[#1C1A17]">
+                  <h1 className="font-glow-serif text-[32px] leading-[1.15] font-semibold text-[#241F1A]">
                     Understand Your Skin.
                     <br />
-                    <span className="text-[#D95D39] italic">Discover Your Glow.</span>
+                    <span className="text-[#9E7B42] italic">Discover Your Glow.</span>
                   </h1>
-                  <p className="text-sm text-[#6E655F] leading-relaxed px-2">
-                    Personalised AI skin analysis that reads visible skin traits and
-                    shapes a calm, science-backed routine for you.
+                  <p className="text-sm text-[#6E6559] leading-relaxed px-2">
+                    Personalised AI skin analysis that reads visible traits and
+                    builds a calm, science-backed daily routine for you.
                   </p>
                 </div>
 
@@ -415,13 +423,13 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                     resetMessages();
                     setStage("signup");
                   }}
-                  className="cursor-pointer w-full py-4 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] active:scale-[0.99] text-white font-semibold text-[15px] shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] transition flex items-center justify-center gap-2"
+                  className="cursor-pointer w-full py-4 rounded-2xl bg-[#241F1A] hover:bg-[#383028] active:scale-[0.99] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-[15px] shadow-[0_14px_30px_-10px_rgba(36,31,26,0.38)] transition flex items-center justify-center gap-2"
                 >
                   <span>Get Started</span>
-                  <IconArrowRight className="w-4 h-4" />
+                  <IconArrowRight className="w-4 h-4 text-[#E6C896]" />
                 </button>
 
-                <p className="text-center text-[12px] text-[#6E655F]">
+                <p className="text-center text-[12px] text-[#6E6559]">
                   Already have a profile?{" "}
                   <button
                     type="button"
@@ -430,15 +438,15 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                       resetMessages();
                       setStage("signin");
                     }}
-                    className="cursor-pointer text-[#D95D39] font-semibold underline-offset-2 hover:underline"
+                    className="cursor-pointer text-[#8D6E42] font-semibold underline-offset-2 hover:underline"
                   >
                     Sign In to Dashboard
                   </button>
                 </p>
 
-                <p className="text-center text-[11px] text-[#6E655F]/80">
+                <p className="text-center text-[11px] text-[#6E6559]/85">
                   Cosmetic AI skin estimates, not a medical diagnosis.{" "}
-                  <Link href="/" className="underline text-[#6E655F]">
+                  <Link href="/" className="underline text-[#6E6559]">
                     Public site
                   </Link>
                 </p>
@@ -450,37 +458,72 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
           {stage !== "welcome" && (
             <section
               data-testid="app-auth-screen"
-              className="flex flex-col min-h-full px-6 py-6 bg-[#FAF6F0]"
+              className="flex flex-col min-h-full px-6 py-6 bg-[#FAF7F1]"
             >
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center justify-between mb-5">
                 <button
                   type="button"
                   onClick={() => {
                     resetMessages();
                     setStage("welcome");
                   }}
-                  className="cursor-pointer w-9 h-9 rounded-full bg-white shadow-[0_4px_16px_-4px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1A17]"
+                  className="cursor-pointer w-9 h-9 rounded-full bg-white border border-[#E6DEC8] shadow-sm flex items-center justify-center text-[#241F1A]"
                   aria-label="Back to welcome screen"
                 >
                   <IconChevronLeft className="w-5 h-5" />
                 </button>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-6 h-6 rounded-lg bg-[#D95D39] text-white font-glow-serif font-bold text-xs flex items-center justify-center">
-                    G
-                  </div>
-                  <span className="font-glow-serif font-semibold text-base text-[#1C1A17]">
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/glowai4u-emblem.png"
+                    alt="GlowAi4U emblem"
+                    className="w-7 h-7 rounded-full object-contain border border-[#C5A477]/60 bg-white p-0.5"
+                  />
+                  <span className="font-glow-serif italic font-semibold text-base text-[#241F1A]">
                     GlowAi4U
                   </span>
                 </div>
                 <div className="w-9" />
               </div>
 
-              <div className="bg-white rounded-3xl p-6 shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] border border-[#EDE5DC] flex flex-col gap-4">
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#EFE9DD] border border-[#E6DEC8] mb-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetMessages();
+                    setStage("signin");
+                  }}
+                  className={`cursor-pointer py-2 rounded-xl text-xs font-semibold transition ${
+                    stage === "signin"
+                      ? "bg-white text-[#241F1A] shadow-sm border border-[#E6DEC8]"
+                      : "text-[#6E6559]"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetMessages();
+                    setStage("signup");
+                  }}
+                  className={`cursor-pointer py-2 rounded-xl text-xs font-semibold transition ${
+                    stage === "signup"
+                      ? "bg-white text-[#241F1A] shadow-sm border border-[#E6DEC8]"
+                      : "text-[#6E6559]"
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <div className="bg-white rounded-3xl p-6 shadow-[0_12px_34px_-14px_rgba(36,31,26,0.08)] border border-[#E6DEC8] flex flex-col gap-4">
                 <div>
-                  <h1 className="font-glow-serif text-2xl font-semibold text-[#1C1A17]">
+                  <h1 className="font-glow-serif text-2xl font-semibold text-[#241F1A]">
                     {stage === "signup" ? "Create Your Profile" : "Welcome Back"}
                   </h1>
-                  <p className="text-xs text-[#6E655F] mt-1">
+                  <p className="text-xs text-[#6E6559] mt-1">
                     {stage === "signup"
                       ? "Free accounts start with 2 Basic & 2 Advanced AI Skin Analyses."
                       : "Sign in with your Email Address or SB4U Member ID."}
@@ -488,11 +531,11 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                 </div>
 
                 {pendingVerificationEmail ? (
-                  <div className="rounded-2xl border border-[#4A8C6F]/35 bg-[#E8F3EE] p-4 flex flex-col gap-2">
-                    <p className="text-xs font-semibold text-[#4A8C6F]">
+                  <div className="rounded-2xl border border-[#437C63]/35 bg-[#E9F3EE] p-4 flex flex-col gap-2">
+                    <p className="text-xs font-semibold text-[#437C63]">
                       Verify your email to continue
                     </p>
-                    <p className="text-xs text-[#1C1A17] leading-relaxed">
+                    <p className="text-xs text-[#241F1A] leading-relaxed">
                       We sent a confirmation link to{" "}
                       <strong>{pendingVerificationEmail}</strong>. Confirm your
                       email, then sign in below to resume your onboarding.
@@ -504,7 +547,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                         setPendingVerificationEmail(null);
                         setStage("signin");
                       }}
-                      className="cursor-pointer self-start rounded-xl bg-[#D95D39] text-white px-4 py-2 text-xs font-semibold mt-1"
+                      className="cursor-pointer self-start rounded-xl bg-[#241F1A] text-[#FAF7F1] px-4 py-2 text-xs font-semibold mt-1 border border-[#C5A477]/45"
                     >
                       Go to Sign In
                     </button>
@@ -518,7 +561,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                       <div className="flex flex-col gap-1">
                         <label
                           htmlFor="app-name"
-                          className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]"
+                          className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]"
                         >
                           Full Name
                         </label>
@@ -529,7 +572,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           placeholder="Your full name"
-                          className="rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#1C1A17] focus:border-[#D95D39] focus:outline-none"
+                          className="rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#241F1A] focus:border-[#B69156] focus:bg-white focus:outline-none"
                         />
                       </div>
                     )}
@@ -537,7 +580,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor="app-identifier"
-                        className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]"
+                        className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]"
                       >
                         {stage === "signup"
                           ? "Email Address"
@@ -554,13 +597,13 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                             ? "you@example.com"
                             : "you@example.com or SB4U-XXXXXX"
                         }
-                        className="rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#1C1A17] focus:border-[#D95D39] focus:outline-none"
+                        className="rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#241F1A] focus:border-[#B69156] focus:bg-white focus:outline-none"
                       />
                     </div>
 
                     {stage === "signup" && (
                       <div className="flex flex-col gap-1">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]">
                           Gender (Required)
                         </span>
                         <div className="grid grid-cols-2 gap-2">
@@ -571,8 +614,8 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                               onClick={() => setGender(opt)}
                               className={`cursor-pointer rounded-xl border py-2.5 text-xs font-semibold transition ${
                                 gender === opt
-                                  ? "border-[#D95D39] bg-[#FDECE5] text-[#D95D39]"
-                                  : "border-[#EDE5DC] bg-[#FAF6F0] text-[#1C1A17]"
+                                  ? "border-[#B69156] bg-[#FBF6EC] text-[#8D6E42] ring-1 ring-[#C5A477]/35"
+                                  : "border-[#E6DEC8] bg-[#FAF7F1] text-[#241F1A]"
                               }`}
                             >
                               {opt === "female" ? "Female" : "Male"}
@@ -586,14 +629,14 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="app-password"
-                          className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]"
+                          className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]"
                         >
                           Password
                         </label>
                         {stage === "signin" && (
                           <Link
                             href="/forgot-password"
-                            className="text-xs font-medium text-[#D95D39] hover:underline"
+                            className="text-xs font-medium text-[#8D6E42] hover:underline"
                           >
                             Forgot Password?
                           </Link>
@@ -609,7 +652,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                             ? "Minimum 8 characters"
                             : "Enter your password"
                         }
-                        className="w-full rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#1C1A17] focus:border-[#D95D39] focus:outline-none"
+                        className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#241F1A] focus:border-[#B69156] focus:bg-white focus:outline-none"
                       />
                     </div>
 
@@ -617,7 +660,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                       <div className="flex flex-col gap-1">
                         <label
                           htmlFor="app-confirm"
-                          className="text-[11px] font-semibold uppercase tracking-wider text-[#6E655F]"
+                          className="text-[11px] font-semibold uppercase tracking-wider text-[#8D6E42]"
                         >
                           Confirm Password
                         </label>
@@ -627,14 +670,14 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="Re-enter password"
-                          className="w-full rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#1C1A17] focus:border-[#D95D39] focus:outline-none"
+                          className="w-full rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#241F1A] focus:border-[#B69156] focus:bg-white focus:outline-none"
                         />
                       </div>
                     )}
 
                     {captchaSiteKey ? (
-                      <div className="rounded-xl border border-[#EDE5DC] bg-[#FAF6F0] px-3 py-2 text-[11px] text-[#6E655F] flex items-center gap-2">
-                        <IconInfo className="w-3.5 h-3.5 text-[#D95D39] shrink-0" />
+                      <div className="rounded-xl border border-[#E6DEC8] bg-[#FAF7F1] px-3 py-2 text-[11px] text-[#6E6559] flex items-center gap-2">
+                        <IconInfo className="w-3.5 h-3.5 text-[#8D6E42] shrink-0" />
                         <span>Bot protection active via Turnstile ({captchaSiteKey.slice(0, 6)}…).</span>
                       </div>
                     ) : null}
@@ -642,7 +685,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                     {error && (
                       <p
                         role="alert"
-                        className="rounded-xl border border-[#E07A5F]/40 bg-[#FDECE5] px-3.5 py-2.5 text-xs text-[#C04B2B]"
+                        className="rounded-xl border border-[#B86A3A]/35 bg-[#F8EDE4] px-3.5 py-2.5 text-xs text-[#8E4722]"
                       >
                         {error}
                       </p>
@@ -651,7 +694,7 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] hover:bg-[#C04B2B] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)] disabled:opacity-60 transition"
+                      className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] disabled:opacity-60 transition"
                     >
                       {submitting
                         ? stage === "signup"
@@ -664,14 +707,14 @@ export function AppAuthView({ onAuthenticated }: AppAuthViewProps) {
                   </form>
                 )}
 
-                <div className="pt-3 border-t border-[#EDE5DC] text-center">
+                <div className="pt-3 border-t border-[#E6DEC8] text-center">
                   <button
                     type="button"
                     onClick={() => {
                       resetMessages();
                       setStage(stage === "signup" ? "signin" : "signup");
                     }}
-                    className="cursor-pointer text-xs font-medium text-[#6E655F] hover:text-[#D95D39]"
+                    className="cursor-pointer text-xs font-medium text-[#6E6559] hover:text-[#8D6E42]"
                   >
                     {stage === "signup"
                       ? "Already have an account? Sign In"

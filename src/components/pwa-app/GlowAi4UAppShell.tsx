@@ -34,15 +34,20 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 interface GlowAi4UAppShellProps {
   initialData: DashboardPayload | null;
   initialScreen: GlowScreenId;
+  hasExplicitScreen?: boolean;
   forceOnboarding?: boolean;
 }
 
 function resolveInitialScreen(
   data: DashboardPayload | null,
   requestedScreen: GlowScreenId,
-  forceOnboarding: boolean
+  forceOnboarding: boolean,
+  hasExplicitScreen = false
 ): GlowScreenId {
   if (!data) return 1;
+  if (hasExplicitScreen) {
+    return requestedScreen;
+  }
   if (requestedScreen !== 13 && requestedScreen !== 1) {
     return requestedScreen;
   }
@@ -60,6 +65,7 @@ function resolveInitialScreen(
 export function GlowAi4UAppShell({
   initialData,
   initialScreen,
+  hasExplicitScreen = false,
   forceOnboarding = false,
 }: GlowAi4UAppShellProps) {
   const router = useRouter();
@@ -67,7 +73,7 @@ export function GlowAi4UAppShell({
 
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(initialData);
   const [screen, setScreen] = useState<GlowScreenId>(() =>
-    resolveInitialScreen(initialData, initialScreen, forceOnboarding)
+    resolveInitialScreen(initialData, initialScreen, forceOnboarding, hasExplicitScreen)
   );
   const [selectedReportId, setSelectedReportId] = useState<string>(() => {
     const firstSkin = initialData?.history.find((h) => h.domain === "skin");
@@ -187,7 +193,7 @@ export function GlowAi4UAppShell({
     router.refresh();
   }, [router]);
 
-  // Unauthenticated experience: Prototype Screen 01 Welcome + GlowAi4U Sign In / Sign Up
+  // Unauthenticated experience: Screen 01 Welcome + GlowAi4U Sign In / Sign Up
   if (!dashboard) {
     return <AppAuthView onAuthenticated={handleAuthenticated} />;
   }
@@ -198,21 +204,24 @@ export function GlowAi4UAppShell({
   return (
     <div
       data-testid="glowai4u-app-shell"
-      className="min-h-dvh w-full font-glow-sans text-[#1C1A17] flex items-center justify-center lg:p-6 bg-[linear-gradient(135deg,#F5ECE3_0%,#FAF6F0_50%,#FDECE5_100%)]"
+      className="min-h-dvh w-full font-glow-sans text-[#241F1A] flex items-center justify-center lg:p-6 bg-[linear-gradient(145deg,#F3ECE0_0%,#FAF7F1_50%,#EFE7D6_100%)]"
     >
-      {/* Desktop Sidebar Quick-Jump Drawer matching attached HTML prototype */}
-      <aside className="hidden lg:flex flex-col w-72 h-[844px] mr-10 bg-white/85 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_-6px_rgba(28,26,23,0.05)] border border-[#EDE5DC] overflow-hidden shrink-0">
-        <div className="p-5 border-b border-[#EDE5DC] bg-[#FDECE5]/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#D95D39] flex items-center justify-center text-white font-glow-serif font-bold text-lg shadow-sm">
-              G
-            </div>
+      {/* Desktop Studio Navigator */}
+      <aside className="hidden lg:flex flex-col w-72 h-[852px] mr-9 bg-white/90 backdrop-blur-md rounded-[28px] shadow-[0_18px_48px_-16px_rgba(36,31,26,0.12)] border border-[#E6DEC8] overflow-hidden shrink-0">
+        <div className="p-5 border-b border-[#E6DEC8] bg-[#FAF6EC]">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/glowai4u-emblem.png"
+              alt="GlowAi4U emblem"
+              className="w-10 h-10 rounded-full object-contain border border-[#C5A477]/60 bg-[#FAF7F1] p-0.5 shadow-sm"
+            />
             <div>
-              <p className="font-glow-serif font-semibold text-base leading-tight text-[#1C1A17]">
+              <p className="font-glow-serif italic font-semibold text-lg leading-tight text-[#241F1A]">
                 GlowAi4U
               </p>
-              <p className="text-[11px] text-[#6E655F]">
-                19-Screen Interactive PWA
+              <p className="text-[10px] tracking-[0.12em] uppercase text-[#8D6E42] font-medium">
+                Skin Intelligence App
               </p>
             </div>
           </div>
@@ -226,10 +235,10 @@ export function GlowAi4UAppShell({
                 key={item.id}
                 type="button"
                 onClick={() => navigate(item.id)}
-                className={`cursor-pointer w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between ${
+                className={`cursor-pointer w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between border ${
                   active
-                    ? "bg-[#FDECE5] text-[#D95D39] font-semibold"
-                    : "text-[#6E655F] hover:bg-[#FAF6F0]"
+                    ? "bg-[#FBF6EC] border-[#C5A477]/65 text-[#8D6E42] font-semibold"
+                    : "border-transparent text-[#6E6559] hover:bg-[#FAF7F1] hover:text-[#241F1A]"
                 }`}
               >
                 <span>{item.label}</span>
@@ -239,17 +248,17 @@ export function GlowAi4UAppShell({
           })}
         </div>
 
-        <div className="p-3.5 border-t border-[#EDE5DC] bg-[#FAF6F0]/70 text-[11px] text-[#6E655F] flex items-center justify-between">
-          <span>
+        <div className="p-3.5 border-t border-[#E6DEC8] bg-[#FAF7F1] text-[11px] text-[#6E6559] flex items-center justify-between">
+          <span className="font-medium text-[#241F1A]">
             {user.unlimitedAccess
               ? "Unlimited Access"
               : `B:${user.basicCredits} · A:${user.advancedCredits} Credits`}
           </span>
           <span
-            className={`px-2 py-0.5 rounded-full font-medium ${
+            className={`px-2.5 py-0.5 rounded-full font-semibold ${
               isOnline
-                ? "bg-[#E8F3EE] text-[#4A8C6F]"
-                : "bg-[#FDECE5] text-[#D95D39]"
+                ? "bg-[#E9F3EE] text-[#437C63]"
+                : "bg-[#F8EDE4] text-[#9E7B42]"
             }`}
           >
             {isOnline ? "Live Sync" : "Offline"}
@@ -257,12 +266,12 @@ export function GlowAi4UAppShell({
         </div>
       </aside>
 
-      {/* Main Mobile App Container */}
-      <main className="relative w-full h-[100dvh] lg:w-[393px] lg:h-[844px] lg:rounded-[44px] lg:shadow-[0_28px_80px_-20px_rgba(28,26,23,0.22),0_0_0_10px_#1C1A17,0_0_0_12px_#3A3531] bg-[#FAF6F0] flex flex-col overflow-hidden">
+      {/* Main Mobile / Tablet App Frame */}
+      <main className="relative w-full h-[100dvh] md:max-w-[440px] md:h-[min(868px,calc(100dvh-2rem))] md:rounded-[38px] lg:w-[412px] lg:h-[852px] lg:rounded-[42px] md:shadow-[0_28px_80px_-20px_rgba(36,31,26,0.22),0_0_0_1px_rgba(197,164,119,0.45)] lg:shadow-[0_28px_80px_-20px_rgba(36,31,26,0.25),0_0_0_9px_#241F1A,0_0_0_11px_rgba(197,164,119,0.5)] bg-[#FAF7F1] flex flex-col overflow-hidden">
         {/* Desktop Cosmetic Status Bar */}
-        <div className="hidden lg:flex items-center justify-between px-7 pt-3 pb-1 text-[11px] font-semibold text-[#1C1A17] shrink-0 z-30">
+        <div className="hidden lg:flex items-center justify-between px-7 pt-3 pb-1 text-[11px] font-semibold text-[#241F1A] shrink-0 z-30">
           <span>9:41</span>
-          <div className="w-24 h-6 bg-[#1C1A17] rounded-full" />
+          <div className="w-24 h-6 bg-[#241F1A] rounded-full" />
           <div className="flex items-center gap-1.5">
             <IconWifi className="w-3.5 h-3.5" />
             <IconBatteryFull className="w-4 h-4" />
@@ -273,7 +282,7 @@ export function GlowAi4UAppShell({
         <div
           role="status"
           aria-live="polite"
-          className={`pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-[#1C1A17] text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg whitespace-nowrap transition-all duration-300 ${
+          className={`pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-[#241F1A] text-[#FAF7F1] border border-[#C5A477]/50 text-xs font-medium px-4 py-2 rounded-full shadow-lg whitespace-nowrap transition-all duration-300 ${
             toastMsg ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-4"
           }`}
         >
@@ -289,37 +298,45 @@ export function GlowAi4UAppShell({
           {screen === 1 && (
             <section
               data-testid="glow-screen-1"
-              className="flex flex-col justify-between min-h-full px-6 py-8 bg-gradient-to-b from-[#FDECE5] via-[#FAF6F0] to-[#FAF6F0] text-center"
+              className="flex flex-col justify-between min-h-full px-6 py-8 bg-gradient-to-b from-[#F4EDE0]/75 via-[#FAF7F1] to-[#FAF7F1] text-center"
             >
-              <div className="flex items-center gap-2 mx-auto">
-                <div className="w-8 h-8 rounded-xl bg-[#D95D39] flex items-center justify-center text-white font-glow-serif font-bold text-lg">
-                  G
-                </div>
-                <span className="font-glow-serif font-semibold text-xl text-[#1C1A17]">
-                  GlowAi4U
+              <div className="flex flex-col items-center gap-2.5 mx-auto">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/glowai4u-logo.png"
+                  alt="GlowAi4U official logo"
+                  className="h-14 w-auto object-contain"
+                />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8D6E42]">
+                  YOUR SKIN, YOUR HAIR, OUR SCIENCE
                 </span>
               </div>
-              <div className="space-y-2">
-                <h1 className="font-glow-serif text-[30px] leading-tight font-semibold text-[#1C1A17]">
-                  Welcome, {user.name.split(" ")[0] || "Member"}
+
+              <div className="bg-white rounded-3xl p-6 border border-[#E6DEC8] shadow-[0_12px_32px_-14px_rgba(36,31,26,0.08)] space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8D6E42]">
+                  Member Studio
+                </p>
+                <h1 className="font-glow-serif text-[28px] leading-tight font-semibold text-[#241F1A]">
+                  Welcome back, {user.name.split(" ")[0] || "Member"}
                 </h1>
-                <p className="text-xs text-[#6E655F]">
-                  Signed in as {user.email}. Continue to your dashboard or update
-                  your onboarding answers.
+                <p className="text-xs text-[#6E6559] leading-relaxed">
+                  Signed in as {user.email}. Continue to your personalised skin
+                  dashboard or revisit your onboarding questionnaire.
                 </p>
               </div>
+
               <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => navigate(13)}
-                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#D95D39] text-white font-semibold text-sm shadow-[0_12px_32px_-4px_rgba(217,93,57,0.35)]"
+                  className="cursor-pointer w-full py-3.5 rounded-2xl bg-[#241F1A] hover:bg-[#383028] text-[#FAF7F1] border border-[#C5A477]/45 font-semibold text-sm shadow-[0_12px_28px_-10px_rgba(36,31,26,0.35)] transition"
                 >
                   Open Skin Dashboard
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate(2)}
-                  className="cursor-pointer w-full py-3 rounded-2xl bg-white border border-[#EDE5DC] text-xs font-semibold text-[#1C1A17]"
+                  className="cursor-pointer w-full py-3 rounded-2xl bg-white border border-[#E6DEC8] hover:border-[#C5A477] text-xs font-semibold text-[#241F1A] transition"
                 >
                   Update Skin Questionnaire
                 </button>
@@ -375,16 +392,16 @@ export function GlowAi4UAppShell({
           <nav
             aria-label="GlowAi4U App Navigation"
             data-testid="app-bottom-nav"
-            className="absolute bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#EDE5DC] px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:pb-5 flex items-center justify-around"
+            className="absolute bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6DEC8] px-4 pt-2 pb-[max(14px,env(safe-area-inset-bottom))] lg:pb-4 flex items-center justify-around shadow-[0_-8px_24px_-14px_rgba(36,31,26,0.12)]"
           >
             <button
               type="button"
               data-testid="app-nav-home"
               onClick={() => navigate(13)}
-              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium ${
+              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium transition ${
                 screen === 13 || screen === 14 || screen === 15
-                  ? "text-[#D95D39]"
-                  : "text-[#6E655F]"
+                  ? "text-[#8D6E42] font-semibold"
+                  : "text-[#6E6559]"
               }`}
             >
               <IconHome />
@@ -395,21 +412,21 @@ export function GlowAi4UAppShell({
               type="button"
               data-testid="app-nav-progress"
               onClick={() => navigate(17)}
-              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium ${
-                screen === 17 ? "text-[#D95D39]" : "text-[#6E655F]"
+              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium transition ${
+                screen === 17 ? "text-[#8D6E42] font-semibold" : "text-[#6E6559]"
               }`}
             >
               <IconLineChart />
               <span>History</span>
             </button>
 
-            {/* Prominent Center Analyse CTA matching attached prototype */}
+            {/* Elevated Signature Espresso & Champagne Gold Scan CTA */}
             <button
               type="button"
               data-testid="app-nav-analysis"
               aria-label="Analyse my skin"
               onClick={() => navigate(11)}
-              className="cursor-pointer -mt-7 w-14 h-14 rounded-2xl bg-[#D95D39] text-white shadow-[0_12px_32px_-4px_rgba(217,93,57,0.45)] flex items-center justify-center active:scale-95 transition"
+              className="cursor-pointer -mt-7 w-14 h-14 rounded-2xl bg-[#241F1A] text-[#E6C896] border-2 border-[#C5A477] shadow-[0_12px_28px_-8px_rgba(36,31,26,0.45)] flex items-center justify-center active:scale-95 transition hover:bg-[#383028]"
             >
               <IconScanFace className="w-6 h-6" />
             </button>
@@ -418,8 +435,8 @@ export function GlowAi4UAppShell({
               type="button"
               data-testid="app-nav-ai"
               onClick={() => navigate(16)}
-              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium ${
-                screen === 16 ? "text-[#D95D39]" : "text-[#6E655F]"
+              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium transition ${
+                screen === 16 ? "text-[#8D6E42] font-semibold" : "text-[#6E6559]"
               }`}
             >
               <IconMessageCircle />
@@ -430,8 +447,8 @@ export function GlowAi4UAppShell({
               type="button"
               data-testid="app-nav-profile"
               onClick={() => navigate(19)}
-              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium ${
-                screen === 19 ? "text-[#D95D39]" : "text-[#6E655F]"
+              className={`cursor-pointer flex flex-col items-center gap-1 text-[10px] font-medium transition ${
+                screen === 19 ? "text-[#8D6E42] font-semibold" : "text-[#6E6559]"
               }`}
             >
               <IconUser />
