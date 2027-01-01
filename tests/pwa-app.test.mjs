@@ -112,6 +112,11 @@ test("GlowAi4U 19-screen architecture uses real APIs and hides website floating 
 
   assert.match(onboardingSrc, /\/api\/auth\/concerns/);
   assert.match(onboardingSrc, /onboardingCompleted/);
+  assert.match(onboardingSrc, /syncConsolidatedOnboardingInBackground/);
+  assert.match(onboardingSrc, /getOnboardingQuestionMeta/);
+  assert.match(onboardingSrc, /scheduleAutoAdvance/);
+  assert.match(onboardingSrc, /glow-card-enter-forward/);
+  assert.match(onboardingSrc, /Question \{q\.questionNumber\} of \{q\.totalQuestions\}/);
 
   assert.match(scannerSrc, /\/api\/analysis/);
   assert.match(scannerSrc, /object-contain/);

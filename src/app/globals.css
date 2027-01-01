@@ -365,6 +365,38 @@ body {
   animation: glowPulseRing 2.5s ease-in-out infinite;
 }
 
+@keyframes glowCardSlideForward {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes glowCardSlideBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.glow-card-enter-forward {
+  animation: glowCardSlideForward 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.glow-card-enter-backward {
+  animation: glowCardSlideBackward 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 .btn-3d-tactile {
   transform: perspective(700px) translate3d(0, 0, 0);
   transition:
@@ -403,7 +435,9 @@ body {
   .animate-hero-label-2,
   .animate-hero-label-3,
   .animate-gentle-float,
-  .animate-ai-scan-beam {
+  .animate-ai-scan-beam,
+  .glow-card-enter-forward,
+  .glow-card-enter-backward {
     animation: none !important;
   }
   .kinetic-reveal-wrap,

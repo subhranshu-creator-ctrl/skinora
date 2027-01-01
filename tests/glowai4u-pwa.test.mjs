@@ -204,6 +204,40 @@ test("Additive SQL migration defines onboarding columns & auth.uid()-scoped subs
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.manage_user_subscription\(TEXT\) FROM PUBLIC, anon/i);
 });
 
+test("Preloaded onboarding question sequence covers all 8 questions locally with instant next-question metadata", async () => {
+  const {
+    ONBOARDING_QUESTIONS,
+    TOTAL_ONBOARDING_QUESTIONS,
+    getOnboardingQuestionMeta,
+  } = await import(
+    pathToFileURL(path.join(projectRoot, "src/lib/onboardingQuestions.ts")).href
+  );
+
+  assert.equal(TOTAL_ONBOARDING_QUESTIONS, 8);
+  assert.equal(ONBOARDING_QUESTIONS.length, 8);
+  assert.deepEqual(
+    ONBOARDING_QUESTIONS.map((q) => q.id),
+    ["goals", "age", "skin_type", "concerns", "sleep", "water", "sun", "routine"]
+  );
+
+  const step1 = getOnboardingQuestionMeta(2, 0);
+  assert.equal(step1.current?.questionNumber, 1);
+  assert.equal(step1.next?.id, "age");
+
+  const step3 = getOnboardingQuestionMeta(4, 0);
+  assert.equal(step3.current?.selectionMode, "single_auto");
+  assert.ok((step3.current?.autoAdvanceDelayMs ?? 0) <= 500);
+  assert.equal(step3.next?.id, "concerns");
+
+  const step5 = getOnboardingQuestionMeta(6, 0);
+  assert.equal(step5.current?.id, "sleep");
+  assert.equal(step5.next?.id, "water");
+
+  const step8 = getOnboardingQuestionMeta(6, 3);
+  assert.equal(step8.current?.id, "routine");
+  assert.equal(step8.next, null);
+});
+
 test.after(async () => {
   await fs.rm(tempStoreDir, { recursive: true, force: true }).catch(() => {});
 });
